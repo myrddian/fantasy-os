@@ -90,6 +90,11 @@ enum gfx2_code {
 #define GFX2_RASTER_FLIP UINT32_C(0x10)
 #define GFX2_SCENE_FLIP UINT32_C(0x20)
 
+/* The upload window (spec/devices/mmio-v14-upload.md). */
+#define GFX2_UPLOAD_DRAIN_EDGES UINT32_C(2)
+#define GFX2_UPLOAD_FIFO_WORDS UINT32_C(16)
+#define GFX2_UPLOAD_PAGE_BYTES UINT32_C(65536)
+
 /* Display pages (command-list ISA v1, frame descriptor). */
 #define GFX2_RASTER_PAGE_BYTES UINT32_C(786432)
 #define GFX2_SCENE_PAGE_BYTES UINT32_C(307200)
@@ -114,6 +119,11 @@ static inline void gfx2_word_write(uint8_t *state, uint32_t word, uint32_t value
 }
 
 static inline uint8_t *gfx2_set(uint8_t *state, enum gfx2_role role)
+{
+    return state + CONS32_V2_BANK_SETS_OFFSET + CONS32_V2_SET_BYTES * (uint32_t)role;
+}
+
+static inline const uint8_t *gfx2_set_const(const uint8_t *state, enum gfx2_role role)
 {
     return state + CONS32_V2_BANK_SETS_OFFSET + CONS32_V2_SET_BYTES * (uint32_t)role;
 }
@@ -169,6 +179,20 @@ uint32_t gfx2_execute(uint8_t *state, const uint8_t *set, uint32_t *cost);
 /* The graphics block-RAM window of bus memory v9 (gfx2_window.c). */
 uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes, uint32_t waited);
+
+/* The reference mask of a set as byte extents, and the lock test (gfx2_mask.c). An extent is a
+ * VRAM byte range; two ranges touch when their 64 KiB page intervals intersect. Stage 3 adds
+ * surface extents. gfx2_set_extents fills at most GFX2_EXTENT_MAX extents and returns the count.
+ * gfx2_live_touches tests the pending set while the commit state is PENDING and the active set
+ * while the machine is not stopped. */
+typedef struct {
+    uint32_t first, bytes;
+} Gfx2Extent;
+
+#define GFX2_EXTENT_MAX 35
+uint32_t gfx2_set_extents(const uint8_t *state, const uint8_t *set, Gfx2Extent *extents);
+bool gfx2_set_touches(const uint8_t *state, const uint8_t *set, uint32_t first, uint32_t bytes);
+bool gfx2_live_touches(const uint8_t *state, uint32_t first, uint32_t bytes);
 
 /* The video tick of a V2 machine and its scheduled events for the quiet-edge skip
  * (gfx2_frame.c). gfx2_next_event returns the sooner of event and the next V2 event. */

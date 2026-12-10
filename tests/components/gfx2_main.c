@@ -12,6 +12,7 @@ void test_gfx2_reset(void);
 void test_gfx2_validate(void);
 void test_gfx2_frame(void);
 void test_gfx2_state(void);
+void test_gfx2_mask(void);
 
 int main(void)
 {
@@ -21,6 +22,7 @@ int main(void)
     test_gfx2_validate();
     test_gfx2_frame();
     test_gfx2_state();
+    test_gfx2_mask();
     puts("gfx2 tests passed");
     return 0;
 }

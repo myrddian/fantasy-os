@@ -19,6 +19,11 @@
 #define GFX2_UNIFORM_ONE UINT32_C(0x00010000) /* U18 and U21 at reset: the identity matrix. */
 #define GFX2_LEN_MAX 2                        /* The largest LEN of a v1 command. */
 
+/* The selected program: N words from slot first, with charge r. count 0: none selected. */
+typedef struct {
+    uint32_t first, count, charge;
+} Gfx2Program;
+
 /* The CP state of §Execution state, reset at the start of every frame (ruling C3). */
 typedef struct {
     const uint8_t *set; /* The list bank, then the descriptor bank. */
@@ -26,6 +31,7 @@ typedef struct {
     uint32_t front[2];  /* Raster and scene front indices at the frame's start. */
     uint32_t surface[GFX2_SURFACE_BINDINGS]; /* S0-S7: a surface slot, or 0 when unbound. */
     uint32_t uniform[GFX2_UNIFORMS];
+    Gfx2Program program;
     uint64_t cost, bytes; /* The sum of the command costs, and the bytes of the memory term. */
 
     uint32_t index;   /* The command being executed, and the index a refusal reports. */

@@ -171,7 +171,7 @@ static void flow_refusals(void)
     assert(list_result(ret_in_loop, 4) == RESULT(NESTING, 3));
 
     const uint32_t encodings[][2] = {
-        {0x11000000, 0}, {0xff000000, 0}, {0x00000001, 0}, {0x00010000, 0},
+        {0x16000000, 0}, {0xff000000, 0}, {0x00000001, 0}, {0x00010000, 0},
         {0x04000000, 0}, {0x04000100, 0}, {0x03000001, 0}, {0x06002000, 0},
     };
     for (uint32_t i = 0; i < sizeof encodings / sizeof encodings[0]; i++) {

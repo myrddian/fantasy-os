@@ -21,8 +21,8 @@ static const Gfx2Command commands[256] = {
     [GFX2_OP_CALL] = {walk_flow, 0}, [GFX2_OP_RET] = {walk_flow, 0},
     [GFX2_OP_LOOP] = {walk_flow, 0}, [GFX2_OP_ENDL] = {walk_flow, 0},
     [GFX2_OP_SKIPZ] = {walk_flow, 0}, [GFX2_OP_FENCE] = {walk_sync, 0},
-    [GFX2_OP_SURF] = {gfx2_cp_state, 0}, [GFX2_OP_UNI] = {gfx2_cp_state, 1},
-    [GFX2_OP_UNIL] = {gfx2_cp_state, 1},
+    [GFX2_OP_SURF] = {gfx2_cp_state, 0}, [GFX2_OP_PROG] = {gfx2_cp_state, 0},
+    [GFX2_OP_UNI] = {gfx2_cp_state, 1},  [GFX2_OP_UNIL] = {gfx2_cp_state, 1},
     [GFX2_OP_LOAD] = {gfx2_cp_transfer, 0}, [GFX2_OP_STORE] = {gfx2_cp_transfer, 0},
     [GFX2_OP_MOVE] = {gfx2_cp_transfer, 0}, [GFX2_OP_COPY] = {gfx2_cp_transfer, 0},
     [GFX2_OP_KEY] = {gfx2_cp_transfer, 0}, [GFX2_OP_FILL] = {gfx2_cp_transfer, 0},
@@ -46,6 +46,7 @@ uint32_t gfx2_decode(uint32_t header, uint32_t index, const Gfx2Command **comman
     return index + (*command)->length >= GFX2_LIST_WORDS ? GFX2_TARGET : GFX2_VALID;
 }
 
+/* Clearing the state also leaves no program selected. */
 void gfx2_cp_reset(Gfx2Cp *cp, const uint8_t *set)
 {
     memset(cp, 0, sizeof *cp);

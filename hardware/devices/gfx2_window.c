@@ -20,9 +20,11 @@
 #define DESCRIPTOR_BANK_BASE UINT32_C(0xf0260000)
 #define DESCRIPTOR_BANK_BYTES (CONS32_V2_SET_BYTES - CONS32_V2_LIST_BYTES)
 #define LIST_BANK_BASE UINT32_C(0xf0264000)
+#define UPLOAD_WINDOW_BASE UINT32_C(0xf0270000)
+#define UPLOAD_WINDOW_BYTES UINT32_C(0x10000)
 
 /* The plain byte memories of the window, or NULL. The Copper banks carry their locks and are
- * served apart. The upload window F0270000-F027FFFF arrives with stage 2 and is unmapped. */
+ * served apart, and so is the upload window. */
 static uint8_t *window_bytes(uint8_t *state, uint32_t address)
 {
     const GraphicsLayout *layout = graphics_layout(state);
@@ -84,6 +86,9 @@ uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, 
     }
 
     bool write = command == CONS32_BUS_WRITE;
+    if (address >= UPLOAD_WINDOW_BASE && address - UPLOAD_WINDOW_BASE < UPLOAD_WINDOW_BYTES) {
+        return gfx2_upload_push(state, write, data, lanes, waited);
+    }
     if (address >= CONS32_COPPER_BANK_BASE &&
         address - CONS32_COPPER_BANK_BASE < 4 * CONS32_COPPER_BANK_BYTES) {
         return video_copper_window(state, address - CONS32_COPPER_BANK_BASE, write, data, lanes);

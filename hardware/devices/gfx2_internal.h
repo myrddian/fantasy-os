@@ -171,6 +171,12 @@ uint32_t gfx2_upload_read(const uint8_t *state, uint32_t offset);
 void gfx2_upload_abort(uint8_t *state);
 bool gfx2_upload_unfinished(const uint8_t *state);
 
+/* The push, the FIFO and the drain step (gfx2_upload_fifo.c). gfx2_upload_push serves a write or
+ * read of the upload window F0270000-F027FFFF; gfx2_upload_drain is per-edge step 1. */
+uint64_t gfx2_upload_push(uint8_t *state, bool write, uint32_t data, uint32_t lanes,
+                          uint32_t waited);
+void gfx2_upload_drain(uint8_t *state);
+
 /* COMMIT, the copy window and its result (gfx2_commit.c). */
 uint64_t gfx2_commit_write(uint8_t *state, uint32_t value);
 bool gfx2_copy_window_open(const uint8_t *state);

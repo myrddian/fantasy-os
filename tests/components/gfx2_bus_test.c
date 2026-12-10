@@ -79,7 +79,7 @@ static void retired_ranges(void)
 {
     uint8_t *state = gfx2_machine();
     const uint32_t addresses[] = {0xf0000000, 0xf004affc, 0xf0100000, 0xf0200000, 0xf024fffc,
-                                  0xf0250000, 0xf0265000, 0xf0270000, 0xf02c0000, 0xf02ffffc};
+                                  0xf0250000, 0xf0265000, 0xf02c0000, 0xf02ffffc};
     for (uint32_t i = 0; i < sizeof addresses / sizeof addresses[0]; i++) {
         assert(gfx2_read(state, addresses[i]) == GFX2_ERROR);
         assert(gfx2_write(state, addresses[i], 1) == GFX2_ERROR);

@@ -14,6 +14,7 @@ void test_gfx2_frame(void);
 void test_gfx2_state(void);
 void test_gfx2_mask(void);
 void test_gfx2_upload(void);
+void test_gfx2_upload_drain(void);
 
 int main(void)
 {
@@ -25,6 +26,7 @@ int main(void)
     test_gfx2_state();
     test_gfx2_mask();
     test_gfx2_upload();
+    test_gfx2_upload_drain();
     puts("gfx2 tests passed");
     return 0;
 }

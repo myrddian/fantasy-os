@@ -1,0 +1,398 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
+# LIBGFX guest ABI v3
+
+**Status:** Draft. It is the library side of
+[ADR 0038 §7](../../docs/adr/0038-graphics-v2-contract.md#7-software-owner) and is written ahead
+of its implementation. Items marked *ruling* were decided by the writer and are listed under
+[Rulings](#rulings).
+
+LIBGFX v3 puts a driver layer under the calls of [LIBGFX v1](libgfx-v1.md) and
+[v2](libgfx-v2.md). A hardware session binds a **V1 driver** or a **V2 driver** when it opens, by
+the graphics device the machine carries. Programs call only LIBGFX, so the same binary runs on
+either device. Every v1 and v2 call keeps its name, arguments and status values. This page gives
+the driver layer, what each call does under the V2 driver, the few places where a caller can
+observe a difference, and the new calls. Its companion,
+[the V2 frame builder](libgfx-v3-frames.md), gives the lists, descriptors and uploads the V2
+driver produces.
+
+The header `<cons32_gfx.h>`, the object `/SYS/LIB/LIBGFX.O` and the
+[guest device ABI](guest-device-v1.md) are unchanged apart from the additions under
+[New calls](#new-calls).
+
+## The driver layer
+
+- **Detection.** `gfx_open` and `gfx_open_begin` read
+  [SYSTEM_FEATURES](../devices/mmio-v12-system.md) once, after their argument checks. Bit 3 set
+  binds the V2 driver. Bit 3 clear binds the V1 driver. A machine that predates the register is a
+  V1 machine, and the library does not read it there. The binding lasts until `gfx_close` and is
+  made again at the next open.
+- **One library.** Both drivers are in the one object. No build flag, link option or call selects
+  between them, and a program cannot bind a driver the machine does not have (*ruling G1*).
+- **The V1 driver** is LIBGFX v2 as it stands: the registers of
+  [peripherals v13](../devices/mmio-v13.md), CPU-mapped graphics memory, the Blitter and its
+  queue. Nothing it does changes.
+- **The V2 driver** touches no retired address. It builds command lists, descriptors and
+  pixel programs in the working banks, moves data through the
+  [upload window](../devices/mmio-v14-upload.md) and paces on COMMIT and the frame counters of
+  [peripherals v14](../devices/mmio-v14.md).
+- **Shared code.** The palette, the presentation registers, the Display Copper, the raster
+  regions, the glyph plane, the text plane, damage lists and the fixed-point helpers reach block
+  RAM and registers that both devices keep at the same addresses. They are one implementation and
+  are not driver calls.
+- **Pane sessions bind no driver.** See [Pane and scene sessions](#pane-and-scene-sessions).
+
+### The identity rule
+
+The same sequence of LIBGFX calls must produce the same composed frame on both drivers, byte for
+byte, at every point where the program has presented and the frame has been published. The
+composed frame is what `cons32_video_compose` returns
+([ABI v22](c-odin-v22.md#composition)). The V1 device is the oracle.
+
+**The exception is frame timing.** The vertical blank on which a result becomes visible, the
+number of edges a call takes, and the values of counters that count frames or flips may differ.
+Everything else that differs is listed under [What callers observe](#what-callers-observe). The
+rule holds for scenes that fit the machine's TRAM, as [residency](#residency-and-capacity) states.
+
+## The V2 driver's model
+
+V1 drawing is immediate: a call returns once its pixels are in graphics memory. The V2 device has
+no immediate path. Every pixel is written by a command list that runs as a frame. The V2 driver
+therefore works in *batches* (*ruling G2*).
+
+- **A batch** is the drawing recorded since the last flush: transfers to the raster and to
+  bitmaps, in call order, and at most one scene.
+- **A flush** turns the batch into one frame. The driver writes the working set, writes COMMIT,
+  and lets the list run exactly once, with ONCE set. Nothing free-runs: between frames the device
+  is stopped, so no list ever runs twice and an XOR drawn once is applied once.
+- **Flushes happen** at `gfx_present`, `gfx_flush`, `gfx_scene_submit`, `gfx_queue_submit`,
+  `gfx_wait_frame` in a direct session, `gfx_close`, when a batch is full, and before a call that
+  needs the batch's result or its memory: `gfx_bitmap_free` of a bitmap the batch names, or an
+  upload to one, which must not overtake the blits recorded before it.
+- **One frame at a time.** A flush closes the batch. The next drawing call waits until that frame
+  has started, which is at the next vertical blank unless an earlier frame is still running.
+- **Drawing lands on the draw page.** A batch names "the raster", not a page. The list resolves it
+  to the back page when its frame starts, so a batch recorded while an earlier frame is in flight
+  draws on the page that frame's flip frees, as a V1 buffered session does.
+
+A program that draws and then presents sees the V1 result. The model changes when the work is
+done, not what it does.
+
+## The calls under the V2 driver
+
+Each row gives what the V2 driver does. Arguments, validation, clipping and status values are
+those of v1 and v2 unless [What callers observe](#what-callers-observe) says otherwise.
+
+| Call | Under the V2 driver |
+| --- | --- |
+| `gfx_open`, `gfx_open_begin` | Takes the kernel claim as v1 does, writes GRAPHICS_RELEASE, waits for the frame state IDLE, sets RASTER, and publishes an empty frame whose frame descriptor names the session's raster pair and the scene pair, so the display shows the session's pages |
+| `gfx_close`, `gfx_close_begin` | Flushes, waits for publication, restores the saved presentation controls, writes GRAPHICS_RELEASE and leaves the device stopped |
+| `gfx_clip`, `gfx_blit_mode`, `gfx_damage_*`, `gfx_progress`, `gfx_cancel` | Library state, as v1 |
+| `gfx_fill`, `gfx_pixel`, `gfx_hline`, `gfx_vline` | One `FILL` transfer in the session's logic mode |
+| `gfx_rect` | Four `FILL` transfers that share no pixel, so each perimeter pixel is visited once |
+| `gfx_line` | One `LINE` transfer, clipped by its destination surface. It draws the [v11 line](../devices/mmio-v11.md#line), as every V1 path does |
+| `gfx_buffered_bands` | One `FILL` per clipped row span, in record order |
+| `gfx_blit`, `gfx_blit_key` | One `COPY` or `KEY` transfer between surfaces. A copy within one surface uses the V1 overlap order, so it keeps pre-copy values |
+| `gfx_expand` | One `EXPAND` transfer from the bitmap's VRAM surface |
+| `gfx_text`, `gfx_text_begin` | The string's glyph rows are packed into one 1-bit image in RAM, uploaded, and drawn with one `EXPAND`. In a logic mode other than replace, opaque text is a `FILL` of its box and then a transparent `EXPAND`, as in [raster text](libgfx-v2.md#raster-text) |
+| `gfx_font_reload` | Discards the driver's RAM copy of the font rows. A glyph's rows are copied from Font RAM on its first use after open or reload, as in v2 |
+| `gfx_bitmap_alloc`, `gfx_bitmap_free` | Allocates from, and returns to, the bitmap heap in VRAM. Handles, slots, generations and the stride rule are v1's |
+| `gfx_bitmap_upload`, `gfx_bitmap_upload_begin` | An upload to the bitmap's VRAM extent |
+| `gfx_raster_copy` | An upload of the rows to a staging area, then one `COPY` to the raster in replace mode |
+| `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` | Entries are transfers, held apart from the batch and appended to it at submit, which flushes without waiting. See [the queue](#the-queue) |
+| `gfx_present`, `gfx_present_begin` | Flushes with the raster flip bit set and waits for publication |
+| `gfx_wait_frame`, `gfx_wait_frame_begin` | Waits for the next FRAME count, as v1. In a direct session it flushes first |
+| `gfx_palette_set`, `gfx_palette_get`, `gfx_scene_palette_set`, `gfx_scene_palette_get` | Shared code: the palette memories are unchanged |
+| `gfx_tile_upload` | An upload to the tile store in VRAM, at `32 × first` |
+| `gfx_map_upload` | An upload to the layer's map store in VRAM, at `2 × first` |
+| `gfx_scene_size`, `gfx_scene_background`, `gfx_scene_sprite`, `gfx_sprites_disable` | Validate as v1 and store the V1 register or descriptor value in the driver's scene record in RAM |
+| `gfx_scene_compose`, `gfx_reveal` | Shared code: the presentation registers are unchanged |
+| `gfx_scene_submit` | Applies the [sprite budget](#the-sprite-budget), plans [residency](#residency-and-capacity), adds the scene to the batch with the scene flip bit and flushes without waiting. The fence is the frame's |
+| `gfx_scene_poll`, `gfx_scene_wait` | PENDING until the scene's frame is published, then OK |
+| `gfx_copper_begin`, `gfx_copper_move` | Library state, as v1, with the same target and ordering rules |
+| `gfx_copper_commit`, `gfx_copper_disable`, and their `_begin` forms | Display domain: shared code over the kept banks and DISPLAY_COPPER. Scene domain: the list is kept in RAM and compiled into row tables at the next `gfx_scene_submit` |
+| `gfx_region_set`, `gfx_glyphs`, `gfx_glyph_cell`, `gfx_glyph_cells`, `gfx_glyph_rows`, `gfx_glyph_move`, `gfx_glyph_load` | Shared code |
+| `gfx_display_capture`, `gfx_display_prepare`, `gfx_prepared_*` | As v1: the display stage is kept in v14 |
+| `gfx_tile_upload_prepare` | `CONS32_DEVICE_FAULT_UNAVAILABLE`: the sequencer has no tile endpoint in v14 |
+| `gfx_sin`, `gfx_cos`, `gfx_fixed_mul`, `gfx_matrix_mul`, `gfx_sprite_box` | Unchanged |
+
+## What callers observe
+
+These are all the differences a caller of v1 and v2 calls can observe under the V2 driver.
+
+1. **Drawing is deferred.** A drawing call returns when its command is recorded. Its pixels exist
+   after the next flush. Order is kept. LIBGFX has no call that reads a pixel, so this is visible
+   only through timing and through the two items below.
+2. **Direct sessions show drawing at flush points.** The V2 device cannot write a visible page.
+   A direct session draws on the back page, flips at each flush, and begins its next frame by
+   copying the changed rectangles from the new front page, so the session still has one logical
+   raster. Under V1 a direct pixel is visible as soon as it is written. Under V2 it is visible
+   at the publication after the next `gfx_present`, `gfx_flush`, `gfx_wait_frame` or `gfx_close`.
+   A direct program must call one of them before it waits for input (*ruling G3*).
+3. **Presenting takes longer.** `gfx_present` returns after its frame is published. A frame
+   starts at a vertical blank and is published at the first vertical blank after it completes, so
+   a present takes at least one frame interval and usually two blanks from the call. A loop of
+   draw and `gfx_present` runs at up to 30 Hz. A loop of draw, `gfx_flush` with the flip flag and
+   `gfx_frame_wait` for the start runs at up to 60 Hz.
+4. **Fences.** In a buffered session `gfx_present` returns the session's count of raster
+   publications, from 1, where V1 returns the hardware's flip count. In a direct session it
+   returns the FRAME count at publication. Both remain opaque values that only increase.
+5. **Logic modes run on the Blitter.** Every pixel of every drawing call, in direct and buffered
+   sessions alike, goes through the Blitter's logic stage. The V1 driver draws some of them on
+   the CPU, reading the destination. The bytes are the same. `gfx_raster_copy` and uploads still
+   store their bytes as they are.
+6. **`gfx_raster_copy` is an upload.** Its checks are v2's. The copy is whole or absent: a
+   changed route gives `CONS32_DEVICE_CONFLICT` at the call with nothing written, never a
+   partial copy. It costs the upload, about 2.6 edges a byte, plus one frame.
+7. **Uploads go through the window.** `gfx_tile_upload`, `gfx_map_upload`, `gfx_bitmap_upload`
+   and `gfx_raster_copy` push words into the upload window. While a frame is in flight the
+   synchronous calls wait for it. With interrupts off, or from a `_begin` form's step, they return
+   `CONS32_DEVICE_BUSY` instead and write nothing. A device refusal part-way returns
+   `CONS32_DEVICE_REFUSED` with the earlier chunks written, as the profiled transfers of v1 do.
+8. **Tiles and maps are not CPU memory.** `MOVER` and `MOVEK` to tile RAM through
+   `cons32_block.h`, which [v2 scene sessions](libgfx-v2.md#scene-sessions) allow, are refused by
+   the bus on a V2 machine, whose map has no tile RAM. Programs use `gfx_tile_upload`.
+9. **Scene admission.** `gfx_scene_submit` returns `CONS32_DEVICE_BUSY` while a frame is in
+   flight or a commit is not yet latched, where V1 tests the renderer and the Blitter. It returns
+   `CONS32_DEVICE_NO_SPACE`, drawing nothing, for a scene that cannot be made resident.
+10. **A scene and a present are separate frames** unless the present is recorded before the
+    submit. V1 shows both on one blank only when the scene is ready by then, so neither device
+    promises it.
+11. **Blitter state is gone.** There is no BLIT_STATUS, BLIT_EDGES or interrupt source 7.
+    Progress hints are `CONS32_GFX_WAIT_NONE` and `CONS32_GFX_WAIT_FRAME` only. The V1 band rule
+    does not apply, and one transfer may cover a whole page.
+12. **`gfx_bitmap_free`** flushes and waits when the batch or the frame in flight names the
+    bitmap. It returns `CONS32_DEVICE_BUSY` only where it cannot wait.
+13. **Raster contents across sessions.** The driver keeps one page pair for each raster size,
+    shared by its direct and buffered modes. V1 keeps direct and buffered storage apart. A program
+    must not rely on raster contents from an earlier session (*ruling G4*).
+14. **The Display Copper latches later during a frame.** While a frame runs, the selection is not
+    latched ([v14 ruling R5](../devices/mmio-v14.md#rulings)), so a display `gfx_copper_commit`
+    may wait more than one blank.
+15. **`gfx_tile_upload_prepare`** is unavailable, as the table states.
+16. **No pixel read-back.** No LIBGFX call reads raster or bitmap pixels, on either driver. The
+    V2 device has no path from VRAM to RAM until the download window is specified, so none can be
+    added before then.
+
+### The queue
+
+`gfx_queue_add` validates and clips as v1 and records a transfer. It never splits an entry into
+bands, so each entry takes one descriptor of `CONS32_GFX_QUEUE_LIMIT`.
+
+- **`gfx_queue_submit(0)`** appends the entries to the batch and flushes. It returns when the
+  COMMIT is written, without waiting, as v1 returns at admission.
+- **`gfx_queue_submit(CONS32_GFX_AT_VBLANK)`** holds the entries for the frame after the batch's
+  frame. If that frame flips the raster, the queue draws on the page the flip frees, as in v1.
+  The driver starts the queue's frame itself.
+- **Waiting.** `gfx_frame_wait` waits for a queue. The kernel's `BlitWait` has no event to wait
+  for on a V2 machine, and programs must not call it there.
+- A scene may be submitted while a queue waits: it joins the same frame or the next.
+
+## The sprite budget
+
+The V2 device has no sprite budget
+([command-list ruling C9](../graphics/command-list-v1.md#rulings)). The V2 driver applies V1's
+rule in software at `gfx_scene_submit`, so both drivers draw the same sprites.
+
+- **Budget.** 393,216 candidate samples a scene.
+- **Cost.** A sprite's cost is the area of its destination box intersected with the scene
+  viewport: the plain box, or the affine box of words 8 and 9. A disabled sprite costs 0. A sprite
+  clipped away entirely costs 0 and counts as drawn.
+- **Acceptance.** The driver walks descriptors 0 to 127 in index order with a running total. When
+  an enabled sprite's cost would raise the total above the budget, that sprite and every later
+  enabled sprite are dropped. A sprite that reaches the budget exactly is accepted.
+- **Emission.** Dropped and disabled sprites get no `DRAWD`. Accepted sprites are drawn in
+  painter's order.
+- **Reporting.** `gfx_frame_status` gives the drawn and dropped counts and the accepted samples of
+  the last submitted scene, on both drivers.
+
+The rule is [peripherals v4's](../devices/mmio-v4.md#sprite-budget) word for word. The backgrounds
+need no rule: two layers of at most 640 × 480.
+
+## Residency and capacity
+
+The V1 device holds 8,192 tiles and two 32 KiB maps at once. The V2 device samples only what is
+resident in TRAM, whose guaranteed size is 64 KiB of input and 16 KiB of map RAM. The V2 driver
+manages residency itself, from the tile and map stores in VRAM, using the sizes the machine
+reports. Programs do not ask for it.
+
+- **What a scene needs.** For each enabled background, its 1,024-tile block (32 KiB) and its map
+  at the size its control word selects (2 to 32 KiB). For each accepted sprite, its `W × H` tiles.
+  For each scene Copper target in use, a row table.
+- **When everything fits**, the driver loads what is not yet resident before the bands and leaves
+  it resident for later scenes.
+- **When it does not fit**, the driver *streams*: it splits painter's order into groups that each
+  fit, and reloads TRAM between the groups inside every band. The pixels are the same and the
+  frame costs more.
+- **When one group cannot fit by itself**, for example a 128 × 128 map on a machine with 16 KiB of
+  map RAM, `gfx_scene_submit` returns `CONS32_DEVICE_NO_SPACE` and draws nothing (*ruling G5*).
+- **A machine with 512 KiB of input TRAM and 64 KiB of map RAM** fits every V1 scene without
+  streaming: V1's 256 KiB of tiles and its row tables need the next power of two. The
+  differential oracle runs with at least those sizes.
+
+[The frame builder](libgfx-v3-frames.md#residency) gives the plan in full.
+
+## New calls
+
+All return a `Cons32DeviceStatus`. Records are aligned and caller-owned. Each call works on both
+drivers unless it says otherwise, so a program may use them without testing the driver.
+
+| Call | Result |
+| --- | --- |
+| `gfx_caps(Cons32GfxCaps *out)` | Reports the bound driver and the memory sizes. Needs an open hardware session |
+| `gfx_flush(uint32_t flags, uint32_t *fence)` | Starts a frame for the batch and returns its fence without waiting. `CONS32_GFX_FLIP` (1) presents the raster |
+| `gfx_frame_wait(uint32_t fence, uint32_t event, uint32_t timeout_ms)` | Waits for `CONS32_GFX_FRAME_STARTED` (1) or `CONS32_GFX_FRAME_PUBLISHED` (2) of a fence |
+| `gfx_frame_status(Cons32GfxFrame *out)` | Reports the frame and the last scene |
+
+**`Cons32GfxCaps`** is eight words: the driver (`CONS32_GFX_DRIVER_V1` = 1 or
+`CONS32_GFX_DRIVER_V2` = 2), TRAM_INPUT_SIZE, TRAM_MAP_SIZE, TRAM_OUTPUT_SIZE, VRAM_SIZE, the
+bytes free in the asset heap, and two reserved words. This is the TRAM size query. The V1 driver
+reports 262,144, 65,536, 0, 0 and 0: its tile RAM and maps, and no output buffers, VRAM or heap.
+
+**`gfx_flush`.**
+
+- Under the V2 driver it closes the batch, writes the set and COMMIT, and returns
+  `CONS32_DEVICE_OK` with the frame's fence. An empty batch without the flip flag starts nothing
+  and returns the fence of the last frame.
+- It returns `CONS32_DEVICE_BUSY`, changing nothing, when an earlier flush has not started and the
+  caller cannot wait: with interrupts off, or while a step operation is admitted.
+- A list the device refuses at validation is a library fault. The call that observes it returns
+  `CONS32_DEVICE_IO`, and the batch is discarded.
+- Under the V1 driver the drawing is already done. Without the flag the call returns OK and the
+  current FRAME count. With the flag it requests the flip as `gfx_present_begin` does.
+- `gfx_present(&n)` is `gfx_flush(CONS32_GFX_FLIP, &f)` followed by
+  `gfx_frame_wait(f, CONS32_GFX_FRAME_PUBLISHED, 0xffffffff)`.
+
+**`gfx_frame_wait`.**
+
+- **Started** means the commit was latched: a frame that runs the batch has begun. The device
+  raises its start interrupt then, and the driver observes it through FRAME_COMMIT at each
+  vertical blank. The batch's memory may be reused, and the next batch may be flushed.
+- **Published** means the frame's result is on screen.
+- The timeout is that of `gfx_prepared_wait`: 0 polls, 1 to `0x7fffffff` milliseconds, or
+  `0xffffffff` for no limit. The call returns OK when the event has happened,
+  `CONS32_DEVICE_PENDING` on a timeout or an unsatisfied poll, `CONS32_DEVICE_CONFLICT` when a
+  GRAPHICS_RELEASE or a lost claim discarded the frame, and `CONS32_DEVICE_INVALID` for a fence
+  the session did not issue.
+- Under the V1 driver, started is true at once and published waits for the flip or the next
+  vertical blank.
+
+**`Cons32GfxFrame`** is twelve words: the frame state (0 idle, 1 running, 2 complete), the last
+fence issued, the last fence started, the last fence published, the cost in edges of the frame in
+flight or last started, the edges remaining, a deferred flag, the last scene's sprites drawn,
+sprites dropped and accepted samples, whether that scene was streamed, and one reserved word. The
+V1 driver fills the scene words from the V1 registers and zeroes the cost words.
+
+### Uploads: refusal and retry
+
+The upload calls above and the asset upload below share these rules.
+
+- **Chunks.** An upload is sent as chunks, each one OPEN and its pushes, with interrupts off for
+  the chunk. A chunk is at most 1,024 bytes (*ruling G6*, provisional until measured). Another
+  task's uploads may fall between chunks.
+- **Busy is a wait.** While another upload is open or a commit is validating, a synchronous call
+  sleeps and tries again. Where it cannot sleep it returns `CONS32_DEVICE_BUSY`. Nothing of the
+  chunk was written, and the caller repeats the call.
+- **Locked is a refusal.** A destination that a pending or running list references is refused by
+  the device at once. Under the driver's own frames this cannot last: the driver waits for the
+  frame to publish, after which the device is stopped and holds no lock, and tries again. With a
+  free-running [advanced list](#advanced-access) the lock never clears, and the call returns
+  `CONS32_GFX_REFUSED`. The caller uploads to a spare allocation and names it in its next commit.
+  The driver never waits on a lock that cannot clear.
+- **Partial effect.** Chunks sent before a failure stay in VRAM. The range is idempotent, so the
+  caller repeats the whole call or the rest.
+- **Visibility.** Uploaded bytes are seen by frames flushed after the call returns. The device
+  itself defers a frame that would read an unfinished upload.
+
+### Advanced access
+
+These calls are optional and exist only under the V2 driver. Under the V1 driver each returns
+`CONS32_DEVICE_FAULT_UNAVAILABLE` and does nothing. They give a program the device's own
+interface: VRAM allocations, raw command lists and pixel programs.
+
+| Call | Result |
+| --- | --- |
+| `gfx_asset_alloc(uint32_t bytes, uint32_t *asset)` | Takes a word-aligned extent of the asset heap; OK, INVALID, NO_SPACE |
+| `gfx_asset_free(uint32_t asset)` | Returns it; BUSY while the list in force names it |
+| `gfx_asset_address(uint32_t asset, uint32_t *vram)` | Gives its VRAM byte address, for surface descriptors |
+| `gfx_asset_upload(uint32_t asset, uint32_t offset, const uint8_t *bytes, uint32_t length, uint32_t *done)` | Uploads bytes under the rules above. `offset` and `length` are multiples of 4. `*done` receives the bytes written |
+| `gfx_list_begin(void)` | Enters list mode after flushing; OK, BUSY |
+| `gfx_list_words(uint32_t first, const uint32_t *words, uint32_t count)` | Writes list words `first` to `first + count − 1` of the working bank |
+| `gfx_list_slot(uint32_t slot, const uint32_t *words)` | Writes the 16 words of descriptor slot 1 to 254 |
+| `gfx_list_commit(uint32_t flags, uint32_t *fence)` | Commits the working set. `CONS32_GFX_LIST_REPEAT` (1) lets it free-run; otherwise it runs once. `CONS32_GFX_LIST_FLIP_RASTER` (2) and `CONS32_GFX_LIST_FLIP_SCENE` (4) set the flip bits |
+| `gfx_list_result(uint32_t *code, uint32_t *index, uint32_t *cost)` | Gives COMMIT_RESULT's code and word index and COMMIT_COST for the last commit |
+| `gfx_list_stop(void)` | Sets STOP and waits for the frame state IDLE |
+| `gfx_list_end(void)` | Stops, leaves list mode and forgets what was resident |
+
+- **List mode** gives the program the whole working set except descriptor slots 0 and 255. The
+  driver keeps the frame descriptor, so the display pairs stay the session's: a program draws to
+  them through surfaces with a display role and asks for flips with the `gfx_list_commit` flags.
+  While list mode lasts, the drawing,
+  scene, queue and present calls return `CONS32_DEVICE_BUSY`. Uploads, the palette, the shared
+  code and the new calls keep working.
+- **The contents** are raw words of the [command-list ISA](../graphics/command-list-v1.md) and the
+  [pixel-processor ISA](../graphics/pixel-processor-v1.md). LIBGFX does not check them. The
+  device does, at COMMIT.
+- **A refused commit.** `gfx_list_commit` waits for the copy window to end. A list the device
+  refuses returns `CONS32_DEVICE_INVALID`, the previous list stays in force, and
+  `gfx_list_result` tells why.
+- **Free-running.** With `CONS32_GFX_LIST_REPEAT` the list runs every frame until the next commit
+  or `gfx_list_stop`. A commit replaces it at a frame boundary, never part-way.
+  `gfx_frame_wait` and `gfx_frame_status` pace it. Uploads to memory the list names are refused,
+  as stated above.
+- **TRAM** is the program's in list mode. `gfx_list_end` marks everything not resident, so the
+  driver reloads what its next scene needs.
+
+## Pane and scene sessions
+
+- **Pane sessions** ([v2](libgfx-v2.md#opening-a-pane-session)) are unchanged on both devices. A
+  pane session draws on the CPU into its console's surface in RAM, takes no graphics claim and
+  touches no graphics register or memory, so it binds no driver and never reads SYSTEM_FEATURES
+  for one. Its drawing, text, presenting and refused calls are v2's. `gfx_caps` and the frame
+  calls return `CONS32_GFX_REFUSED` in a pane session, and `gfx_flush` marks damage as
+  `gfx_present` does.
+- **The owner's pane composition.** The GUI shows a pane with `gfx_raster_copy`, which under the
+  V2 driver is an upload of the damaged rectangle and one `COPY`.
+- **Scene sessions** ([v2](libgfx-v2.md#scene-sessions)) keep their calls, results and refusals
+  on both drivers. Under the V2 driver the lessee and the owner share the one working set, which
+  [the frame builder](libgfx-v3-frames.md#sharing-the-set) partitions between them. The lessee's
+  `gfx_scene_submit` commits a frame that carries its scene and whatever the owner has flushed
+  and not yet started. A scene session may not enter list mode.
+- **Lending the screen and task end.** The kernel writes GRAPHICS_RELEASE, which stops the device
+  and discards a commit that has not started. The session's later calls return
+  `CONS32_DEVICE_CONFLICT`, as when a V1 route changes.
+
+## Verification
+
+`make test-libgfx`, `make test-libgfx-video`, `make test-gfx-demos` and `make test-scene-lease`
+run against both machine selections. The V1 run is today's. The V2 run adds a comparison: after
+each published present, the composed frame of the V2 machine equals that of the V1 machine running
+the same program. Fixtures that read V1 registers or graphics memory directly are ported behind
+LIBGFX first, or run on the V1 selection only until the cut-over.
+
+## Rulings
+
+| Ruling | Decision |
+| --- | --- |
+| G1 | The driver is bound per session from SYSTEM_FEATURES bit 3. Both drivers ship in one object and nothing overrides the choice |
+| G2 | The V2 driver batches drawing and runs each batch as one frame with ONCE. It never free-runs a list of its own |
+| G3 | A direct session is one logical raster kept on two pages. Its drawing is visible at flush points |
+| G4 | One raster pair per size, shared by direct and buffered sessions. Raster contents do not carry between sessions |
+| G5 | Residency is automatic. A scene streams when it does not fit and returns `CONS32_DEVICE_NO_SPACE` when one group cannot fit. Backgrounds are resident by whole tile block and whole map |
+| G6 | Uploads go in chunks of at most 1,024 bytes with interrupts off. Busy is waited on. A lock that cannot clear is `CONS32_GFX_REFUSED` |
+| G7 | `gfx_present` returns at publication, as under V1. `gfx_flush` and `gfx_frame_wait` are the non-blocking pair |
+| G8 | Text is one uploaded 1-bit image and one `EXPAND` per call, with a RAM font cache that keeps v2's reload rule |
+| G9 | The new portable calls are `gfx_caps`, `gfx_flush`, `gfx_frame_wait` and `gfx_frame_status`. Assets and raw lists are optional, V2-only, and return `CONS32_DEVICE_FAULT_UNAVAILABLE` under V1 |
+| G10 | The sprite budget is applied by the V2 driver at submit and reported through `gfx_frame_status` |
+| G11 | Pane sessions bind no driver. Scene sessions share the working set with the owner under the V2 driver |
+| G12 | The driver paces on the vertical blank and the frame counters, because frames start and publish only at vertical blanks. It needs no kernel service for interrupt source 9 |
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

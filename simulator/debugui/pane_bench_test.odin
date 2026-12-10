@@ -23,10 +23,16 @@ Bench :: struct {
 }
 
 @(private)
-bench_open :: proc(t: ^testing.T, b: ^Bench, path: string, with_disk := false) -> bool {
+bench_open :: proc(
+	t: ^testing.T,
+	b: ^Bench,
+	path: string,
+	with_disk := false,
+	config := machine.V1_CONFIG,
+) -> bool {
 	b.ui = new(Ui)
 	ui_init(b.ui)
-	if !open_image(t, &b.system, path, with_disk) {
+	if !open_image(t, &b.system, path, with_disk, config) {
 		return false
 	}
 	b.view = debugview.make_view(&b.system)

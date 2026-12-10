@@ -4,7 +4,7 @@
 # Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
 # See LICENSE for the terms governing use, modification, and redistribution.
 
-# Graphics V2 host tools (Stage 6): the monitor's selection options, the V2 video line, the
+# Graphics V2 host tools (Stage 6): the desktop (when its binary is given), the monitor's selection options, the V2 video line, the
 # headless export of a V2 frame and the snapshot round trip, driven by one bare-metal fixture.
 
 set -eu
@@ -12,6 +12,7 @@ set -eu
 monitor=$1
 fixture=$2
 mcp=$3
+desktop=${4-}
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -170,3 +171,19 @@ mcp_pure_session inspected > "$scratch/inspected"
 mcp_pure_session plain > "$scratch/plain"
 test "$(wc -l < "$scratch/plain" | tr -d '[:space:]')" = 5
 cmp "$scratch/inspected" "$scratch/plain"
+
+# desktop_v2_once: the desktop's headless export of a V2 machine equals the monitor's, byte for
+# byte, because both compose through cons32_video_compose.
+if [ -n "$desktop" ]; then
+    SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$desktop" --once --graphics v2 --vblanks 4 \
+        --frame "$scratch/d.ppm" "$fixture"
+    cmp "$scratch/f.ppm" "$scratch/d.ppm"
+    for bad in "--graphics v3" "--vram-mib 16" "--graphics v2 --vram-mib 17"; do
+        status=0
+        # shellcheck disable=SC2086
+        SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy "$desktop" $bad --once "$fixture" > /dev/null \
+            2> "$scratch/err" || status=$?
+        test "$status" = 2
+        grep -q '^Usage: cons32-desktop' "$scratch/err"
+    done
+fi

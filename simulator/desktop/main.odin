@@ -19,6 +19,9 @@ MAX_FRAME_LAG_MS :: 100
 main :: proc() {
 	options, ok := parse_options(os.args[1:])
 	if !ok {
+		if options.message != "" {
+			fmt.eprintln(options.message)
+		}
 		fmt.eprintln(USAGE)
 		os.exit(2)
 	}
@@ -30,7 +33,7 @@ main :: proc() {
 // Runs the program in a window and checkpoints any remaining disk changes on close.
 open_desktop :: proc(options: Options) -> bool {
 	system: machine.Machine
-	if !machine.init(&system, ram_bytes = options.ram_bytes) {
+	if !machine.init(&system, ram_bytes = options.ram_bytes, config = options.config) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		return false
 	}

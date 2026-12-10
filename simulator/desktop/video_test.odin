@@ -75,3 +75,27 @@ window_tracks_the_guest_raster :: proc(t: ^testing.T) {
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes
 // SPDX-License-Identifier: GPL-3.0-or-later
+
+// The unchanged presentation path shows published V2 state only (Stage 6 ruling N8): pixel (4, 5)
+// of the fill fixture is the clear colour until the frame publishes, then the FILL colour.
+@(test)
+desktop_v2_texture :: proc(t: ^testing.T) {
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system, config = machine.V2_MIN_CONFIG)) {
+		return
+	}
+	defer machine.destroy(&system)
+	if !load_image(&system, "build/graphics-v2-fill.c32n") {
+		testing.fail_now(t, "could not load build/graphics-v2-fill.c32n")
+	}
+	pixels := make([]byte, machine.MAX_RGB_BYTES)
+	defer delete(pixels)
+	pixel := 3 * (5 * 1024 + 4)
+
+	_, ok := machine.run_vblanks(&system, 1)
+	testing.expect(t, ok && machine.frame_rgb(&system, pixels))
+	testing.expect_value(t, [3]byte{pixels[pixel], pixels[pixel + 1], pixels[pixel + 2]}, [3]byte{0x10, 0x18, 0x20})
+	_, ok = machine.run_vblanks(&system, 3)
+	testing.expect(t, ok && machine.frame_rgb(&system, pixels))
+	testing.expect_value(t, [3]byte{pixels[pixel], pixels[pixel + 1], pixels[pixel + 2]}, [3]byte{0x32, 0x82, 0xb8})
+}

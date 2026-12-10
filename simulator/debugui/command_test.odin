@@ -20,8 +20,14 @@ import "cons32:simulator/machine"
 BOOT_CLOCKS :: 21_000_000 // a run-length budget, about twice the boot to the info block
 
 @(private)
-open_image :: proc(t: ^testing.T, system: ^machine.Machine, path: string, with_disk := false) -> bool {
-	if !testing.expect(t, machine.init(system)) {
+open_image :: proc(
+	t: ^testing.T,
+	system: ^machine.Machine,
+	path: string,
+	with_disk := false,
+	config := machine.V1_CONFIG,
+) -> bool {
+	if !testing.expect(t, machine.init(system, config = config)) {
 		return false
 	}
 	if with_disk && !testing.expect(t, machine.load_disk_file(system, "build/system.img")) {

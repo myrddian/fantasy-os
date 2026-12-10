@@ -7,6 +7,7 @@
 package debugui
 
 import "core:slice"
+import "core:strings"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/debugview"
@@ -103,7 +104,7 @@ io_pane_scrolls_when_resized :: proc(t: ^testing.T) {
 	hover.wheel = -100
 	run_frame(b.ui, &b.rec, hover, 640, 400, panes)
 	expect_row(t, pane_text(&b, .IO), "SEQ 3  Idle  PC 0  - -  wait")
-	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, panes)
 	testing.expect_value(t, b.ui.io_top, 0)
 	expect_row(t, pane_text(&b, .IO), "IRQ   line 0")
 }
@@ -128,7 +129,7 @@ io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
 	paused_device := slice.clone(b.system.devices)
 	defer delete(paused_device)
 	panes := default_panes(&b.view)
-	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, panes)
 	rows := pane_text(&b, .IO)
 	expect_row(t, rows, "COPPER scene  working on bank 1  effective bad entry 1")
 	expect_row(t, rows, "COPPER display  working on bank 1  effective bank 1")
@@ -138,7 +139,7 @@ io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
 	for label in ([4]string{"SEQ 0", "SEQ 1", "SEQ 2", "SEQ 3"}) {
 		expect_row(t, rows, label)
 	}
-	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, panes)
 	testing.expect(t, slice.equal(rows, pane_text(&b, .IO)))
 	testing.expect(t, slice.equal(paused_device, b.system.devices))
 	testing.expect(t, at_pause == machine.inspect(&b.system))
@@ -171,3 +172,43 @@ io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes
 // SPDX-License-Identifier: GPL-3.0-or-later
+
+@(test)
+pane_v2_lines :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/graphics-v2-fill.c32n", config = machine.V2_MIN_CONFIG) {
+		return
+	}
+	testing.expect_value(t, debugview.advance(&b.view, 1_066_667), debugview.Stop.Budget)
+	debugview.pause(&b.view)
+	before := slice.clone(b.system.devices)
+	defer delete(before)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+	rows := pane_text(&b, .IO)
+	expect_row(t, rows, "GFX2  frame idle  commit none  STOP ONCE  started 1  published 1")
+	expect_row(t, rows, "GFX2  cost ")
+	expect_row(t, rows, "PAGES raster 000C0000 front 1  scene 00180000 front 0  640x480")
+	expect_row(t, rows, "UPLOAD idle  level 0  left 0  refused 0")
+	expect_row(t, rows, "BUS   contract 9")
+	expect_row(t, rows, "COPPER display")
+	for line in rows {
+		testing.expect(t, !strings.has_prefix(line, "BLITTER") && !strings.has_prefix(line, "RASTER"))
+		testing.expect(t, !strings.has_prefix(line, "COPPER scene"))
+	}
+	testing.expect(t, slice.equal(before, b.system.devices))
+}
+
+@(test)
+pane_v1_has_bus_line :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, fixture("push")) {
+		return
+	}
+	debugview.pause(&b.view)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+	rows := pane_text(&b, .IO)
+	expect_row(t, rows, "BUS   contract 8  refresh age 0  edges 0  stalls 0")
+	expect_row(t, rows, "BLITTER")
+}

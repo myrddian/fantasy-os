@@ -51,19 +51,6 @@ void gfx2_pp_row_uniforms(const Gfx2Cp *cp, uint32_t y, Gfx2PpRow *row)
     }
 }
 
-/* NOP gives nothing and DST the byte before the run. The TRAM fetches arrive with the fetch
- * slot; until then a sample is transparent. */
-uint32_t gfx2_pp_fetch(const Gfx2PpRow *row, uint32_t fetch, const Gfx2Lane *lane)
-{
-    (void)row;
-    switch (GFX2_FETCH_FOP(fetch)) {
-    case GFX2_FOP_DST:
-        return lane->before;
-    default:
-        return 0;
-    }
-}
-
 /* One run: registers zero and P set, then each word's FETCH and its ALU. */
 static void lane_run(const Gfx2PpRow *row, const Gfx2PpWord *words, uint32_t count,
                      Gfx2Lane *lane)

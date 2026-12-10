@@ -126,12 +126,29 @@ typedef struct {
 /* The pixel processor. gfx2_pp_row_uniforms fills the row for target row y: the CP's uniforms,
  * with the row table's words in place of U f to U f + k - 1 while the table is enabled, memory
  * is attached and y is below the table surface's height (ruling D11); the CP's own uniforms
- * never change. gfx2_pp_fetch is the value a word's FETCH slot gives the lane (gfx2_pp_run.c),
- * which the caller stores in rd unless the fetch is NOP; a fetch never changes P.
- * gfx2_pp_alu applies an ALU slot to the lane (gfx2_pp_alu.c). */
+ * never change (gfx2_pp_run.c). gfx2_pp_fetch is the value a word's FETCH slot gives the lane
+ * (gfx2_pp_fetch.c), which the caller stores in rd unless the fetch is NOP; a fetch never
+ * changes P. gfx2_pp_alu applies an ALU slot to the lane (gfx2_pp_alu.c). */
 void gfx2_pp_row_uniforms(const Gfx2Cp *cp, uint32_t y, Gfx2PpRow *row);
 uint32_t gfx2_pp_fetch(const Gfx2PpRow *row, uint32_t fetch, const Gfx2Lane *lane);
 void gfx2_pp_alu(const Gfx2PpRow *row, uint32_t alu, Gfx2Lane *lane);
+
+/* Source coordinates (gfx2_pp_affine.c). gfx2_pp_numerators gives AX and AY, the exact
+ * numerators of §Affine accumulators for the pixel (x, y), from the uniforms: the background
+ * form, or with sprite set the sprite form. Each is below 2^50 in magnitude and is formed
+ * without wrapping (ruling D9). gfx2_pp_source is the source point a fetch samples for the
+ * lane, by its coordinate mode: LIN, AFF (floor_div of the numerators by 2^17, in the sprite
+ * form for SPR) or REG (the registers, signed). */
+void gfx2_pp_numerators(const uint32_t *uniform, bool sprite, int32_t x, int32_t y, int64_t *ax,
+                        int64_t *ay);
+void gfx2_pp_source(const Gfx2PpRow *row, uint32_t fetch, const Gfx2Lane *lane, int64_t *sx,
+                    int64_t *sy);
+
+/* The TEX sample of an input-TRAM surface at the source point (gfx2_pp_fetch.c): the byte at
+ * 8 bpp, or the nibble at 4 bpp. With the surface's wrap bit the point is reduced modulo the
+ * width and height; without it a point outside the surface is transparent, 0. No read leaves
+ * the surface's extent or input TRAM. */
+uint32_t gfx2_sample_tex(const Gfx2PpRow *row, const Gfx2Surface *surface, int64_t sx, int64_t sy);
 
 #endif
 

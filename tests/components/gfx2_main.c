@@ -32,6 +32,8 @@ void test_gfx2_draw(void);
 void test_gfx2_drawd(void);
 void test_gfx2_pp_alu(void);
 void test_gfx2_pp_run(void);
+void test_gfx2_pp_tex(void);
+void test_gfx2_pp_affine(void);
 
 int main(void)
 {
@@ -61,6 +63,8 @@ int main(void)
     test_gfx2_drawd();
     test_gfx2_pp_alu();
     test_gfx2_pp_run();
+    test_gfx2_pp_tex();
+    test_gfx2_pp_affine();
     puts("gfx2 tests passed");
     return 0;
 }

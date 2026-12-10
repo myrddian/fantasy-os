@@ -18,11 +18,16 @@ Options :: struct {
 	frame, wav, disk, disk_out, text, profile, hotspots, symbols: string,
 	clocks, max_clocks, vblanks, ram_bytes:     u32,
 	explicit_clocks, trace_micro, volatile_disk, sequencer_state: bool,
+	// The graphics selection and sizes (--graphics and its four size options). config_explicit is
+	// set when --graphics was given, which restore reads (Stage 6 ruling N3).
+	config:          machine.Machine_Config,
+	config_explicit: bool,
 }
 
 parse_options :: proc(args: []string) -> (Options, string) {
 	options := Options{clocks = machine.MAX_CLOCKS, ram_bytes = cpu.RAM_BYTES}
 	explicit_ram := false
+	config_parse: machine.Config_Parse
 	index := 0
 	for index < len(args) {
 		arg := args[index]
@@ -42,20 +47,11 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			if options.max_clocks != 0 || index == len(args) {
 				return {}, "Expected one maximum clock budget"
 			}
-			value: u64
-			for digit in args[index] {
-				if digit < '0' || digit > '9' {
-					return {}, "Invalid maximum clock budget"
-				}
-				value = value * 10 + u64(digit - '0')
-				if value > 4294967295 {
-					return {}, "Maximum clock budget must be at most 4294967295"
-				}
+			value, message := parse_max_clocks(args[index])
+			if message != "" {
+				return {}, message
 			}
-			if value == 0 {
-				return {}, "Maximum clock budget must be positive"
-			}
-			options.max_clocks = u32(value)
+			options.max_clocks = value
 		case "--vblanks":
 			if options.vblanks != 0 || index == len(args) {
 				return {}, "Expected one vblank count"
@@ -75,6 +71,10 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			}
 			options.ram_bytes = value
 			explicit_ram = true
+		case "--graphics", "--tram-input-kib", "--tram-map-kib", "--tram-output-kib", "--vram-mib":
+			if message := config_argument(&config_parse, arg, args[index:]); message != "" {
+				return {}, message
+			}
 		case "--disk-volatile":
 			if options.volatile_disk {
 				return {}, "Duplicate --disk-volatile"
@@ -110,7 +110,21 @@ parse_options :: proc(args: []string) -> (Options, string) {
 		}
 		index += 1
 	}
+	config, message := machine.config_finish(config_parse)
+	if message != "" {
+		return {}, message
+	}
+	options.config = config
+	options.config_explicit = machine.config_explicit(config_parse)
 	return validate_options(options)
+}
+
+// Forwards one configuration option and its value, the first of rest, to the shared parser.
+config_argument :: proc(parse: ^machine.Config_Parse, name: string, rest: []string) -> string {
+	if len(rest) == 0 {
+		return fmt.tprintf("%s needs a value", name)
+	}
+	return machine.config_option(parse, name, rest[0])
 }
 
 validate_options :: proc(options: Options) -> (Options, string) {
@@ -172,6 +186,24 @@ set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
 	}
 	slot^ = path
 	return true
+}
+
+// Parses a --max-clocks budget, 1 to 4294967295, or returns the usage message.
+parse_max_clocks :: proc(arg: string) -> (u32, string) {
+	value: u64
+	for digit in arg {
+		if digit < '0' || digit > '9' {
+			return 0, "Invalid maximum clock budget"
+		}
+		value = value * 10 + u64(digit - '0')
+		if value > 4294967295 {
+			return 0, "Maximum clock budget must be at most 4294967295"
+		}
+	}
+	if value == 0 {
+		return 0, "Maximum clock budget must be positive"
+	}
+	return u32(value), ""
 }
 
 // Parses a --clocks budget, 1 to MAX_CLOCKS, or returns the usage message.
@@ -253,12 +285,27 @@ restore_file :: proc(system: ^machine.Machine, path: string) -> bool {
 	if !machine.restore_snapshot(system, data[:count]) {
 		if message := machine.snapshot_ram_mismatch(system, data[:count]); message != "" {
 			fmt.eprintfln("%s: %s", path, message)
+		} else if message := machine.snapshot_config_mismatch(system, data[:count]); message != "" {
+			fmt.eprintfln("%s: %s", path, message)
 		} else {
 			fmt.eprintfln("%s: invalid CONS-32 snapshot", path)
 		}
 		return false
 	}
 	return true
+}
+
+// The machine configuration of the snapshot at path, read from its header, for a restore that
+// names no --graphics (Stage 6 ruling N3). A file without a valid configuration yields V1, so
+// that restore_file reports the file itself.
+restore_config :: proc(path: string) -> (machine.Machine_Config, bool) {
+	header: [machine.SNAPSHOT_CONFIG_START + 20]byte
+	count, ok := machine.read_host_file(path, header[:])
+	if !ok {
+		return {}, false
+	}
+	config, valid := machine.snapshot_config(header[:count])
+	return config if valid else machine.V1_CONFIG, true
 }
 
 save_file :: proc(system: ^machine.Machine, path: string) -> bool {

@@ -42,7 +42,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-workspace test-workspace-desktop test-guest-run test-developer-workbench \
         test-console test-compiler test-compiler-loop-cache test-compiler-loop-cache-runtime \
-        test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-copper-blitter \
+        test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-graphics-v2-hosts test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
@@ -452,6 +452,9 @@ bench-native-profile: build/cons32-monitor build/cons32-mcp build/profile-mix.c3
 build/graphics-fixture.c32n: tests/integration/graphics/fixture.c build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc --compile-all $< -o $@
 
+build/graphics-v2-fill.c32n: tests/integration/graphics/v2_fill.c build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc --compile-all $< -o $@
+
 GRAPHICS_DEMO_SOURCES = $(filter-out examples/graphics/demo-copper-blitter.c,$(wildcard examples/graphics/*.c))
 GRAPHICS_VBLANKS = 180
 GRAPHICS_GUEST_VBLANKS = 692
@@ -485,6 +488,9 @@ build/graphics-export.ppm: build/cons32-monitor build/kernel.c32n build/graphics
 test-graphics: build/cons32-monitor build/graphics-fixture.c32n build/graphics-demo.c32n build/cons32-videobench
 	sh tests/integration/graphics.sh build/cons32-monitor build/graphics-fixture.c32n \
 	    build/graphics-demo.c32n $(GRAPHICS_VBLANKS) build/cons32-videobench
+
+test-graphics-v2-hosts: build/cons32-monitor build/graphics-v2-fill.c32n
+	sh tests/integration/graphics-v2-hosts.sh build/cons32-monitor build/graphics-v2-fill.c32n
 
 test-gfx-demos: build/cons32-monitor build/cons32-desktop build/graphics-demo.c32n \
                 build/kernel.c32n build/graphics-export.ppm build/graphics-demo.img
@@ -1752,7 +1758,7 @@ check:
 test: check test-core test-mcp test-workspace test-guest-run test-developer-workbench test-shell-workbench \
       test-microcode test-memory test-native test-disk \
       test-devices test-console test-elf-text \
-      test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
+      test-compiler test-sound test-graphics test-graphics-v2-hosts test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
       test-gui test-tools test-tools-text \

@@ -39,6 +39,7 @@ void test_cpu_list_gfx2_endpoints(void);
 void test_cpu_gfx2_window(void);
 void test_cpu_gfx2_quiet(void);
 void test_cpu_contract(void);
+void test_cpu_machine_valid(void);
 void test_cpu_refresh(void);
 void test_cpu_refresh_mixed(void);
 void test_cpu_refresh_list(void);

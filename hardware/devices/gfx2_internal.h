@@ -204,6 +204,10 @@ uint32_t gfx2_execute(uint8_t *state, const uint8_t *set);
 /* The graphics block-RAM window of bus memory v9 (gfx2_window.c). */
 uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes, uint32_t waited);
+/* Whether word 18 agrees with the CPU's latched request (command, address, wait count), which
+ * the caller has established is the CPU's and not a list channel's (format v19, Restore). */
+bool gfx2_long_access_valid(const uint8_t *state, uint32_t command, uint32_t address,
+                            uint32_t waited);
 
 /* The reference mask of a set as byte extents, and the lock test (gfx2_mask.c). An extent is a
  * VRAM byte range; two ranges touch when their 64 KiB page intervals intersect. A set's extents

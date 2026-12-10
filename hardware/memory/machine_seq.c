@@ -6,38 +6,11 @@
 
 #include "cons32_machine.h"
 
-#include "../devices/graphics_layout.h"
 #include "../devices/internal.h"
 #include "../devices/sound_pcm.h"
-#include "../devices/video_list_storage.h"
 #include "list_internal.h"
 #include "list_video.h"
 #include "machine_list.h"
-#include "snapshot_list_check.h"
-
-static bool unused_device_words_clear(const uint8_t *devices)
-{
-    for (uint32_t i = 281; i < CONS32_SEQ_DEVICE_WORDS; i++) {
-        if ((i < VIDEO_LIST_STAGE_VALUES || i >= VIDEO_LIST_STAGE_VALUES + VIDEO_LIST_STAGE_WORDS) &&
-            le_read(devices + graphics_layout(devices)->seq_device + 4 * i) != 0) {
-            return false;
-        }
-    }
-    return true;
-}
-
-uint32_t cons32_machine_state_valid(const void *state, const uint8_t *devices, uint32_t ram_bytes)
-{
-    const Cpu *cpu = state;
-    uint32_t pending = reg_read(devices, IRQ_PENDING);
-    bool event_reasserted = !list_irq_pending(&cpu->list) || (pending & (1u << IRQ_SEQUENCER)) != 0;
-    /* Agreement: contract 8 goes with Graphics V1 and contract 9 with V2. */
-    bool agree = cpu->bus_contract_9 == graphics_is_v2(devices);
-    return agree && ram_size_valid(ram_bytes) && reg_read(devices, RAM_SIZE) == ram_bytes &&
-           cons32_devices_valid(devices) && devices_between_edges_valid(devices) &&
-           unused_device_words_clear(devices) && event_reasserted &&
-           snapshot_list_devices_valid(cpu, devices, ram_bytes);
-}
 
 void cons32_machine_seq_reset(void *state, uint8_t *devices)
 {

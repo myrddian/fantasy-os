@@ -67,6 +67,16 @@ static uint32_t wait_edges(uint8_t *state, uint32_t address, uint32_t waited)
     return 1 + gfx2_word(state, GFX2_LONG_ACCESS);
 }
 
+/* Ruling H6: word 18 is set only between the first and the last edge of a two-edge working-bank
+ * access, so by a latched read or write of F0260000-F0264FFF that has waited one or two edges. */
+bool gfx2_long_access_valid(const uint8_t *state, uint32_t command, uint32_t address,
+                            uint32_t waited)
+{
+    return gfx2_word(state, GFX2_LONG_ACCESS) == 0 ||
+           ((command == CONS32_BUS_READ || command == CONS32_BUS_WRITE) && working_bank(address) &&
+            waited >= 1 && waited <= 2);
+}
+
 uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes, uint32_t waited)
 {

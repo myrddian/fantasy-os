@@ -17,13 +17,14 @@ import "cons32:simulator/machine"
 V2_NEEDS_DRIVER :: "V2 workloads need the LIBGFX V2 driver (Stage 7)"
 
 bench_config :: proc() -> (machine.Machine_Config, bool) {
-	switch os.get_env("CONS32_EMULATOR_GRAPHICS", context.temp_allocator) {
+	value := os.get_env("CONS32_EMULATOR_GRAPHICS", context.temp_allocator)
+	switch value {
 	case "", "v1":
 		return machine.V1_CONFIG, true
 	case "v2":
 		return machine.ORACLE_CONFIG, true
 	}
-	fmt.eprintln("CONS32_EMULATOR_GRAPHICS must be v1 or v2")
+	fmt.eprintfln("CONS32_EMULATOR_GRAPHICS must be v1 or v2, not %q", value)
 	return {}, false
 }
 

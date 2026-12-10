@@ -2808,11 +2808,21 @@ Stages 1 and 2 add the display layout table, the V2 device beside V1, the CPU bu
 
 **Emulator** (`make test-emulator-performance`, host load average about 3): Robo-Soccer duel 89.12 MHz (3.27 ms p99), the panel 91.32 MHz (3.14 ms p99), against 88.52 and 92.28 MHz before the work. Within the host's few-percent variation, so no measurable cost.
 
-## 2026-12-11: Graphics V2 stage 6 host tools on V1 machines (branch claude/graphics-v2-impl)
+## 2026-12-11: Graphics V2 stages 3 to 6 on V1 machines (branch claude/graphics-v2-impl, e80d177d against HEAD)
 
-Stage 6 changes only host code: shared options, the monitor, MCP, desktop and debugger views, and the bench's `CONS32_EMULATOR_GRAPHICS` selection (V1 unless set). It adds no per-edge work.
+Stages 3 to 6 add the command processor, snapshot and ABI work and the host tools. Stage 6 itself changes only host code and the bench's `CONS32_EMULATOR_GRAPHICS` selection (V1 unless set). An unpaired run after Stage 6 read 81.93 MHz for the duel against 89.12 before, so it was measured as an interleaved A/B: a detached build of e80d177d (end of Stage 2) and HEAD, alternated A, B, six pairs, the same host load (load average 5 to 7).
 
-**Emulator** (`make test-emulator-performance`, host load average 4 to 6): Robo-Soccer duel 81.93 MHz (3.85 ms p99) on the first run after the build and 82.16, 87.31 and 86.98 MHz on three reruns; the panel 89.11 MHz (3.29 ms p99) and 87.20, 89.95 and 89.69 MHz. The figures before the stage (the stages 1 and 2 entry above) are 89.12 and 91.32 MHz. The slow runs came with other sessions' load and were not repeated on a quiet host; the first run after a build is the slowest, and the later runs are within about 2 % of the earlier figures.
+| Pair | e80d177d duel | HEAD duel | e80d177d panel | HEAD panel |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 85.64 | 82.11 | 89.79 | 90.24 |
+| 2 | 85.65 | 86.75 | 91.39 | 89.76 |
+| 3 | 86.21 | 85.64 | 89.32 | 86.00 |
+| 4 | 87.37 | 86.02 | 87.57 | 87.74 |
+| 5 | 85.82 | 86.98 | 88.26 | 90.28 |
+| 6 | 86.49 | 87.27 | 90.55 | 91.22 |
+| Mean | 86.20 | 85.80 | 89.48 | 89.21 |
+
+Means differ by 0.5 % (duel) and 0.3 % (panel), inside the 82 to 87 MHz spread of single runs, and HEAD wins three of six duel pairs. The 82 MHz figures are load outliers (the first run after a build, with other sessions running). So no regression from stages 3 to 6 is measured on V1; the earlier 89.12 and 91.32 were taken at lower load. Absolute figures at this load are about 3 % under those. No bisect by stage was needed.
 
 **V2** (`make bench-emulator-v2`): both machines are created with 53,603,200 device bytes and the kernel runs its 360 warm-up vblanks without a fault. Neither workload publishes a frame, as LIBGFX has no V2 driver, so the bench exits 1 with "V2 workloads need the LIBGFX V2 driver (Stage 7)". There is no V2 figure yet.
 

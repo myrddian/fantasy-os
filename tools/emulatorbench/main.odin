@@ -98,6 +98,9 @@ benchmark :: proc(
 		return false
 	}
 	defer machine.destroy(&system)
+	if is_v2(config) {
+		fmt.printfln("%s | V2 machine, %d device bytes", label, len(system.devices))
+	}
 	if !machine.load_disk_file(&system, disk) || !machine.load_native(&system, image) {
 		fmt.eprintfln("Could not load benchmark %s", label)
 		return false

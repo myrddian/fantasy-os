@@ -34,8 +34,11 @@ static int32_t refusals(void)
 {
     uint32_t fence = 0;
     Cons32GfxCaps caps;
+    Cons32GfxFrame frame;
 
     REFUSED(gfx_caps(&caps));
+    REFUSED(gfx_frame_wait(0, CONS32_GFX_FRAME_STARTED, 0));
+    REFUSED(gfx_frame_status(&frame));
     REFUSED(gfx_scene_submit(&fence));
     REFUSED(gfx_copper_begin(CONS32_GFX_COPPER_DISPLAY));
     REFUSED(gfx_buffered_bands(&band, 1));
@@ -122,7 +125,8 @@ static int32_t present(uint32_t n)
 {
     uint32_t fence = 0;
 
-    OK(gfx_present(&fence));
+    /* The second present is a flush: in a pane session gfx_flush marks damage as gfx_present. */
+    OK(n == 1 ? gfx_flush(0, &fence) : gfx_present(&fence));
     fences[n] = fence;
     phase = (int32_t)n + 1;
     while (phase == (int32_t)n + 1) {

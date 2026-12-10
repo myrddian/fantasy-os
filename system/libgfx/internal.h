@@ -211,6 +211,8 @@ uint32_t gfx_driver_detect(void);
 #define GFX_V2() (gfx_state.driver == CONS32_GFX_DRIVER_V2)
 /* v2_caps.c: gfx_caps under the V2 driver, after gfx_caps's own checks. */
 Cons32DeviceStatus gfx2_caps(Cons32GfxCaps *out);
+/* frame_calls.c: a timeout in milliseconds as vertical blanks, rounded up. */
+uint32_t gfx_timeout_frames(uint32_t timeout_ms);
 
 bool gfx_word_pointer(const void *pointer);
 bool gfx_word_buffer(const void *pointer, uint32_t length);
@@ -342,6 +344,7 @@ Cons32DeviceStatus gfx_line_cpu(GfxJob *job);
 void gfx_line_setup(GfxJob *job, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
 
 #include "pane.h"
+#include "v2_internal.h"
 
 #endif
 

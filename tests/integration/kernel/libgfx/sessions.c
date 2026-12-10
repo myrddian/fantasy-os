@@ -105,6 +105,47 @@ static int32_t caps_v1(void)
     return 0;
 }
 
+/* LIBGFX v3's frame calls on the V1 driver (ruling L15): the drawing is already done, a fence is
+ * the FRAME count at the flush, and a flush with the flip flag is a present begun. */
+static int32_t frame_calls_v1(void)
+{
+    uint32_t words[13] = {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9};
+    Cons32GfxFrame *frame = (Cons32GfxFrame *)words;
+    uint32_t fence = 0;
+
+    CHECK(gfx_frame_status(frame) == CONS32_DEVICE_INVALID && words[0] == 9);
+    OK(gfx_open(CONS32_GFX_DEFAULT, 0));
+    CHECK(gfx_frame_status(NULL) == CONS32_DEVICE_INVALID);
+    OK(gfx_frame_status(frame));
+    CHECK(frame->state == 0 && frame->cost == 0 && frame->remaining == 0 && frame->deferred == 0);
+    CHECK(frame->streamed == 0 && frame->reserved == 0 && words[12] == 9);
+
+    OK(gfx_wait_frame(NULL));
+    OK(gfx_flush(0, &fence));
+    CHECK(fence == *CONS32_VIDEO_FRAME && gfx_flush(2, &fence) == CONS32_DEVICE_INVALID);
+    OK(gfx_frame_wait(fence, CONS32_GFX_FRAME_STARTED, 0));
+    CHECK(gfx_frame_wait(fence + 1u, CONS32_GFX_FRAME_STARTED, 0) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_frame_wait(fence, 3, 0) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_frame_wait(fence, CONS32_GFX_FRAME_PUBLISHED, 0) == CONS32_DEVICE_PENDING);
+    OK(gfx_frame_wait(fence, CONS32_GFX_FRAME_PUBLISHED, 0xffffffffu));
+    CHECK(*CONS32_VIDEO_FRAME == fence + 1u);
+
+    /* The flush and the wait for publication are together gfx_present. */
+    uint32_t flips = *CONS32_RASTER_FLIPS_1024;
+    OK(gfx_fill(0, 0, 8, 8, 33));
+    OK(gfx_flush(CONS32_GFX_FLIP, &fence));
+    CHECK(gfx_fill(0, 0, 8, 8, 34) == CONS32_DEVICE_BUSY);
+    CHECK(gfx_flush(CONS32_GFX_FLIP, &fence) == CONS32_DEVICE_BUSY);
+    OK(gfx_frame_wait(fence, CONS32_GFX_FRAME_STARTED, 0));
+    OK(gfx_frame_wait(fence, CONS32_GFX_FRAME_PUBLISHED, 0xffffffffu));
+    CHECK(*CONS32_RASTER_FLIPS_1024 == flips + 1u && PIXEL_1024(7, 7) != 33);
+    OK(gfx_fill(0, 0, 8, 8, 34));
+    OK(gfx_frame_status(frame));
+    CHECK(frame->issued == fence && frame->started == fence && frame->published == fence);
+    OK(gfx_close());
+    return 0;
+}
+
 int32_t probe_sessions(void)
 {
     Cons32GfxCaps closed;
@@ -135,6 +176,10 @@ int32_t probe_sessions(void)
     }
     CHECK(*CONS32_MODE == original_mode && *CONS32_VIDEO_RASTER == original_raster);
     CHECK(gfx_caps(&closed) == CONS32_DEVICE_INVALID);
+    result = frame_calls_v1();
+    if (result) {
+        return result;
+    }
     return cancel_external_flip();
 }
 

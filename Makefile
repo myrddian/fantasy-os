@@ -567,7 +567,7 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_queue_add \
                gfx_queue_submit gfx_region_set gfx_tile_upload_prepare gfx_display_capture \
                gfx_display_prepare gfx_prepared_start gfx_prepared_status gfx_prepared_wait \
-               gfx_prepared_close gfx_raster_copy gfx_caps
+               gfx_prepared_close gfx_raster_copy gfx_caps gfx_flush gfx_frame_wait gfx_frame_status
 
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
                       $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
@@ -579,6 +579,23 @@ build/libgfx-objs/queue_seq.o build/libgfx-objs/prepared.o: kernel/seq_abi.h
 
 build/libgfx.o: $(LIBGFX_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES)) -o $@ $(LIBGFX_OBJECTS)
+
+# The same objects with the V2 driver's core exported too, for its probe only
+# (tests/integration/kernel/libgfx-v2/core.c), and with the probe's stand-in for a V2 session:
+# the loader exports no data, so the probe cannot set gfx_state itself. /SYS/LIB/LIBGFX.O never
+# exports these names.
+LIBGFX_CORE_NAMES = gfx2_set_init gfx2_slot_write gfx2_commit gfx2_commit_start gfx2_commit_settle \
+                    gfx2_started gfx2_published gfx2_wait gfx2_idle gfx2_stub_session
+
+build/libgfx-objs/stub_session.o: tests/integration/kernel/libgfx-v2/stub_session.c \
+                                  $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
+                                  $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=6 -I kernel/include -I system/include -I system/libgfx -o $@ $<
+
+build/libgfx-core.o: $(LIBGFX_OBJECTS) build/libgfx-objs/stub_session.o build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES) $(LIBGFX_CORE_NAMES)) -o $@ \
+	    $(LIBGFX_OBJECTS) build/libgfx-objs/stub_session.o
 
 LIBGFX_PROBE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx/*.c))
 
@@ -635,7 +652,8 @@ test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.i
 	    build/cons32-disk build/system.img build/libgfx.o build/gfx-prepared build/gfx-prepared-lease
 
 # LIBGFX v3 on a Graphics V2 machine (spec/abi/libgfx-v3.md). Until the V2 driver opens (ruling
-# L12) it covers the refused open and the pane suite, which binds no driver.
+# L12) it covers the refused open, the driver's core below a session and the pane suite, which
+# binds no driver.
 build/libgfx-v2-interim.o: tests/integration/kernel/libgfx-v2/interim.c $(KERNEL_HEADERS) \
                           $(COMPILER_RUNTIME) build/cons32cc
 	build/cons32cc --isa=6 -I kernel/include -o $@ $<
@@ -643,10 +661,22 @@ build/libgfx-v2-interim.o: tests/integration/kernel/libgfx-v2/interim.c $(KERNEL
 build/libgfx-v2-interim: build/libgfx-v2-interim.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-interim.o build/libgfx.o
 
+LIBGFX_V2_CORE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx-v2/core*.c))
+
+build/libgfx-v2-core.o: $(LIBGFX_V2_CORE_SOURCES) tests/integration/kernel/libgfx-v2/core.h \
+                       tests/integration/kernel/libgfx/checkpoint.h \
+                       $(wildcard system/libgfx/*.h) $(wildcard system/include/*.h) \
+                       $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/include -I system/libgfx \
+	    -o $@ $(LIBGFX_V2_CORE_SOURCES)
+
+build/libgfx-v2-core: build/libgfx-v2-core.o build/libgfx-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-core.o build/libgfx-core.o
+
 test-libgfx-v2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img \
-                build/libgfx-v2-interim build/gfx-pane
+                build/libgfx-v2-interim build/libgfx-v2-core build/gfx-pane
 	sh tests/integration/kernel/libgfx-v2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
-	    build/system.img build/libgfx-v2-interim build/gfx-pane
+	    build/system.img build/libgfx-v2-interim build/libgfx-v2-core build/gfx-pane
 
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule). cons32-gfxdiff boots one
 # disk on a V1 and a V2 machine and compares the composed frames at guest checkpoints. Each

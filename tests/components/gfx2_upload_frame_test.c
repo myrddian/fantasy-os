@@ -8,6 +8,7 @@
 
 #include "gfx2_test.h"
 
+#include "../../hardware/devices/internal.h"
 #include "cons32_machine.h"
 
 #include <string.h>
@@ -241,7 +242,14 @@ static void upload_rules(void)
     REFUSES(state, {36, 0}, {37, 3});
     REFUSES(state, {34, 2}, {37, 0}, {40, 2}, {41, 0}, {48, 0});
     REFUSES(state, {37, 2});
-    REFUSES(state, {41, 3});
+    /* Word 41 of 3 exists only inside a push edge, with level 1: refused between edges, and with
+     * any other level refused outright. */
+    gfx2_le_put(gfx2_gfx_word(state, 41), 3);
+    assert(cons32_devices_valid(state) == 1 && !devices_between_edges_valid(state));
+    gfx2_le_put(gfx2_gfx_word(state, 41), 2);
+    assert(devices_between_edges_valid(state));
+    REFUSES(state, {41, 3}, {36, 4}, {37, 2});
+    REFUSES(state, {41, 4});
     REFUSES(state, {37, 0}, {40, 2}, {48, 0});
     REFUSES(state, {49, 5});
     REFUSES(state, {38, GFX2_MIN_VRAM - 8});
@@ -256,6 +264,30 @@ static void upload_rules(void)
     state = gfx2_machine();
     REFUSES(state, {37, 1}, {41, 1});
     REFUSES(state, {41, 1});
+    free(state);
+}
+
+/* A push into an empty FIFO leaves word 41 at UPLOAD_DRAIN_EDGES + 1 until the tick of its edge.
+ * The device invariants accept that state; only the between-edges rules of a restore refuse it. */
+static void push_edge_valid(void)
+{
+    uint8_t *state = gfx2_machine();
+    open_upload(state, 0x1000, 8);
+    push(state, 0xb0);
+    assert(word(state, 41) == 3 && word(state, 37) == 1);
+    assert(cons32_devices_valid(state) == 1 && !devices_between_edges_valid(state));
+    cons32_devices_tick(state);
+    assert(word(state, 41) == 2);
+    assert(cons32_devices_valid(state) == 1 && devices_between_edges_valid(state));
+
+    /* The last word pushed into an empty FIFO: DRAINING with word 41 of 3 inside the edge. */
+    gfx2_ticks(state, 2);
+    assert(word(state, 37) == 0 && word(state, 41) == 0);
+    push(state, 0xb1);
+    assert(gfx2_reg(state, STATUS) == 0x02 && word(state, 41) == 3);
+    assert(cons32_devices_valid(state) == 1 && !devices_between_edges_valid(state));
+    cons32_devices_tick(state);
+    assert(cons32_devices_valid(state) == 1 && devices_between_edges_valid(state));
     free(state);
 }
 
@@ -307,6 +339,7 @@ void test_gfx2_upload_frame(void)
     release_aborts();
     reset_clears_upload();
     upload_rules();
+    push_edge_valid();
     lock_rules();
     reached_states_valid();
 }

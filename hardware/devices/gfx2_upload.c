@@ -41,11 +41,14 @@ bool gfx2_upload_blocks(const uint8_t *state, const uint8_t *set)
                             gfx2_word(state, GFX2_UPLOAD_RANGE_LENGTH));
 }
 
-/* Word 41 is nonzero exactly when the level is, and FIFO slots at or above the level are zero. */
+/* Word 41 is nonzero exactly when the level is, and FIFO slots at or above the level are zero.
+ * Word 41 is UPLOAD_DRAIN_EDGES + 1 only between the bus transaction of a push into an empty FIFO
+ * and the tick of that edge, so the level is then 1. */
 static bool fifo_valid(const uint8_t *state, uint32_t level)
 {
-    if (level > GFX2_UPLOAD_FIFO_WORDS ||
-        (level != 0) != (gfx2_word(state, GFX2_UPLOAD_NEXT_DRAIN) != 0)) {
+    uint32_t distance = gfx2_word(state, GFX2_UPLOAD_NEXT_DRAIN);
+    if (level > GFX2_UPLOAD_FIFO_WORDS || (level != 0) != (distance != 0) ||
+        (distance > GFX2_UPLOAD_DRAIN_EDGES && level != 1)) {
         return false;
     }
     for (uint32_t slot = level; slot < GFX2_UPLOAD_FIFO_WORDS; slot++) {

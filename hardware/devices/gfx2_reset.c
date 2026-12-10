@@ -94,7 +94,8 @@ static uint32_t gfx2_word_limit(uint32_t word)
     case GFX2_UPLOAD_RESULT:
         return 4;
     case GFX2_UPLOAD_NEXT_DRAIN:
-        return GFX2_UPLOAD_DRAIN_EDGES;
+        /* 3 only inside a push edge, before its tick (gfx2_between_edges_valid). */
+        return GFX2_UPLOAD_DRAIN_EDGES + 1;
     default:
         return UINT32_MAX;
     }

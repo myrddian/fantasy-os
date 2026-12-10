@@ -21,6 +21,8 @@ static const Gfx2Command commands[256] = {
     [GFX2_OP_CALL] = {walk_flow, 0}, [GFX2_OP_RET] = {walk_flow, 0},
     [GFX2_OP_LOOP] = {walk_flow, 0}, [GFX2_OP_ENDL] = {walk_flow, 0},
     [GFX2_OP_SKIPZ] = {walk_flow, 0}, [GFX2_OP_FENCE] = {walk_sync, 0},
+    [GFX2_OP_SURF] = {gfx2_cp_state, 0}, [GFX2_OP_UNI] = {gfx2_cp_state, 1},
+    [GFX2_OP_UNIL] = {gfx2_cp_state, 1},
 };
 
 const Gfx2Command *gfx2_command(uint32_t opcode)

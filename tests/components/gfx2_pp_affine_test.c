@@ -4,6 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
+#include "gfx2_random_test.h"
 #include "gfx2_test.h"
 
 #include "../../hardware/devices/gfx2_pp.h"
@@ -38,24 +39,6 @@ typedef struct {
     uint32_t tile, x, y, bank;
     bool visible;
 } Probe;
-
-static uint32_t seed;
-
-static uint32_t next_random(void)
-{
-    seed ^= seed << 13;
-    seed ^= seed >> 17;
-    seed ^= seed << 5;
-    return seed;
-}
-
-/* A random word sign-extended from 32 - shift bits, so small magnitudes occur too. */
-static uint32_t random_signed(uint32_t shift)
-{
-    uint32_t value = next_random() >> shift;
-    uint32_t sign = UINT32_C(0x80000000) >> shift;
-    return (value ^ sign) - sign;
-}
 
 static uint32_t probe_digit(uint32_t pass, uint32_t tile, uint32_t x, uint32_t y)
 {
@@ -209,11 +192,12 @@ static void sprite_case(Case *c, uint32_t i)
     c->uniform[GFX2_U_SPRITE_POSITION] = next_random();
     c->uniform[GFX2_U_SPRITE_PIVOT] = next_random();
     if (i % 2 == 0) {
-        c->uniform[GFX2_U_SPRITE_PIVOT] = next_random() % SPRITE_PIXELS | next_random() % SPRITE_PIXELS << 16;
+        uint32_t px = next_random() % SPRITE_PIXELS;
+        c->uniform[GFX2_U_SPRITE_PIVOT] = px | next_random() % SPRITE_PIXELS << 16;
     }
-    c->x = video_signed_halfword(c->uniform[GFX2_U_SPRITE_POSITION]) + (int32_t)(next_random() % 2048) - 1024;
-    c->y = video_signed_halfword(c->uniform[GFX2_U_SPRITE_POSITION] >> 16) + (int32_t)(next_random() % 2048) -
-           1024;
+    uint32_t position = c->uniform[GFX2_U_SPRITE_POSITION];
+    c->x = video_signed_halfword(position) + (int32_t)(next_random() % 2048) - 1024;
+    c->y = video_signed_halfword(position >> 16) + (int32_t)(next_random() % 2048) - 1024;
 }
 
 /* The V1 descriptor of a case: an affine sprite of 64 x 64 tiles from tile 0 in bank 5, whose
@@ -282,111 +266,9 @@ static void numerators_match_v1(void)
     free(state);
 }
 
-/* The hardware's adds over a 16 x 4 rectangle: lane 0 of the first group of row 0 from the
- * formula, then 2 x PB (PD for AY) a row, 8 x PA (PC) a group and 2k x PA (PC) for lane k. */
-static void additive_case(const uint32_t *uniform, bool sprite)
-{
-    int64_t pa = video_signed_word(uniform[GFX2_U_PA]), pb = video_signed_word(uniform[GFX2_U_PB]);
-    int64_t pc = video_signed_word(uniform[GFX2_U_PC]), pd = video_signed_word(uniform[GFX2_U_PD]);
-    int64_t row_x, row_y;
-    gfx2_pp_numerators(uniform, sprite, 0, 0, &row_x, &row_y);
-    for (int32_t y = 0; y < 4; y++) {
-        int64_t group_x = row_x, group_y = row_y;
-        for (int32_t g = 0; g < 4; g++) {
-            for (int32_t k = 0; k < 4; k++) {
-                int64_t ax, ay;
-                gfx2_pp_numerators(uniform, sprite, 4 * g + k, y, &ax, &ay);
-                assert(ax == group_x + 2 * k * pa && ay == group_y + 2 * k * pc);
-            }
-            group_x += 8 * pa;
-            group_y += 8 * pc;
-        }
-        row_x += 2 * pb;
-        row_y += 2 * pd;
-    }
-}
-
-static void numerators_additive(void)
-{
-    seed = 0x0ADD171F;
-    for (uint32_t i = 0; i < 64; i++) {
-        uint32_t uniform[GFX2_UNIFORMS] = {0};
-        for (uint32_t u = GFX2_U_PA; u <= GFX2_U_SPRITE_PIVOT; u++) {
-            uniform[u] = random_signed(8 * (i % 4));
-        }
-        additive_case(uniform, false);
-        additive_case(uniform, true);
-    }
-    /* The reset matrix: the identity. */
-    uint32_t identity[GFX2_UNIFORMS] = {[GFX2_U_PA] = GFX2_UNIFORM_ONE, [GFX2_U_PD] = GFX2_UNIFORM_ONE};
-    additive_case(identity, false);
-    additive_case(identity, true);
-}
-
-/* Every corner of the inputs: matrix entries of 80000000 and 7FFFFFFF, references of 7FFFFFFF
- * and 80000000, x and y of 0 and 4,095, and sprite positions and pivots of 8000 and 7FFF. */
-static void numerators_bound(void)
-{
-    static const uint32_t word[2] = {UINT32_C(0x80000000), UINT32_C(0x7FFFFFFF)};
-    static const uint32_t half[2] = {UINT32_C(0x8000), UINT32_C(0x7FFF)};
-    for (uint32_t bits = 0; bits < 4096; bits++) {
-        uint32_t uniform[GFX2_UNIFORMS] = {0};
-        for (uint32_t u = GFX2_U_PA; u <= GFX2_U_REF_Y; u++) {
-            uniform[u] = word[(bits >> (u - GFX2_U_PA)) & 1u];
-        }
-        uniform[GFX2_U_SPRITE_POSITION] = half[(bits >> 6) & 1u] | half[(bits >> 7) & 1u] << 16;
-        uniform[GFX2_U_SPRITE_PIVOT] = half[(bits >> 8) & 1u] | half[(bits >> 9) & 1u] << 16;
-        int32_t x = (bits >> 10) & 1u ? 4095 : 0;
-        int32_t y = (bits >> 11) & 1u ? 4095 : 0;
-        for (uint32_t sprite = 0; sprite < 2; sprite++) {
-            int64_t ax, ay;
-            gfx2_pp_numerators(uniform, sprite != 0, x, y, &ax, &ay);
-            assert(ax > -LIMIT && ax < LIMIT && ay > -LIMIT && ay < LIMIT);
-        }
-    }
-}
-
-/* The two formulas on small integers, where the floor would hide a wrong low bit: PA 3, PB 5,
- * PC -7, PD 11, REF 13 and -17 at pixel (2, 3), and for the sprite X 1, Y -1, PX 2, PY -3. */
-static void numerators_exact(void)
-{
-    const uint32_t uniform[GFX2_UNIFORMS] = {[GFX2_U_PA] = 3, [GFX2_U_PB] = 5, [GFX2_U_PC] = 0xFFFFFFF9,
-                                             [GFX2_U_PD] = 11, [GFX2_U_REF_X] = 13, [GFX2_U_REF_Y] = 0xFFFFFFEF,
-                                             [GFX2_U_SPRITE_POSITION] = 0xFFFF0001, [GFX2_U_SPRITE_PIVOT] = 0xFFFD0002};
-    int64_t ax, ay;
-    gfx2_pp_numerators(uniform, false, 2, 3, &ax, &ay);
-    assert(ax == 2 * 13 + 3 * 5 + 5 * 7 && ay == 2 * -17 - 7 * 5 + 11 * 7);
-    gfx2_pp_numerators(uniform, true, 2, 3, &ax, &ay);
-    assert(ax == 2 * 131072 + 3 * 3 + 5 * 9 && ay == -3 * 131072 - 7 * 3 + 11 * 9);
-}
-
-/* The three modes of gfx2_pp_source, and the sprite form of LIN. */
-static void source_modes(void)
-{
-    Gfx2PpRow row = {.uniform = {[GFX2_U_SCROLL] = 0xFFFF0003, [GFX2_U_PA] = 0x00030000, [GFX2_U_PD] = 0xFFFF0000,
-                                 [GFX2_U_SPRITE_POSITION] = 0xFFFE0005, [GFX2_U_SPRITE_PIVOT] = 0x0007FFFF}};
-    Gfx2Lane lane = {.x = 9, .y = 4, .r = {[3] = 0xFFFFFFF0, [6] = 77}};
-    int64_t sx, sy;
-    gfx2_pp_source(&row, GFX2_FETCH(GFX2_FOP_TEX, 0, GFX2_CM_LIN, 0, 0, 0, 0), &lane, &sx, &sy);
-    assert(sx == 12 && sy == 65539);
-    gfx2_pp_source(&row, GFX2_FETCH(GFX2_FOP_SPR, 0, GFX2_CM_LIN, 0, 0, 0, 0), &lane, &sx, &sy);
-    assert(sx == -1 + (9 - 5) && sy == 7 + (4 + 2));
-    gfx2_pp_source(&row, GFX2_FETCH(GFX2_FOP_TEX, 0, GFX2_CM_REG, 0, 0, 3, 6), &lane, &sx, &sy);
-    assert(sx == -16 && sy == 77);
-    /* AFF: floor((3 x 19) / 2) and floor(-9 / 2); for SPR from ux 4 and uy 6. */
-    gfx2_pp_source(&row, GFX2_FETCH(GFX2_FOP_TILE, 0, GFX2_CM_AFF, 0, 0, 0, 0), &lane, &sx, &sy);
-    assert(sx == 28 && sy == -5);
-    gfx2_pp_source(&row, GFX2_FETCH(GFX2_FOP_SPR, 0, GFX2_CM_AFF, 0, 0, 0, 0), &lane, &sx, &sy);
-    assert(sx == -1 + 13 && sy == 7 - 7);
-}
-
 void test_gfx2_pp_affine(void)
 {
     numerators_match_v1();
-    numerators_additive();
-    numerators_bound();
-    numerators_exact();
-    source_modes();
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

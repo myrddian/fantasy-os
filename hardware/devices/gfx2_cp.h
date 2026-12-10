@@ -19,6 +19,23 @@
 #define GFX2_UNIFORM_ONE UINT32_C(0x00010000) /* U18 and U21 at reset: the identity matrix. */
 #define GFX2_LEN_MAX 2                        /* The largest LEN of a v1 command. */
 
+/* The sampling uniforms U16-U27 (pixel-processor ISA v1, §Sampling parameters). DRAWD loads the
+ * matrix and the four sprite words from a sprite descriptor. */
+enum gfx2_uniform {
+    GFX2_U_SCROLL = 16,
+    GFX2_U_LAYER,
+    GFX2_U_PA,
+    GFX2_U_PB,
+    GFX2_U_PC,
+    GFX2_U_PD,
+    GFX2_U_REF_X,
+    GFX2_U_REF_Y,
+    GFX2_U_SPRITE_POSITION, /* Sprite word 0: X and Y. */
+    GFX2_U_SPRITE_PIVOT,    /* Sprite word 1: PX and PY. */
+    GFX2_U_SPRITE_SOURCE,   /* Sprite word 2: the tile base, W - 1 and H - 1. */
+    GFX2_U_SPRITE_CONTROL   /* Sprite word 3: the flips and the palette bank. */
+};
+
 /* The selected program: N words from slot first, with charge r. count 0: none selected. */
 typedef struct {
     uint32_t first, count, charge;

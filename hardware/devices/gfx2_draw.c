@@ -25,8 +25,6 @@
 #define SPRITE_MATRIX 4
 #define SPRITE_ENABLE UINT32_C(1)
 #define SPRITE_AFFINE UINT32_C(2)
-#define UNIFORM_MATRIX 18
-#define UNIFORM_SPRITE 24
 #define SPRITE_UNIFORMS 4
 
 /* A draw needs an open band and a selected program whose references are bound now (ruling D12:
@@ -115,15 +113,16 @@ void gfx2_draw_sprite_load(Gfx2Cp *cp, uint32_t slot)
 {
     uint32_t control = gfx2_slot_word(cp->set, slot, SPRITE_CONTROL);
     for (uint32_t i = 0; i < SPRITE_UNIFORMS; i++) {
-        cp->uniform[UNIFORM_SPRITE + i] = gfx2_slot_word(cp->set, slot, SPRITE_POSITION + i);
-        cp->uniform[UNIFORM_MATRIX + i] = 0;
+        uint32_t word = gfx2_slot_word(cp->set, slot, SPRITE_POSITION + i);
+        cp->uniform[GFX2_U_SPRITE_POSITION + i] = word;
+        cp->uniform[GFX2_U_PA + i] = 0;
         if (control & SPRITE_AFFINE) {
-            cp->uniform[UNIFORM_MATRIX + i] = gfx2_slot_word(cp->set, slot, SPRITE_MATRIX + i);
+            cp->uniform[GFX2_U_PA + i] = gfx2_slot_word(cp->set, slot, SPRITE_MATRIX + i);
         }
     }
     if (!(control & SPRITE_AFFINE)) {
-        cp->uniform[UNIFORM_MATRIX] = GFX2_UNIFORM_ONE;
-        cp->uniform[UNIFORM_MATRIX + 3] = GFX2_UNIFORM_ONE;
+        cp->uniform[GFX2_U_PA] = GFX2_UNIFORM_ONE;
+        cp->uniform[GFX2_U_PD] = GFX2_UNIFORM_ONE;
     }
 }
 

@@ -10,20 +10,9 @@
 
 /* Source coordinates (pixel-processor ISA v1, §Sampling parameters, §Coordinates, §Affine
  * accumulators; ruling D9). The numerators are V1's own, formed whole for the lane's pixel in
- * int64_t: the ISA proves each is below 2^50 in magnitude, so nothing here wraps. The rounding
- * is V1's video_floor_div17, which stays its single definition. */
-
-enum {
-    U_SCROLL = 16,
-    U_PA = 18,
-    U_PB,
-    U_PC,
-    U_PD,
-    U_REF_X,
-    U_REF_Y,
-    U_SPRITE_POSITION,
-    U_SPRITE_PIVOT
-};
+ * int64_t. The caller's contract is that the pixel is a target pixel, |x| and |y| at most
+ * 4,096: the ISA then proves each numerator below 2^50 in magnitude, so nothing here wraps. The
+ * rounding is V1's video_floor_div17, which stays its single definition. */
 
 #define NUMERATOR_ONE (INT64_C(1) << 17)
 
@@ -37,13 +26,13 @@ static int64_t numerator(int64_t origin, uint32_t a, uint32_t b, int64_t cx, int
 void gfx2_pp_numerators(const uint32_t *uniform, bool sprite, int32_t x, int32_t y, int64_t *ax,
                         int64_t *ay)
 {
-    int64_t origin_x = 2 * video_signed_word(uniform[U_REF_X]);
-    int64_t origin_y = 2 * video_signed_word(uniform[U_REF_Y]);
+    int64_t origin_x = 2 * video_signed_word(uniform[GFX2_U_REF_X]);
+    int64_t origin_y = 2 * video_signed_word(uniform[GFX2_U_REF_Y]);
     int64_t ux = x;
     int64_t uy = y;
     if (sprite) {
-        uint32_t position = uniform[U_SPRITE_POSITION];
-        uint32_t pivot = uniform[U_SPRITE_PIVOT];
+        uint32_t position = uniform[GFX2_U_SPRITE_POSITION];
+        uint32_t pivot = uniform[GFX2_U_SPRITE_PIVOT];
         ux -= video_signed_halfword(position);
         uy -= video_signed_halfword(position >> 16);
         origin_x = video_signed_halfword(pivot) * NUMERATOR_ONE;
@@ -51,8 +40,8 @@ void gfx2_pp_numerators(const uint32_t *uniform, bool sprite, int32_t x, int32_t
     }
     int64_t cx = 2 * ux + 1;
     int64_t cy = 2 * uy + 1;
-    *ax = numerator(origin_x, uniform[U_PA], uniform[U_PB], cx, cy);
-    *ay = numerator(origin_y, uniform[U_PC], uniform[U_PD], cx, cy);
+    *ax = numerator(origin_x, uniform[GFX2_U_PA], uniform[GFX2_U_PB], cx, cy);
+    *ay = numerator(origin_y, uniform[GFX2_U_PC], uniform[GFX2_U_PD], cx, cy);
 }
 
 /* LIN: the pixel plus the scroll, or for SPR the pivot plus the pixel's offset from the sprite's
@@ -61,13 +50,13 @@ static void linear(const uint32_t *uniform, bool sprite, const Gfx2Lane *lane, i
                    int64_t *sy)
 {
     if (!sprite) {
-        uint32_t scroll = uniform[U_SCROLL];
+        uint32_t scroll = uniform[GFX2_U_SCROLL];
         *sx = (int64_t)lane->x + (scroll & 0xffffu);
         *sy = (int64_t)lane->y + (scroll >> 16);
         return;
     }
-    uint32_t position = uniform[U_SPRITE_POSITION];
-    uint32_t pivot = uniform[U_SPRITE_PIVOT];
+    uint32_t position = uniform[GFX2_U_SPRITE_POSITION];
+    uint32_t pivot = uniform[GFX2_U_SPRITE_PIVOT];
     *sx = (int64_t)video_signed_halfword(pivot) + lane->x - video_signed_halfword(position);
     *sy = (int64_t)video_signed_halfword(pivot >> 16) + lane->y -
           video_signed_halfword(position >> 16);

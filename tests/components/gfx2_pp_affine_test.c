@@ -27,8 +27,6 @@
 #define BG1_WRAP UINT32_C(0x00002000)
 #define LIMIT (INT64_C(1) << 50)
 
-enum { U_PA = 18, U_PB, U_PC, U_PD, U_REF_X, U_REF_Y, U_POSITION, U_PIVOT };
-
 typedef struct {
     uint32_t uniform[GFX2_UNIFORMS];
     int32_t x, y;
@@ -117,7 +115,7 @@ static uint8_t *v1_machine(void)
 static void background_case(Case *c, uint32_t i)
 {
     memset(c, 0, sizeof *c);
-    for (uint32_t u = U_PA; u <= U_REF_Y; u++) {
+    for (uint32_t u = GFX2_U_PA; u <= GFX2_U_REF_Y; u++) {
         c->uniform[u] = random_signed(8 * (i % 4));
     }
     c->x = (int32_t)(next_random() % CONS32_SCENE_STRIDE);
@@ -127,12 +125,12 @@ static void background_case(Case *c, uint32_t i)
 static VideoSceneRow background_row(const Case *c)
 {
     VideoSceneRow row = {0};
-    row.values[COPPER_BG1_PA] = c->uniform[U_PA];
-    row.values[COPPER_BG1_PB] = c->uniform[U_PB];
-    row.values[COPPER_BG1_PC] = c->uniform[U_PC];
-    row.values[COPPER_BG1_PD] = c->uniform[U_PD];
-    row.values[COPPER_BG1_REF_X] = c->uniform[U_REF_X];
-    row.values[COPPER_BG1_REF_Y] = c->uniform[U_REF_Y];
+    row.values[COPPER_BG1_PA] = c->uniform[GFX2_U_PA];
+    row.values[COPPER_BG1_PB] = c->uniform[GFX2_U_PB];
+    row.values[COPPER_BG1_PC] = c->uniform[GFX2_U_PC];
+    row.values[COPPER_BG1_PD] = c->uniform[GFX2_U_PD];
+    row.values[COPPER_BG1_REF_X] = c->uniform[GFX2_U_REF_X];
+    row.values[COPPER_BG1_REF_Y] = c->uniform[GFX2_U_REF_Y];
     return row;
 }
 
@@ -205,16 +203,16 @@ static void backgrounds_match_v1(uint8_t *state, Case *cases, Probe *wrapped, Pr
 static void sprite_case(Case *c, uint32_t i)
 {
     memset(c, 0, sizeof *c);
-    for (uint32_t u = U_PA; u <= U_PD; u++) {
+    for (uint32_t u = GFX2_U_PA; u <= GFX2_U_PD; u++) {
         c->uniform[u] = random_signed(8 * (i % 4));
     }
-    c->uniform[U_POSITION] = next_random();
-    c->uniform[U_PIVOT] = next_random();
+    c->uniform[GFX2_U_SPRITE_POSITION] = next_random();
+    c->uniform[GFX2_U_SPRITE_PIVOT] = next_random();
     if (i % 2 == 0) {
-        c->uniform[U_PIVOT] = next_random() % SPRITE_PIXELS | next_random() % SPRITE_PIXELS << 16;
+        c->uniform[GFX2_U_SPRITE_PIVOT] = next_random() % SPRITE_PIXELS | next_random() % SPRITE_PIXELS << 16;
     }
-    c->x = video_signed_halfword(c->uniform[U_POSITION]) + (int32_t)(next_random() % 2048) - 1024;
-    c->y = video_signed_halfword(c->uniform[U_POSITION] >> 16) + (int32_t)(next_random() % 2048) -
+    c->x = video_signed_halfword(c->uniform[GFX2_U_SPRITE_POSITION]) + (int32_t)(next_random() % 2048) - 1024;
+    c->y = video_signed_halfword(c->uniform[GFX2_U_SPRITE_POSITION] >> 16) + (int32_t)(next_random() % 2048) -
            1024;
 }
 
@@ -222,14 +220,14 @@ static void sprite_case(Case *c, uint32_t i)
  * scene box is the 2,048 x 2,048 pixels around its position. */
 static void sprite_descriptor(const Case *c, uint8_t *descriptor)
 {
-    const uint32_t words[10] = {c->uniform[U_POSITION],
-                                c->uniform[U_PIVOT],
+    const uint32_t words[10] = {c->uniform[GFX2_U_SPRITE_POSITION],
+                                c->uniform[GFX2_U_SPRITE_PIVOT],
                                 UINT32_C(0x3F3F0000),
                                 VIDEO_SPRITE_ENABLE | VIDEO_SPRITE_AFFINE | UINT32_C(0x500),
-                                c->uniform[U_PA],
-                                c->uniform[U_PB],
-                                c->uniform[U_PC],
-                                c->uniform[U_PD],
+                                c->uniform[GFX2_U_PA],
+                                c->uniform[GFX2_U_PB],
+                                c->uniform[GFX2_U_PC],
+                                c->uniform[GFX2_U_PD],
                                 UINT32_C(0xFC00FC00),
                                 UINT32_C(0x07FF07FF)};
     for (uint32_t word = 0; word < 10; word++) {
@@ -288,8 +286,8 @@ static void numerators_match_v1(void)
  * formula, then 2 x PB (PD for AY) a row, 8 x PA (PC) a group and 2k x PA (PC) for lane k. */
 static void additive_case(const uint32_t *uniform, bool sprite)
 {
-    int64_t pa = video_signed_word(uniform[U_PA]), pb = video_signed_word(uniform[U_PB]);
-    int64_t pc = video_signed_word(uniform[U_PC]), pd = video_signed_word(uniform[U_PD]);
+    int64_t pa = video_signed_word(uniform[GFX2_U_PA]), pb = video_signed_word(uniform[GFX2_U_PB]);
+    int64_t pc = video_signed_word(uniform[GFX2_U_PC]), pd = video_signed_word(uniform[GFX2_U_PD]);
     int64_t row_x, row_y;
     gfx2_pp_numerators(uniform, sprite, 0, 0, &row_x, &row_y);
     for (int32_t y = 0; y < 4; y++) {
@@ -313,14 +311,14 @@ static void numerators_additive(void)
     seed = 0x0ADD171F;
     for (uint32_t i = 0; i < 64; i++) {
         uint32_t uniform[GFX2_UNIFORMS] = {0};
-        for (uint32_t u = U_PA; u <= U_PIVOT; u++) {
+        for (uint32_t u = GFX2_U_PA; u <= GFX2_U_SPRITE_PIVOT; u++) {
             uniform[u] = random_signed(8 * (i % 4));
         }
         additive_case(uniform, false);
         additive_case(uniform, true);
     }
     /* The reset matrix: the identity. */
-    uint32_t identity[GFX2_UNIFORMS] = {[U_PA] = GFX2_UNIFORM_ONE, [U_PD] = GFX2_UNIFORM_ONE};
+    uint32_t identity[GFX2_UNIFORMS] = {[GFX2_U_PA] = GFX2_UNIFORM_ONE, [GFX2_U_PD] = GFX2_UNIFORM_ONE};
     additive_case(identity, false);
     additive_case(identity, true);
 }
@@ -333,11 +331,11 @@ static void numerators_bound(void)
     static const uint32_t half[2] = {UINT32_C(0x8000), UINT32_C(0x7FFF)};
     for (uint32_t bits = 0; bits < 4096; bits++) {
         uint32_t uniform[GFX2_UNIFORMS] = {0};
-        for (uint32_t u = U_PA; u <= U_REF_Y; u++) {
-            uniform[u] = word[(bits >> (u - U_PA)) & 1u];
+        for (uint32_t u = GFX2_U_PA; u <= GFX2_U_REF_Y; u++) {
+            uniform[u] = word[(bits >> (u - GFX2_U_PA)) & 1u];
         }
-        uniform[U_POSITION] = half[(bits >> 6) & 1u] | half[(bits >> 7) & 1u] << 16;
-        uniform[U_PIVOT] = half[(bits >> 8) & 1u] | half[(bits >> 9) & 1u] << 16;
+        uniform[GFX2_U_SPRITE_POSITION] = half[(bits >> 6) & 1u] | half[(bits >> 7) & 1u] << 16;
+        uniform[GFX2_U_SPRITE_PIVOT] = half[(bits >> 8) & 1u] | half[(bits >> 9) & 1u] << 16;
         int32_t x = (bits >> 10) & 1u ? 4095 : 0;
         int32_t y = (bits >> 11) & 1u ? 4095 : 0;
         for (uint32_t sprite = 0; sprite < 2; sprite++) {
@@ -352,9 +350,9 @@ static void numerators_bound(void)
  * PC -7, PD 11, REF 13 and -17 at pixel (2, 3), and for the sprite X 1, Y -1, PX 2, PY -3. */
 static void numerators_exact(void)
 {
-    const uint32_t uniform[GFX2_UNIFORMS] = {[U_PA] = 3, [U_PB] = 5, [U_PC] = 0xFFFFFFF9,
-                                             [U_PD] = 11, [U_REF_X] = 13, [U_REF_Y] = 0xFFFFFFEF,
-                                             [U_POSITION] = 0xFFFF0001, [U_PIVOT] = 0xFFFD0002};
+    const uint32_t uniform[GFX2_UNIFORMS] = {[GFX2_U_PA] = 3, [GFX2_U_PB] = 5, [GFX2_U_PC] = 0xFFFFFFF9,
+                                             [GFX2_U_PD] = 11, [GFX2_U_REF_X] = 13, [GFX2_U_REF_Y] = 0xFFFFFFEF,
+                                             [GFX2_U_SPRITE_POSITION] = 0xFFFF0001, [GFX2_U_SPRITE_PIVOT] = 0xFFFD0002};
     int64_t ax, ay;
     gfx2_pp_numerators(uniform, false, 2, 3, &ax, &ay);
     assert(ax == 2 * 13 + 3 * 5 + 5 * 7 && ay == 2 * -17 - 7 * 5 + 11 * 7);
@@ -365,8 +363,8 @@ static void numerators_exact(void)
 /* The three modes of gfx2_pp_source, and the sprite form of LIN. */
 static void source_modes(void)
 {
-    Gfx2PpRow row = {.uniform = {[16] = 0xFFFF0003, [U_PA] = 0x00030000, [U_PD] = 0xFFFF0000,
-                                 [U_POSITION] = 0xFFFE0005, [U_PIVOT] = 0x0007FFFF}};
+    Gfx2PpRow row = {.uniform = {[GFX2_U_SCROLL] = 0xFFFF0003, [GFX2_U_PA] = 0x00030000, [GFX2_U_PD] = 0xFFFF0000,
+                                 [GFX2_U_SPRITE_POSITION] = 0xFFFE0005, [GFX2_U_SPRITE_PIVOT] = 0x0007FFFF}};
     Gfx2Lane lane = {.x = 9, .y = 4, .r = {[3] = 0xFFFFFFF0, [6] = 77}};
     int64_t sx, sy;
     gfx2_pp_source(&row, GFX2_FETCH(GFX2_FOP_TEX, 0, GFX2_CM_LIN, 0, 0, 0, 0), &lane, &sx, &sy);

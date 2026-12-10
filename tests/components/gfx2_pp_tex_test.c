@@ -26,9 +26,6 @@
 #define FULL SIZE(16, 8)
 #define OFF XY(16, 0) /* A draw wholly right of the target. */
 #define FILL 0xee
-#define U_SCROLL 16
-#define U_PA 18
-#define U_REF_X 22
 
 static DrawSet set;
 
@@ -108,11 +105,11 @@ static void tex_lin(void)
     free(state);
 
     /* SCROLL: X 3 and Y 2. Row 6 is past the surface, and with wrap it is row 0. */
-    state = tex_run(GFX2_CM_LIN, WORD3_8BPP, U_SCROLL, 0x00020003);
+    state = tex_run(GFX2_CM_LIN, WORD3_8BPP, GFX2_U_SCROLL, 0x00020003);
     assert(pixel(state, 0, 0) == 19 && pixel(state, 4, 5) == 63);
     assert(pixel(state, 5, 0) == 0 && pixel(state, 0, 6) == 0);
     free(state);
-    state = tex_run(GFX2_CM_LIN, WORD3_8BPP | WRAP, U_SCROLL, 0x00020003);
+    state = tex_run(GFX2_CM_LIN, WORD3_8BPP | WRAP, GFX2_U_SCROLL, 0x00020003);
     assert(pixel(state, 0, 0) == 19 && pixel(state, 5, 0) == 16 && pixel(state, 0, 6) == 3);
     free(state);
 }
@@ -201,9 +198,9 @@ static void tex_aff_identity(void)
 /* AFF with PA and REF_X set. Row 1 is read, where a texel is never 0. */
 static uint8_t *scale_run(uint32_t pa, uint32_t ref_x)
 {
-    tex_set(GFX2_CM_AFF, WORD3_8BPP, U_PA, pa);
-    const uint32_t list[] = {SURF(0, TEXELS), UNI(U_PA), pa, UNI(U_REF_X), ref_x, PROG36(2),
-                             BANDS1, 8, DRAW, 0, FULL, ENDB, 0};
+    tex_set(GFX2_CM_AFF, WORD3_8BPP, GFX2_U_PA, pa);
+    const uint32_t list[] = {SURF(0, TEXELS), UNI(GFX2_U_PA), pa, UNI(GFX2_U_REF_X), ref_x,
+                             PROG36(2), BANDS1, 8, DRAW, 0, FULL, ENDB, 0};
     draw_set_list(&set, list, 13);
     uint8_t *state = tex_machine(0);
     run_frame(state);
@@ -245,7 +242,7 @@ static void last_byte_case(uint32_t cm, bool four)
     draw_set_reset(&set);
     draw_set_surface(&set, TEXELS, base, SIZE(5, 8), 8, (four ? WORD3_4BPP : WORD3_8BPP) | WRAP);
     put_tex_program(cm);
-    put_list(2, U_SCROLL, 0xfffdfffd, 0);
+    put_list(2, GFX2_U_SCROLL, 0xfffdfffd, 0);
     uint8_t *state = gfx2_machine();
     draw_set_put(&set, state);
     uint8_t *input = gfx2_tram_input(state);

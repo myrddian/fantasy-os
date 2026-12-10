@@ -135,20 +135,41 @@ void gfx2_pp_alu(const Gfx2PpRow *row, uint32_t alu, Gfx2Lane *lane);
 
 /* Source coordinates (gfx2_pp_affine.c). gfx2_pp_numerators gives AX and AY, the exact
  * numerators of §Affine accumulators for the pixel (x, y), from the uniforms: the background
- * form, or with sprite set the sprite form. Each is below 2^50 in magnitude and is formed
- * without wrapping (ruling D9). gfx2_pp_source is the source point a fetch samples for the
- * lane, by its coordinate mode: LIN, AFF (floor_div of the numerators by 2^17, in the sprite
- * form for SPR) or REG (the registers, signed). */
+ * form, or with sprite set the sprite form. Contract: (x, y) is a target pixel, so |x| and |y|
+ * are at most 4,096. Each numerator is then below 2^50 in magnitude and is formed without
+ * wrapping (ruling D9); the routine does not promise that for other coordinates.
+ * gfx2_pp_source is the source point a fetch samples for the lane, by its coordinate mode: LIN,
+ * AFF (floor_div of the numerators by 2^17, in the sprite form for SPR) or REG (the registers,
+ * signed). */
 void gfx2_pp_numerators(const uint32_t *uniform, bool sprite, int32_t x, int32_t y, int64_t *ax,
                         int64_t *ay);
 void gfx2_pp_source(const Gfx2PpRow *row, uint32_t fetch, const Gfx2Lane *lane, int64_t *sx,
                     int64_t *sy);
 
-/* The TEX sample of an input-TRAM surface at the source point (gfx2_pp_fetch.c): the byte at
+/* Samples (gfx2_pp_fetch.c). Each reads its surfaces through raw V2 pointers and gives 0, a
+ * transparent sample, where a rule or a guard fails; no read leaves a surface's extent or its
+ * TRAM space. gfx2_resident is the residency test (ruling P2): bytes bytes, at least one, from
+ * address first of the surface's space lie inside its extent,
+ * [BASE, BASE + (height - 1) x STRIDE + row bytes).
+ *
+ * gfx2_sample_tex is the TEX sample of an input-TRAM surface at the source point: the byte at
  * 8 bpp, or the nibble at 4 bpp. With the surface's wrap bit the point is reduced modulo the
- * width and height; without it a point outside the surface is transparent, 0. No read leaves
- * the surface's extent or input TRAM. */
+ * width and height; without it a point outside the surface is transparent.
+ *
+ * gfx2_sample_tile is the TILE sample, V1's background sample: a map-RAM surface and a 4 bpp
+ * tile set in input TRAM, with LAYER from the row's U17. A text layer (affine clear) always
+ * wraps; an affine one wraps with LAYER bit 13 and is transparent outside the map without it.
+ * A map entry is two bytes and a texel one, each resident or the sample is transparent. A
+ * LAYER size code of 3 is transparent everywhere (ruling D10).
+ *
+ * gfx2_sample_spr is the SPR sample, V1's sprite sample, of a 4 bpp tile set in input TRAM,
+ * with the sprite's size and tile base from the row's U26 and its flips and bank from U27. A
+ * point outside the sprite's pixels, or a tile outside the set, is transparent. */
+bool gfx2_resident(const Gfx2Surface *surface, uint64_t first, uint32_t bytes);
 uint32_t gfx2_sample_tex(const Gfx2PpRow *row, const Gfx2Surface *surface, int64_t sx, int64_t sy);
+uint32_t gfx2_sample_tile(const Gfx2PpRow *row, const Gfx2Surface *map, const Gfx2Surface *tiles,
+                          bool affine, int64_t sx, int64_t sy);
+uint32_t gfx2_sample_spr(const Gfx2PpRow *row, const Gfx2Surface *tiles, int64_t sx, int64_t sy);
 
 #endif
 

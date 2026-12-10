@@ -53,8 +53,8 @@ void gfx2_cp_reset(Gfx2Cp *cp, const uint8_t *set)
 {
     memset(cp, 0, sizeof *cp);
     cp->set = set;
-    cp->uniform[18] = GFX2_UNIFORM_ONE;
-    cp->uniform[21] = GFX2_UNIFORM_ONE;
+    cp->uniform[GFX2_U_PA] = GFX2_UNIFORM_ONE;
+    cp->uniform[GFX2_U_PD] = GFX2_UNIFORM_ONE;
 }
 
 void gfx2_cp_charge(Gfx2Cp *cp, uint32_t c, uint64_t bytes)

@@ -132,6 +132,10 @@ uint32_t cons32_cpu_alignment(void);
 
 /* The caller supplies aligned storage of at least cons32_cpu_size() bytes. */
 void cons32_cpu_init(void *state);
+/* Selects the bus contract: 8 (the init default) or 9, which sets SYSTEM_FEATURES bit 3 and
+ * belongs with a Graphics V2 machine. Returns 1, or 0 for any other value and changes nothing.
+ * Reset and program load preserve it. */
+uint32_t cons32_cpu_configure(void *state, uint32_t bus_contract);
 /* Warm reset clears execution state and preserves both stores. */
 void cons32_cpu_reset(void *state);
 uint32_t cons32_cpu_tick(void *state);

@@ -94,6 +94,8 @@ typedef struct {
     uint64_t clocks;
     uint32_t ram_bytes, sample, sound_phase, frame, fifo_words, underruns;
     bool vblank, blitter_idle, pcm_bound;
+    /* The CPU bus contract is 9: SYSTEM_FEATURES bit 3. */
+    bool contract_9;
 } ListDeviceView;
 
 typedef struct {

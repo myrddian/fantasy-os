@@ -51,6 +51,7 @@ ListDeviceView machine_list_device_view(const Cpu *cpu, const uint8_t *devices, 
         /* WAIT mode 3, Blitter idle, is always true on a V2 machine (peripherals v14). */
         .blitter_idle = graphics_is_v2(devices) || !video_blit_status_busy(devices),
         .pcm_bound = cpu->list.stream_channel != 0,
+        .contract_9 = cpu->bus_contract_9,
     };
 }
 

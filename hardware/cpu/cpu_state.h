@@ -106,6 +106,9 @@ typedef struct {
     BusIdleCounters idle;
     ListEngine list;
     ListBus list_bus;
+    /* The bus contract (cons32_cpu_configure): false is contract 8, the reset default, and true
+     * is contract 9. Machine configuration, kept by reset and program load. Stage 5 snapshots it. */
+    bool bus_contract_9;
 } Cpu;
 
 #endif

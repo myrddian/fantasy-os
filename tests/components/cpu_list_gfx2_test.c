@@ -146,7 +146,9 @@ static void restore_checks_selection(void)
     assert(cons32_devices_configure(v2, V2_BYTES, CONS32_GRAPHICS_V2, 65536, 16384, 32768,
                                     16777216) == V2_BYTES);
     cons32_devices_reset(v2, CONS32_RAM_BYTES);
+    assert(cons32_cpu_configure(bench.cpu, 9) == 1);
     assert(cons32_machine_state_valid(bench.cpu, v2, CONS32_RAM_BYTES) == 1);
+    assert(cons32_cpu_configure(bench.cpu, 8) == 1);
 
     /* A V1 channel holding a scratch claim, waiting for a vertical blank. */
     uint32_t words[] = {UINT32_C(0x20000002), 0, 0, 0};
@@ -157,6 +159,7 @@ static void restore_checks_selection(void)
     Cpu *cpu = bench.cpu;
     assert(!cpu->list.graphics_v2);
     assert(cons32_machine_state_valid(cpu, bench.devices, CONS32_RAM_BYTES) == 1);
+    assert(cons32_cpu_configure(cpu, 9) == 1);
     assert(cons32_machine_state_valid(cpu, v2, CONS32_RAM_BYTES) == 0);
 
     /* The same channel without the claim is valid on V2. */

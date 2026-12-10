@@ -34,7 +34,18 @@ void cons32_cpu_init(void *state)
     for (uint32_t address = 0; address < CONS32_DISPATCH_WORDS; address++) {
         cpu->dispatch[address] = CONS32_DISPATCH_UNSET;
     }
+    cpu->bus_contract_9 = false;
     cons32_cpu_reset(cpu);
+}
+
+uint32_t cons32_cpu_configure(void *state, uint32_t bus_contract)
+{
+    Cpu *cpu = state;
+    if (bus_contract != 8 && bus_contract != 9) {
+        return 0;
+    }
+    cpu->bus_contract_9 = bus_contract == 9;
+    return 1;
 }
 
 void cons32_cpu_reset(void *state)

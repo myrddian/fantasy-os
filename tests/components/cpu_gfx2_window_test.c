@@ -40,6 +40,7 @@ static void v2_bench(Bench *bench)
     video_list_bench(bench);
     free(bench->devices);
     bench->devices = v2_devices();
+    assert(cons32_cpu_configure(bench->cpu, 9) == 1);
 }
 
 /* Edges until the commit leaves VALIDATING, stepped one at a time. */

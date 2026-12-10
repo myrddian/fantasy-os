@@ -80,8 +80,11 @@ build/font8x16.bin: assets/font8x16.txt build/cons32-fontgen
 	build/cons32-fontgen --bin $< > $@.tmp && mv $@.tmp $@
 
 # The source directories are prerequisites so that adding or removing a file regenerates the list.
+# A directory's time also moves when an editor writes a file in it, so the list is replaced only
+# when it differs: an unchanged list must not rebuild the CPU unit or retrain its profile.
 build/cpu-unit.c: Makefile hardware/cpu hardware/memory | build
-	printf '#include "../%s"\n' $(CPU_UNIT_SOURCES) > $@.tmp && mv $@.tmp $@
+	@printf '#include "../%s"\n' $(CPU_UNIT_SOURCES) > $@.tmp
+	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
 # -O3 after CFLAGS, for the CPU unit only: it is the emulator's hot path, worth about 7 %.
 CPU_UNIT_CFLAGS ?= -O3

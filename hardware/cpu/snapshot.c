@@ -10,7 +10,7 @@
 #include "snapshot_list_check.h"
 #include <stddef.h>
 
-_Static_assert(SW_END + SNAPSHOT_LIST_WORDS == CONS32_CPU_SNAPSHOT_WORDS, "snapshot layout fills the block");
+_Static_assert(SW_V8_END == CONS32_CPU_SNAPSHOT_WORDS, "snapshot layout fills the block");
 _Static_assert(SW_SCALARS_END <= SW_STACK, "scalars precede the stack buffer");
 
 #define NOT_U32 SIZE_MAX
@@ -136,6 +136,7 @@ void cons32_cpu_save(const void *state, uint64_t *words)
         words[SW_CONTROL + i] = cpu->control[i];
     }
     snapshot_list_save(cpu, words + SW_END);
+    snapshot_contract_save(cpu, words);
 }
 
 static bool fits_32(const uint64_t *words, uint32_t first, uint32_t count)
@@ -168,7 +169,8 @@ static bool fields_fit(const uint64_t *words)
 
 /*
  * The words a reset CPU holds: the scalars and the on-chip arrays are all zero, except the IRQ
- * sample, which the host may set before the first edge.
+ * sample, which the host may set before the first edge. It has made no edge, so REFRESH_AGE is
+ * zero too.
  */
 static bool reset_state(const uint64_t *words)
 {
@@ -178,7 +180,7 @@ static bool reset_state(const uint64_t *words)
             any |= words[i];
         }
     }
-    return any == 0 && words[SW_FAULT_CONTROL] == words[SW_PROFILE];
+    return any == 0 && words[SW_FAULT_CONTROL] == words[SW_PROFILE] && words[SW_REFRESH_AGE] == 0;
 }
 
 static bool reserved_zero(const uint64_t *words)
@@ -252,7 +254,8 @@ static void assemble(Cpu *cpu, const uint64_t *words)
 /*
  * Everything is checked before the target changes. A CPU in Fetch that is not waiting is the
  * reset state, or the first edge would not have left Fetch. arrived is not stored: the next edge
- * clears it before use.
+ * clears it before use. The bus contract comes from the block (ruling H2), and the host-only
+ * idle and refresh counters start from zero.
  */
 uint32_t cons32_cpu_restore(void *state, const uint64_t *words)
 {
@@ -263,6 +266,7 @@ uint32_t cons32_cpu_restore(void *state, const uint64_t *words)
     bool reset = words[SW_PHASE] == CONS32_FETCH && words[SW_WAITING] == 0;
     assemble(&candidate, words);
     if (!snapshot_list_load(&candidate, words + SW_END) || !snapshot_list_cpu_valid(&candidate) ||
+        !snapshot_contract_load(&candidate, words) ||
         !assemble_stores(&candidate, words) ||
         (reset ? !reset_state(words) : !snapshot_consistent(&candidate))) {
         return 0;

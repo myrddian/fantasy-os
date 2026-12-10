@@ -32,21 +32,6 @@ static uint32_t loop_completions(uint32_t contract, uint32_t edges)
     return ready;
 }
 
-static void park_program(Program *program)
-{
-    program_init(program);
-    program->control[0] = MICRO_WAIT_IRQ_WORD;
-}
-
-static void park_bench(Bench *bench, uint32_t contract)
-{
-    Program program;
-    park_program(&program);
-    refresh_bench(bench, &program, contract);
-    refresh_cpu(bench)->exec.ie = 1;
-    refresh_cpu(bench)->fetch.native_mode = 1;
-}
-
 /* Runs edges batched, so a parked CPU's quiet edges are skipped. */
 static void run_batched(Bench *bench, uint32_t edges)
 {

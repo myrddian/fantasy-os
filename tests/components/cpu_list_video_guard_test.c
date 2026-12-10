@@ -56,6 +56,8 @@ static void draw_page_pin(void)
     wait_for_first_word(&bench);
     assert(video_list_channel(&bench, 0)->draw_surface == VIDEO_SURFACE_640_PAGE0);
     assert(list_video_state_valid(&cpu->list, bench.devices));
+    /* Block word 5,607 is channel 0's word 39, the acquired draw surface. Only contract 8. */
+    snapshot_contract_9_refuses(&bench, 5607, VIDEO_SURFACE_640_PAGE0);
     assert(video_list_cpu_write(&bench, VIDEO_REG(0xac), 1) == BUS_REFUSAL(BUSY));
     assert(video_list_cpu_write(&bench, VIDEO_REG(0xa4), 0) == BUS_REFUSAL(BUSY));
     assert(video_list_cpu_write(&bench, VIDEO_REG(0x10), 1) == BUS_REFUSAL(BUSY));

@@ -275,8 +275,8 @@ interrupt_wait_snapshot_version_and_validation :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, save_snapshot(&system, snapshot))
 	before := inspect(&system)
-	copy(v12[:LEGACY_CPU_END], snapshot[:LEGACY_CPU_END])
-	v12[4] = 12
+	delete(v12)
+	v12 = legacy_snapshot_fixture(snapshot, 12, 40_209_280)
 	testing.expect(t, !restore_snapshot(&system, v12), "v12 cannot encode an interrupt wait")
 	ie := SNAPSHOT_CPU_START + 8 * 37
 	endian.put_u64(snapshot[ie:][:8], .Little, 0)

@@ -51,6 +51,7 @@ void test_packed_native(void);
 void test_packed_boundaries(void);
 void test_return_stack(void);
 void test_snapshot(void);
+void test_snapshot_v8(void);
 void test_irq(void);
 void test_fault(void);
 void test_mret(void);
@@ -97,6 +98,9 @@ void bench_free(Bench *bench);
 uint32_t run_edges(Bench *bench, uint32_t n);
 uint64_t bench_observe(const Bench *bench, enum cons32_signal signal);
 uint32_t bench_a(const Bench *bench, uint32_t index);
+/* cpu_snapshot_v8_test.c: the bench's saved block holds value in word index and restores under
+ * contract 8, and is refused with word 6,016 changed to 9 (snapshot format v19, CPU block v8). */
+void snapshot_contract_9_refuses(const Bench *bench, uint32_t index, uint64_t value);
 /* Ready responses logged for one command, in order. Returns how many were copied to out. */
 uint32_t bench_ready(const Bench *bench, uint32_t command, BusEvent *out, uint32_t capacity);
 

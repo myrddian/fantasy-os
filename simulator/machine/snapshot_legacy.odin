@@ -78,7 +78,21 @@ legacy_v16_list_block :: proc(words: []u64) -> bool {
 	return true
 }
 
-// The device payload size for each supported snapshot format.
+// The length of the CPU block in each supported snapshot format, in u64 words.
+@(private)
+snapshot_cpu_word_count :: proc(version: u8) -> int {
+	switch version {
+	case 12 ..= 15:
+		return V15_CPU_WORDS
+	case 16:
+		return V16_CPU_WORDS
+	case 17, 18:
+		return V18_CPU_WORDS
+	}
+	return cpu.CPU_SNAPSHOT_WORDS
+}
+
+// The device payload size of each snapshot format older than v19.
 @(private)
 legacy_device_bytes :: proc(version: u8) -> int {
 	switch version {

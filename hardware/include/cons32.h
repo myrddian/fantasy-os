@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(21)
+#define CONS32_ABI_VERSION UINT32_C(22)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -45,8 +45,9 @@ enum cons32_refusal {
     CONS32_REFUSAL_LOCKED,
     CONS32_REFUSAL_SEALED
 };
-/* CPU block v7 of spec/snapshots/format-v17.md. */
-#define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(6016)
+/* CPU block v8 of spec/snapshots/format-v19.md: block v7, then the bus contract, REFRESH_AGE and
+ * six reserved words. */
+#define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(6024)
 
 enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };
 

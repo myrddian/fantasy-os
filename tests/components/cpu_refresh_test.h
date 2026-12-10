@@ -92,6 +92,22 @@ static inline void refresh_bench(Bench *bench, const Program *program, uint32_t 
     assert(cons32_cpu_configure(bench->cpu, contract) == 1);
 }
 
+static inline void park_program(Program *program)
+{
+    program_init(program);
+    program->control[0] = MICRO_WAIT_IRQ_WORD;
+}
+
+/* A CPU that parks in Interrupt_Wait on its first edges: every edge after is bus-free. */
+static inline void park_bench(Bench *bench, uint32_t contract)
+{
+    Program program;
+    park_program(&program);
+    refresh_bench(bench, &program, contract);
+    refresh_cpu(bench)->exec.ie = 1;
+    refresh_cpu(bench)->fetch.native_mode = 1;
+}
+
 #endif
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

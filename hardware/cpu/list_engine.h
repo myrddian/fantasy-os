@@ -85,7 +85,8 @@ typedef struct {
     uint32_t stream_channel;
     bool cooldown_valid;
     /* Machine-owned, not snapshot state: true on a Graphics V2 machine. The machine loop copies
-     * it from the device array at the start of every list edge. */
+     * it from the device array at the start of every list edge, and a restore seeds it from the
+     * block's bus contract. */
     bool graphics_v2;
 } ListEngine;
 

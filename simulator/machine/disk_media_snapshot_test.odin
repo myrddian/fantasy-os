@@ -27,10 +27,11 @@ disk_snapshot_replays_only_the_outstanding_media_response :: proc(t: ^testing.T)
 		cpu.cons32_devices_tick(d)
 	}
 	testing.expect(t, save_snapshot(&m, saved))
-	saved[4] = 17
-	dev_start := len(saved) - len(m.devices)
-	saved[dev_start + cpu.REGISTER_OFFSET + 4 * 16] = 0
-	testing.expect(t, restore_snapshot(&m, saved))
+	v17 := legacy_snapshot_fixture(saved, 17, cpu.DEVICE_BYTES)
+	defer delete(v17)
+	dev_start := len(v17) - len(m.devices)
+	v17[dev_start + cpu.REGISTER_OFFSET + 4 * 16] = 0
+	testing.expect(t, restore_snapshot(&m, v17))
 	for _ in 0 ..< 26 {
 		cpu.cons32_devices_tick(d)
 	}
@@ -54,8 +55,9 @@ disk_snapshot_replays_only_the_outstanding_media_response :: proc(t: ^testing.T)
 	cpu.cons32_devices_tick(d)
 	testing.expect_value(t, inspect_io(&m).disk_status, u32(2))
 	testing.expect_value(t, m.devices[cpu.DISK_OFFSET], u8(123))
-	saved[4] = 17
-	testing.expect(t, !restore_snapshot(&m, saved))
+	delete(v17)
+	v17 = legacy_snapshot_fixture(saved, 17, cpu.DEVICE_BYTES)
+	testing.expect(t, !restore_snapshot(&m, v17))
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

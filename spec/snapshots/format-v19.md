@@ -269,8 +269,11 @@ nothing.
   and word 17 is zero in every other state. With PENDING, the pending set passes the
   pre-pass, COMMIT_RESULT is 0 and COMMIT_COST is its cost. With REFUSED, COMMIT_RESULT holds a
   code from 1 to 9. The pending set is zero in the states NONE and REFUSED.
-- **Long bank access.** Word 18 is set only when the CPU block holds a latched request for
-  `F0260000–F0264FFF`. It may outlive the copy window by the rest of that access.
+- **Long bank access.** Word 18 is set only when the CPU block holds a latched READ or WRITE to
+  `F0260000–F0264FFF` that the CPU owns and that has waited 1 or 2 edges: the access was presented
+  at least once, inside a copy window, and completes after its second wait edge. A request that
+  has not been presented yet, or one a sequencer channel owns, cannot have set the word. The word
+  may outlive the copy window by the rest of that access.
 - **Bindings.** The four latched page addresses are multiples of 4, each page lies inside VRAM,
   and the scene size is 1–640 by 1–480.
 - **Upload.** The state is 0 to 2 and the result 0 to 4. In the state IDLE the level and word 41

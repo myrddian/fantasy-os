@@ -42,6 +42,7 @@ int main(void)
     test_packed_boundaries();
     test_return_stack();
     test_snapshot();
+    test_snapshot_v8();
     test_irq();
     test_fault();
     test_mret();

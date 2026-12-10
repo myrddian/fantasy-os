@@ -47,7 +47,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
         test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
-        test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-libgfx-video test-gfx-demos \
+        test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-libgfx-identity test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
@@ -647,6 +647,39 @@ test-libgfx-v2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/syste
                 build/libgfx-v2-interim build/gfx-pane
 	sh tests/integration/kernel/libgfx-v2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/libgfx-v2-interim build/gfx-pane
+
+# The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule). cons32-gfxdiff boots one
+# disk on a V1 and a V2 machine and compares the composed frames at guest checkpoints. Each
+# program in libgfx-identity/ is a session; the harness's own tests build two variants of
+# shared.c from a generated file that defines GFXID_SKEW or GFXID_FAIL, as cons32cc has no -D.
+build/cons32-gfxdiff: $(MACHINE_SOURCES) $(wildcard tools/gfxdiff/*.odin) build/libcons32.a
+	$(ODIN) build tools/gfxdiff $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+GFXID_HEADERS = tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME)
+
+build/gfxid/shared.o: tests/integration/kernel/libgfx-identity/shared.c $(GFXID_HEADERS) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+
+build/gfxid/skew.c build/gfxid/fail.c: Makefile
+	mkdir -p $(@D)
+	printf '#define GFXID_%s 1\n#include "shared.c"\n' \
+	    "$$(echo $(basename $(@F)) | tr a-z A-Z)" >$@
+
+build/gfxid/skew.o build/gfxid/fail.o: build/gfxid/%.o: build/gfxid/%.c \
+                                       tests/integration/kernel/libgfx-identity/shared.c \
+                                       $(GFXID_HEADERS) build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -I tests/integration/kernel/libgfx-identity -o $@ $<
+
+GFXID_PROGRAMS = build/gfxid/shared build/gfxid/skew build/gfxid/fail
+
+$(GFXID_PROGRAMS): build/gfxid/%: build/gfxid/%.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
+
+test-libgfx-identity: build/cons32-gfxdiff build/cons32-mcp build/kernel.c32n build/cons32-disk \
+                      build/system.img $(GFXID_PROGRAMS) build/gfx-pane
+	sh tests/integration/kernel/libgfx_identity.sh build/cons32-gfxdiff build/cons32-mcp \
+	    build/kernel.c32n build/cons32-disk build/system.img build/gfxid build/gfx-pane
 
 build/libgfx-view.o: tests/integration/kernel/libgfx-view.HC $(KERNEL_HEADERS) \
                     $(COMPILER_RUNTIME) build/cons32cc
@@ -1791,7 +1824,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
-      test-libgfx test-libgfx-v2 test-libsnd \
+      test-libgfx test-libgfx-v2 test-libgfx-identity test-libsnd \
       test-sound-software test-debugview test-debugui test-railball test-robo-soccer test-robo-maze test-emulator-performance \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
       test-lisp-media test-lisp-packed-module test-lisp-workbench test-lisp-repl-loops

@@ -78,6 +78,8 @@ cmd() {
 }
 
 # finish [DISK [DISK-OUT]]: run the queued MCP requests and optionally export the guest disk.
+# GRAPHICS_ARGS, when set, is split into words and passed to cons32-mcp after the other options,
+# for example '--graphics v2'. Unset, the machine is V1.
 finish() {
     disk_export=${2:-}
     set -- "$kernel" --disk "${1:-$system_img}"
@@ -86,6 +88,8 @@ finish() {
     else
         set -- "$@" --disk-volatile
     fi
+    # shellcheck disable=SC2086
+    set -- "$@" ${GRAPHICS_ARGS:-}
     "$mcp" "$@" <"$requests" >"$out" || fail "cons32-mcp failed"
     jq -e -s 'all(.[]; .error == null and (.result.isError // false) == false)' "$out" >/dev/null ||
         fail "a request failed: $(jq -s -c 'map(select(.error != null or .result.isError == true))' "$out")"

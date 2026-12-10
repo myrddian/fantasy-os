@@ -5,6 +5,7 @@
  */
 
 #include "disk.h"
+#include "gfx2_internal.h"
 #include "sound_internal.h"
 #include "sound_pcm.h"
 #include "video_internal.h"
@@ -49,7 +50,11 @@ void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes)
     palette_reset(state + CONS32_PALETTE_OFFSET);
     text_reset(state);
     sound_reset(state);
-    video_reset(state);
+    if (graphics_is_v2(state)) {
+        gfx2_reset(state);
+    } else {
+        video_reset(state);
+    }
 }
 
 uint32_t cons32_devices_valid(const uint8_t *state)
@@ -57,8 +62,10 @@ uint32_t cons32_devices_valid(const uint8_t *state)
     if (reg_read(state, INPUT_HEAD) >= INPUT_CAPACITY ||
         reg_read(state, INPUT_COUNT) > INPUT_CAPACITY || reg_read(state, MAIL_FLAGS) > 3 ||
         !disk_state_valid(state) || reg_read(state, MODE) >= TEXT_MODES || reg_read(state, CURSOR) > 0xffff ||
-        reg_read(state, CURSOR_STYLE) > 0xffff || reg_read(state, IRQ_PENDING) > IRQ_MACHINE_MASK ||
-        reg_read(state, IRQ_ENABLE) > IRQ_MACHINE_MASK || !ram_size_valid(reg_read(state, RAM_SIZE))) {
+        reg_read(state, CURSOR_STYLE) > 0xffff ||
+        reg_read(state, IRQ_PENDING) > irq_machine_mask(state) ||
+        reg_read(state, IRQ_ENABLE) > irq_machine_mask(state) ||
+        !ram_size_valid(reg_read(state, RAM_SIZE))) {
         return 0;
     }
     uint32_t config[5];
@@ -75,7 +82,10 @@ uint32_t cons32_devices_valid(const uint8_t *state)
             return 0;
         }
     }
-    return sound_valid(state) && video_valid(state);
+    if (!sound_valid(state)) {
+        return 0;
+    }
+    return graphics_is_v2(state) ? gfx2_valid(state) : video_valid(state);
 }
 
 uint32_t cons32_input_push(uint8_t *state, uint32_t event)

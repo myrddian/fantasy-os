@@ -5,6 +5,7 @@
  */
 
 #include "disk.h"
+#include "gfx2_internal.h"
 #include "sound_internal.h"
 #include "video_extension_internal.h"
 #include "video_internal.h"
@@ -170,6 +171,26 @@ static bool word_register_mapped(const uint8_t *state, uint32_t address)
     return false;
 }
 
+/* The video register pages of a V2 machine, by offset from F005C000: the Graphics V2 page, and
+ * below it the V1 registers peripherals v14 keeps. Retired offsets answer ERROR. */
+static uint64_t gfx2_page_access(uint8_t *state, uint32_t offset, bool write, uint32_t data,
+                                 uint32_t lanes)
+{
+    if (offset >= GFX2_PAGE_BASE) {
+        return gfx2_register_access(state, offset, write, data, lanes);
+    }
+    if (!gfx2_v1_register_kept(offset) || !video_register_mapped(state, offset)) {
+        return BUS_FAILURE;
+    }
+    if (lanes != 15) {
+        return BUS_REFUSAL(WIDTH);
+    }
+    if (write && offset == VIDEO_GRAPHICS_RELEASE_REG) {
+        return gfx2_graphics_release(state, data);
+    }
+    return video_register_access(state, offset, write, data);
+}
+
 static uint64_t device_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                               uint32_t lanes)
 {
@@ -182,6 +203,15 @@ static uint64_t device_access(uint8_t *state, uint32_t command, uint32_t address
     }
 
     bool write = command == CONS32_BUS_WRITE;
+    if (graphics_is_v2(state)) {
+        /* The legacy framebuffer is retired, and the video pages follow peripherals v14. */
+        if (address < CONS32_MMIO_BASE + CONS32_FRAME_BYTES) {
+            return BUS_FAILURE;
+        }
+        if (address >= CONS32_VIDEO_BASE && address < CONS32_VIDEO_BASE + GFX2_PAGE_END) {
+            return gfx2_page_access(state, address - CONS32_VIDEO_BASE, write, data, lanes);
+        }
+    }
     if (address >= CONS32_MMIO_BASE && address < CONS32_MMIO_BASE + CONS32_FRAME_BYTES) {
         enum video_surface surface = video_raster_surface(state, false, false);
         return video_surface_transfer(state, surface, address - CONS32_MMIO_BASE, write, data,

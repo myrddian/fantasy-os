@@ -106,6 +106,9 @@ enum video_surface video_surface_resolve(const uint8_t *state, uint32_t address,
 bool video_surface_blit_claimed(const uint8_t *state, enum video_surface surface);
 uint64_t video_surface_transfer(uint8_t *state, enum video_surface surface, uint32_t offset,
                                 bool write, uint32_t data, uint32_t lanes);
+/* An access to the four Copper banks at F0254000-F025BFFF, by offset from F0254000. */
+uint64_t video_copper_window(uint8_t *state, uint32_t offset, bool write, uint32_t data,
+                             uint32_t lanes);
 bool video_extension_register_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
 bool video_extension_register_mapped(const uint8_t *state, uint32_t offset);
 bool video_extension_register_write_only(uint32_t offset);

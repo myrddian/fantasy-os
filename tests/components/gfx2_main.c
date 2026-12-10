@@ -7,10 +7,14 @@
 #include <stdio.h>
 
 void test_gfx2_config(void);
+void test_gfx2_bus(void);
+void test_gfx2_reset(void);
 
 int main(void)
 {
     test_gfx2_config();
+    test_gfx2_reset();
+    test_gfx2_bus();
     puts("gfx2 tests passed");
     return 0;
 }

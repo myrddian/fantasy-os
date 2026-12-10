@@ -7,6 +7,7 @@
 #include "graphics_layout.h"
 #include "video_internal.h"
 
+#include "gfx2_internal.h"
 #include "video_extension_internal.h"
 #include "video_regions.h"
 
@@ -78,10 +79,15 @@ static void compose_scene_row(const VideoPresentation *presentation, const uint8
 
 static VideoPresentation presentation_base(const uint8_t *state)
 {
-    VideoPresentation presentation = {
-        .front = state + CONS32_SCENE_OFFSET + CONS32_SCENE_BYTES * video_read(state, VIDEO_FRONT),
-        .front_size = video_read(state, VIDEO_FRONT_SIZE),
-    };
+    VideoPresentation presentation;
+    if (graphics_is_v2(state)) {
+        presentation.front = gfx2_front_scene(state);
+        presentation.front_size = gfx2_word(state, GFX2_SCENE_SIZE);
+    } else {
+        presentation.front =
+            state + CONS32_SCENE_OFFSET + CONS32_SCENE_BYTES * video_read(state, VIDEO_FRONT);
+        presentation.front_size = video_read(state, VIDEO_FRONT_SIZE);
+    }
     for (uint32_t target = 0; target < COPPER_PRESENT_TARGETS; target++) {
         enum video_word word = (enum video_word)(VIDEO_DISPLAY_CONTROL + target);
         presentation.words[target] = video_read(state, word);
@@ -178,6 +184,16 @@ static void compose_planes(const uint8_t *state, const uint8_t *raster, uint8_t 
     }
 }
 
+/* The displayed raster: a V1 surface, or the front raster page in VRAM (peripherals v14). */
+static const uint8_t *front_raster(const uint8_t *state, bool hires)
+{
+    if (graphics_is_v2(state)) {
+        return gfx2_front_raster(state);
+    }
+    enum video_surface surface = video_raster_surface(state, hires, true);
+    return state + video_surface_region(surface).offset;
+}
+
 uint32_t cons32_video_compose(const uint8_t *state, uint8_t *rgb, uint32_t capacity,
                               uint32_t *width, uint32_t *height)
 {
@@ -190,9 +206,7 @@ uint32_t cons32_video_compose(const uint8_t *state, uint8_t *rgb, uint32_t capac
 
     uint32_t mode = reg_read(state, MODE);
     if (hires || mode != 1) {
-        enum video_surface surface = video_raster_surface(state, hires, true);
-        const uint8_t *raster = state + video_surface_region(surface).offset;
-        compose_planes(state, raster, rgb, w, h);
+        compose_planes(state, front_raster(state, hires), rgb, w, h);
     }
     if (!hires && (mode == 1 || mode == 2)) {
         video_draw_text(state, rgb, mode == 1);

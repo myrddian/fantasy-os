@@ -61,6 +61,7 @@ uint64_t cons32_video_bus_v8(uint8_t *state, uint32_t command, uint32_t address,
 #define CURSOR_STYLE_RESET UINT32_C(0xfe03)
 #define IRQ_MASK UINT32_C(0xff)
 #define IRQ_MACHINE_MASK UINT32_C(0x1ff)
+#define IRQ_V2_MASK UINT32_C(0x3ff)
 
 enum irq_source {
     IRQ_TIMER0,
@@ -109,6 +110,8 @@ uint64_t text_register_access(uint8_t *state, uint32_t offset, bool write, uint3
 void irq_raise(uint8_t *state, enum irq_source source);
 void irq_tick_levels(uint8_t *state);
 uint64_t irq_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
+/* The mask of every source the machine has: 9 bits on a V1 machine, 10 on a V2 machine. */
+uint32_t irq_machine_mask(const uint8_t *state);
 
 /* RAM size register (ram_size.c). */
 bool ram_size_valid(uint32_t ram_bytes);

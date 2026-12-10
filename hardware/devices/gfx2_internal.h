@@ -1,0 +1,113 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
+#ifndef CONS32_GFX2_INTERNAL_H
+#define CONS32_GFX2_INTERNAL_H
+
+#include "graphics_layout.h"
+#include "video_list_tick.h"
+
+/* The Graphics V2 words of payload v11 (snapshot format v19). Each register word holds the value
+ * a read of that register would return. Words without a name are reserved and zero. */
+enum gfx2_word {
+    GFX2_CONTROL = 0,
+    GFX2_FRAME_STATE,
+    GFX2_COMMIT_STATE,
+    GFX2_DEFERRED,
+    GFX2_RASTER_FRONT,
+    GFX2_SCENE_FRONT,
+    GFX2_COMMIT_SEQ,
+    GFX2_COMMIT_RESULT,
+    GFX2_COMMIT_COST,
+    GFX2_FRAME_COMMIT,
+    GFX2_FRAME_STARTED,
+    GFX2_FRAME_PUBLISHED,
+    GFX2_FRAME_COST,
+    GFX2_FRAME_REMAINING,
+    GFX2_COMMIT_REFUSALS,
+    GFX2_UPLOAD_REFUSALS,
+    GFX2_COPY_WINDOW,
+    GFX2_RELEASE_IN_WINDOW,
+    GFX2_LONG_ACCESS,
+    GFX2_RASTER_PAGE0 = 20,
+    GFX2_RASTER_PAGE1,
+    GFX2_SCENE_PAGE0,
+    GFX2_SCENE_PAGE1,
+    GFX2_SCENE_SIZE,
+    GFX2_UPLOAD_DEST = 32,
+    GFX2_UPLOAD_LENGTH,
+    GFX2_UPLOAD_STATE,
+    GFX2_UPLOAD_RESULT,
+    GFX2_UPLOAD_REMAINING,
+    GFX2_UPLOAD_LEVEL,
+    GFX2_UPLOAD_RANGE_START,
+    GFX2_UPLOAD_RANGE_LENGTH,
+    GFX2_UPLOAD_DRAINED,
+    GFX2_UPLOAD_NEXT_DRAIN,
+    GFX2_UPLOAD_FIFO = 48,
+};
+
+enum gfx2_frame_state { GFX2_FRAME_IDLE, GFX2_FRAME_RUNNING, GFX2_FRAME_COMPLETE };
+enum gfx2_commit_state { GFX2_COMMIT_NONE, GFX2_COMMIT_VALIDATING, GFX2_COMMIT_PENDING,
+                         GFX2_COMMIT_REFUSED };
+
+#define GFX2_CONTROL_STOP UINT32_C(1)
+#define GFX2_CONTROL_ONCE UINT32_C(2)
+#define GFX2_BANK_COPY_EDGES UINT32_C(5120)
+
+/* Display pages (command-list ISA v1, frame descriptor). */
+#define GFX2_RASTER_PAGE_BYTES UINT32_C(786432)
+#define GFX2_SCENE_PAGE_BYTES UINT32_C(307200)
+#define GFX2_SCENE_SIZE_RESET ((UINT32_C(480) << 16) | UINT32_C(640))
+
+/* The register page F005C300-F005C3FF, as offsets from the video base F005C000. */
+#define GFX2_PAGE_BASE UINT32_C(0x300)
+#define GFX2_PAGE_END UINT32_C(0x400)
+
+/* The bank sets are stored by role (format v19 ruling S8): working, pending, active. Each set is
+ * its 4,096-byte list bank followed by its 16,384-byte descriptor bank. */
+enum gfx2_role { GFX2_WORKING, GFX2_PENDING, GFX2_ACTIVE };
+
+static inline uint32_t gfx2_word(const uint8_t *state, uint32_t word)
+{
+    return le_read(state + CONS32_V2_GFX_WORDS_OFFSET + 4 * word);
+}
+
+static inline void gfx2_word_write(uint8_t *state, uint32_t word, uint32_t value)
+{
+    le_write(state + CONS32_V2_GFX_WORDS_OFFSET + 4 * word, value);
+}
+
+static inline uint8_t *gfx2_set(uint8_t *state, enum gfx2_role role)
+{
+    return state + CONS32_V2_BANK_SETS_OFFSET + CONS32_V2_SET_BYTES * (uint32_t)role;
+}
+
+/* Reset and validation (gfx2_reset.c). */
+void gfx2_reset(uint8_t *state);
+bool gfx2_valid(const uint8_t *state);
+
+/* The register page and the kept V1 registers (gfx2_registers.c). */
+uint64_t gfx2_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data,
+                              uint32_t lanes);
+bool gfx2_v1_register_kept(uint32_t offset);
+uint64_t gfx2_graphics_release(uint8_t *state, uint32_t value);
+
+/* The graphics block-RAM window of bus memory v9 (gfx2_window.c). */
+uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
+                            uint32_t lanes, uint32_t waited);
+
+/* The video tick of a V2 machine (gfx2_frame.c). */
+VideoListOwner gfx2_tick(uint8_t *state, bool list_enabled);
+
+/* Composition sources in VRAM (gfx2_compose.c). */
+const uint8_t *gfx2_front_raster(const uint8_t *state);
+const uint8_t *gfx2_front_scene(const uint8_t *state);
+
+#endif
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

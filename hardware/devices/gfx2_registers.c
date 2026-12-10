@@ -1,0 +1,115 @@
+/* Copyright (c) 2026 Enzo Reyes.
+ * Licensed under the GNU General Public License, version 3 or any later version.
+ * Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+ * See LICENSE for the terms governing use, modification, and redistribution.
+ */
+
+#include "gfx2_internal.h"
+
+#include "video_extension_internal.h"
+
+/* The Graphics V2 register page F005C300-F005C3FF (peripherals v14). Offsets are from F005C000.
+ * Every register takes aligned full-word accesses. */
+#define GFX_VERSION_REG UINT32_C(0x300)
+#define GFX_CONTROL_REG UINT32_C(0x304)
+#define GFX_STATUS_REG UINT32_C(0x308)
+#define COMMIT_REG UINT32_C(0x30c)
+#define COUNTERS_BASE UINT32_C(0x310)
+#define COUNTERS_END UINT32_C(0x338)
+#define SIZES_BASE UINT32_C(0x360)
+#define SIZES_END UINT32_C(0x370)
+#define GFX_VERSION UINT32_C(2)
+
+/* The upload registers 340-354 arrive with stage 2 and are unmapped until then. */
+static bool register_mapped(uint32_t offset)
+{
+    return (offset & 3u) == 0 && ((offset >= GFX_VERSION_REG && offset < COUNTERS_END) ||
+                                  (offset >= SIZES_BASE && offset < SIZES_END));
+}
+
+static uint32_t status(const uint8_t *state)
+{
+    return gfx2_word(state, GFX2_FRAME_STATE) | gfx2_word(state, GFX2_COMMIT_STATE) << 4 |
+           gfx2_word(state, GFX2_DEFERRED) << 8 | gfx2_word(state, GFX2_RASTER_FRONT) << 12 |
+           gfx2_word(state, GFX2_SCENE_FRONT) << 13;
+}
+
+static uint64_t register_read(const uint8_t *state, uint32_t offset)
+{
+    switch (offset) {
+    case GFX_VERSION_REG:
+        return CONS32_BUS_READY | GFX_VERSION;
+    case GFX_CONTROL_REG:
+        return CONS32_BUS_READY | gfx2_word(state, GFX2_CONTROL);
+    case GFX_STATUS_REG:
+        return CONS32_BUS_READY | status(state);
+    case COMMIT_REG:
+        return BUS_REFUSAL(DIRECTION);
+    }
+    if (offset >= SIZES_BASE) {
+        return CONS32_BUS_READY | reg_read(state, TRAM_INPUT_BYTES + (offset - SIZES_BASE) / 4);
+    }
+    /* COMMIT_SEQ to UPLOAD_REFUSALS hold Graphics V2 words 6 to 15 in register order. */
+    return CONS32_BUS_READY | gfx2_word(state, GFX2_COMMIT_SEQ + (offset - COUNTERS_BASE) / 4);
+}
+
+static uint64_t commit_write(const uint8_t *state, uint32_t value)
+{
+    if (value != 1) {
+        return BUS_REFUSAL(VALUE);
+    }
+    if (gfx2_word(state, GFX2_COMMIT_STATE) == GFX2_COMMIT_VALIDATING) {
+        return BUS_REFUSAL(BUSY);
+    }
+    /* The accepted commit, its copy window and validation arrive with the frame model. */
+    return CONS32_BUS_READY;
+}
+
+uint64_t gfx2_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data,
+                              uint32_t lanes)
+{
+    if (!register_mapped(offset)) {
+        return BUS_FAILURE;
+    }
+    if (lanes != 15) {
+        return BUS_REFUSAL(WIDTH);
+    }
+    if (!write) {
+        return register_read(state, offset);
+    }
+    if (offset == COMMIT_REG) {
+        return commit_write(state, data);
+    }
+    if (offset != GFX_CONTROL_REG) {
+        return BUS_REFUSAL(DIRECTION);
+    }
+    if (data & ~(GFX2_CONTROL_STOP | GFX2_CONTROL_ONCE)) {
+        return BUS_REFUSAL(VALUE);
+    }
+    gfx2_word_write(state, GFX2_CONTROL, data);
+    return CONS32_BUS_READY;
+}
+
+/* The V1 registers peripherals v14 keeps. Every other V1 offset below 300 is retired. */
+bool gfx2_v1_register_kept(uint32_t offset)
+{
+    return offset == 0x008 || offset == 0x010 || (offset >= 0x080 && offset <= 0x090) ||
+           offset == VIDEO_DISPLAY_COPPER_REG || offset == VIDEO_DISPLAY_COPPER_STATUS_REG ||
+           offset == VIDEO_GRAPHICS_RELEASE_REG || (offset >= 0x0f0 && offset <= 0x0f8) ||
+           (offset >= 0x200 && offset < GFX2_PAGE_BASE);
+}
+
+/* GRAPHICS_RELEASE keeps its v12 effect on the Display Copper and also stops the device. The
+ * commit discard arrives with the frame model and the upload abort with the upload window. */
+uint64_t gfx2_graphics_release(uint8_t *state, uint32_t value)
+{
+    if (value != 1) {
+        return BUS_REFUSAL(VALUE);
+    }
+    video_extension_write(state, VIDEO_DISPLAY_COPPER_SELECT, 0);
+    gfx2_word_write(state, GFX2_CONTROL, GFX2_CONTROL_STOP);
+    return CONS32_BUS_READY;
+}
+
+// SPDX-FileCopyrightText: 2026 Enzo Reyes
+// SPDX-License-Identifier: GPL-3.0-or-later

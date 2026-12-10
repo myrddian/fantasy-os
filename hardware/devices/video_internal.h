@@ -148,6 +148,11 @@ uint64_t video_submit(uint8_t *state);
 void video_plan_sprites(const uint8_t *state, uint32_t scene_size, Sprite_Plan *plan);
 void video_render(uint8_t *state, const Sprite_Plan *plan);
 uint32_t video_valid(const uint8_t *state);
+/* The effective selection and result of the Display (or scene) Copper, against its bank. */
+bool video_copper_state_valid(const uint8_t *state, bool display, bool check_bank);
+/* The vertical-blank latch of the presentation registers, glyph registers, region table and
+ * scene palette. The Display Copper selection is latched separately. */
+void video_display_latch(uint8_t *state);
 
 /* The register page F005C100-F005C1FF, peripherals v11. */
 #define VIDEO_PAGE2_BASE UINT32_C(0x100)

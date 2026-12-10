@@ -102,7 +102,7 @@ static uint32_t state_unil(Gfx2Cp *cp, uint32_t header, const uint32_t *args)
     return GFX2_VALID;
 }
 
-/* Stage 4 adds ROWTAB and RTAB to this switch. The table routes only these opcodes here. */
+/* The table routes only the state opcodes here. */
 uint32_t gfx2_cp_state(Gfx2Cp *cp, const uint8_t *state, uint32_t header, const uint32_t *args)
 {
     (void)state;
@@ -115,6 +115,10 @@ uint32_t gfx2_cp_state(Gfx2Cp *cp, const uint8_t *state, uint32_t header, const 
         return state_uni(cp, header, args);
     case GFX2_OP_UNIL:
         return state_unil(cp, header, args);
+    case GFX2_OP_ROWTAB:
+        return gfx2_cp_rowtab(cp, header, args[0]);
+    case GFX2_OP_RTAB:
+        return gfx2_cp_rtab(cp, header);
     default:
         return GFX2_ENCODING;
     }

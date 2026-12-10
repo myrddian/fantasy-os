@@ -197,7 +197,12 @@ static bool fetch_bound(const Gfx2Cp *cp, uint32_t word)
     }
 }
 
-/* Task 2 adds the REMAP table check here. */
+/* A REMAP names a table that RTAB has bound. Its immediate is 0 to 3 in a checked program. */
+static bool alu_bound(const Gfx2Cp *cp, uint32_t word)
+{
+    return GFX2_ALU_AOP(word) != GFX2_AOP_REMAP || cp->remap[GFX2_ALU_IMM(word) & 3u] != 0;
+}
+
 uint32_t gfx2_program_bound(const Gfx2Cp *cp)
 {
     if (cp->program.count == 0) {
@@ -205,7 +210,7 @@ uint32_t gfx2_program_bound(const Gfx2Cp *cp)
     }
     for (uint32_t j = 0; j < cp->program.count; j++) {
         Gfx2PpWord word = gfx2_program_word(cp->set, cp->program.first, j);
-        if (!fetch_bound(cp, word.fetch)) {
+        if (!fetch_bound(cp, word.fetch) || !alu_bound(cp, word.alu)) {
             return GFX2_STATE;
         }
     }

@@ -55,7 +55,7 @@ static void walk_fence(void)
 
 /* Opcodes that stay invalid in stage 3. Stage 4 removes its opcodes from this table as it
  * implements them. */
-static const uint32_t reserved_opcodes[] = {0x14, 0x15, 0x20, 0x21, 0x22,
+static const uint32_t reserved_opcodes[] = {0x20, 0x21, 0x22,
                                            0x23, 0x38, 0x42, 0xff};
 
 static void walk_reserved_opcodes(void)

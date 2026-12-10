@@ -24,6 +24,13 @@ typedef struct {
     uint32_t first, count, charge;
 } Gfx2Program;
 
+/* The row table binding: the surface slot ROWTAB latched (ruling D5), the first uniform U*f* and
+ * the words per row k. A disabled table has every field zero. */
+typedef struct {
+    uint32_t slot, first, count;
+    bool enabled;
+} Gfx2RowTable;
+
 /* The CP state of §Execution state, reset at the start of every frame (ruling C3). */
 typedef struct {
     const uint8_t *set; /* The list bank, then the descriptor bank. */
@@ -32,6 +39,8 @@ typedef struct {
     uint32_t surface[GFX2_SURFACE_BINDINGS]; /* S0-S7: a surface slot, or 0 when unbound. */
     uint32_t uniform[GFX2_UNIFORMS];
     Gfx2Program program;
+    Gfx2RowTable rowtab;
+    uint32_t remap[4]; /* The first slot of remap table n, or 0 while it is unbound. */
     uint64_t cost, bytes; /* The sum of the command costs, and the bytes of the memory term. */
 
     uint32_t index;   /* The command being executed, and the index a refusal reports. */
@@ -150,6 +159,11 @@ uint8_t *gfx2_surface_memory(const Gfx2Cp *cp, const Gfx2Surface *surface);
  * (gfx2_transfer.c). Stage 4 adds gfx2_cp_dispatch for 2x and the 1x opcodes it owns. */
 Gfx2Group gfx2_cp_state;
 Gfx2Group gfx2_cp_transfer;
+
+/* ROWTAB and RTAB (gfx2_cp_tables.c), called by gfx2_cp_state. Each checks, charges once and
+ * latches the binding, and returns a validation code. Neither reads device memory. */
+uint32_t gfx2_cp_rowtab(Gfx2Cp *cp, uint32_t header, uint32_t argument);
+uint32_t gfx2_cp_rtab(Gfx2Cp *cp, uint32_t header);
 
 #endif
 

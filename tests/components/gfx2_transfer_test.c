@@ -253,9 +253,10 @@ static void transfer_encoding_codes(void)
     assert(patched(COPY, 16, 0, 0x33008020) == ENCODING);
     /* IMM comes before the descriptor. */
     assert(patched(COPY, 16, 0, 0x3300011f) == ENCODING);
-    /* EXPAND and LINE are not transfers yet. */
-    assert(patched(COPY, 16, 0, 0x36000020) == ENCODING);
-    assert(patched(COPY, 16, 0, 0x37000020) == ENCODING);
+    /* EXPAND and LINE are transfers: the 8 bpp source is not an EXPAND source, and LINE has
+     * none (gfx2_expand_line_test.c). */
+    assert(patched(COPY, 16, 0, 0x36000020) == TRANSFER);
+    assert(patched(COPY, 16, 0, 0x37000020) == DESCRIPTOR);
 }
 
 /* A skipped command is checked for its opcode and LEN only (ruling T11), so a skipped EXPAND or

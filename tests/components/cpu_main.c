@@ -30,6 +30,7 @@ int main(void)
     test_cpu_gfx2_window();
     test_cpu_gfx2_quiet();
     test_cpu_contract();
+    test_cpu_refresh();
     test_cpu_list_console();
     test_bus();
     test_stack();

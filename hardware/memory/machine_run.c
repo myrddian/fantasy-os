@@ -94,7 +94,10 @@ static void report_bus(uint32_t *words, MachinePort port, uint64_t reply)
     words[7] = (uint32_t)(reply >> 32);
 }
 
-/* Skips up to left quiet edges of a parked CPU. It presents and latches nothing: each is empty. */
+/*
+ * Skips up to left quiet edges of a parked CPU. It presents and latches nothing: each is empty
+ * and bus-free, so bus_idle_quiet advances REFRESH_AGE in closed form (ruling P2).
+ */
 static uint32_t skip_parked(Cpu *cpu, uint32_t quiet, uint32_t left)
 {
     uint32_t skip = quiet < left ? quiet : left;
@@ -124,9 +127,12 @@ static inline void cpu_edge(Cpu *cpu, MachineClock *clock, MachineRun *run, bool
                             bool batched)
 {
     BusState bus = cpu->bus;
+    bool presented = bus.command != CONS32_BUS_IDLE;
     run->reply = present_bus(clock, bus, enabled);
+    bool forced = refresh_gate(cpu, !presented || (run->reply & CONS32_BUS_READY));
     run->event = cons32_sequencer_edge(cpu, run->reply);
-    bus_idle_count(cpu, bus.command != CONS32_BUS_IDLE);
+    refresh_settle(cpu, forced, !presented && cpu->bus.command == CONS32_BUS_IDLE);
+    bus_idle_count(cpu, presented);
     if (clock->quiet != 0) {
         clock->quiet--;
         clock->pending++;

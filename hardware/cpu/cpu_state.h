@@ -109,6 +109,9 @@ typedef struct {
     /* The bus contract (cons32_cpu_configure): false is contract 8, the reset default, and true
      * is contract 9. Machine configuration, kept by reset and program load. Stage 5 snapshots it. */
     bool bus_contract_9;
+    /* REFRESH_AGE of bus memory v9 (hardware/cpu/refresh.h): 0 to 114 under contract 9, always
+     * 0 under contract 8. Reset zeroes it. Stage 5 snapshots it. */
+    uint32_t refresh_age;
 } Cpu;
 
 #endif

@@ -66,11 +66,16 @@ through a per-selection layout table, so one implementation serves both devices.
   4-lane SIMD array that runs `DRAW`s in list order, with overlap allowed only by the scoreboard
   and no cost credit for it (ruling C6). Several PPs running different draws at once is compatible
   with sequential equivalence, but it would need the cost model and the scoreboard rules revisited.
+  *Owner, 2026-12-11:* the PP is in effect a small pixel shader, so SIMD is fine for now; try
+  other configurations once the simulator gives numbers.
 - **A row-synchronous VRAM engine (owner, 2026-12-11, under discussion).** The owner sees value in
   keeping a scene-Copper-like unit that works on target buffers in VRAM, built for the pool's
   bursts (a Copper/PP hybrid), so raster effects on VRAM need no small-chunk copy-back. It is
   related to the band read-back issue above: a band-relative streaming `LOAD`/`STORE` plus
   `ROWTAB` covers part of it.
+  *Owner, 2026-12-11:* leaning towards a Copper that sits at the VRAM end on the final render
+  target, without PP functionality. To settle: how it differs from the kept Display Copper, which
+  already applies per-row effects to the final picture at composition without changing pixels.
 
 ---
 

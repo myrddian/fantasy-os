@@ -94,7 +94,7 @@ uint32_t gfx2_program_bound(const Gfx2Cp *cp);
  * then STATE outside a band or without a bound program. *enabled is the sprite's enable bit; a
  * disabled sprite covers nothing (ruling D7). gfx2_draw_sprite_load loads an enabled sprite's
  * uniforms. gfx2_draw_cost is the draw's c. gfx2_pp_draw runs the program over a nonempty
- * rectangle while memory is attached. */
+ * rectangle while memory is attached, and writes the band's buffer (gfx2_pp_run.c). */
 typedef struct {
     int32_t x0, y0, x1, y1;
 } Gfx2Rect;
@@ -104,6 +104,34 @@ uint32_t gfx2_draw_sprite(Gfx2Cp *cp, uint32_t slot, Gfx2Rect *rect, bool *enabl
 void gfx2_draw_sprite_load(Gfx2Cp *cp, uint32_t slot);
 uint32_t gfx2_draw_cost(const Gfx2Cp *cp, const Gfx2Rect *rect);
 void gfx2_pp_draw(const Gfx2Cp *cp, const Gfx2Rect *rect);
+
+/* One lane's state during a run of the program (§Lane state). A run starts with R0-R7 zero and P
+ * set. OUTs are gathered in out and written after the last word, so DST sees before, the output
+ * byte as it was before the run (ruling D8). */
+typedef struct {
+    uint32_t r[8];
+    bool p;
+    int32_t x, y;    /* The pixel, in target coordinates. */
+    uint32_t before; /* The output byte before this run. */
+    uint32_t out;    /* The last OUT that wrote. */
+    bool wrote;
+} Gfx2Lane;
+
+/* What a row's pixels share: the CP, and its uniforms with the row table's override applied. */
+typedef struct {
+    const Gfx2Cp *cp;
+    uint32_t uniform[GFX2_UNIFORMS];
+} Gfx2PpRow;
+
+/* The pixel processor. gfx2_pp_row_uniforms fills the row for target row y: the CP's uniforms,
+ * with the row table's words in place of U f to U f + k - 1 while the table is enabled, memory
+ * is attached and y is below the table surface's height (ruling D11); the CP's own uniforms
+ * never change. gfx2_pp_fetch is the value a word's FETCH slot gives the lane (gfx2_pp_run.c),
+ * which the caller stores in rd unless the fetch is NOP; a fetch never changes P.
+ * gfx2_pp_alu applies an ALU slot to the lane (gfx2_pp_alu.c). */
+void gfx2_pp_row_uniforms(const Gfx2Cp *cp, uint32_t y, Gfx2PpRow *row);
+uint32_t gfx2_pp_fetch(const Gfx2PpRow *row, uint32_t fetch, const Gfx2Lane *lane);
+void gfx2_pp_alu(const Gfx2PpRow *row, uint32_t alu, Gfx2Lane *lane);
 
 #endif
 

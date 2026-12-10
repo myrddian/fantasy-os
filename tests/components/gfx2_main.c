@@ -30,6 +30,8 @@ void test_gfx2_tables(void);
 void test_gfx2_band(void);
 void test_gfx2_draw(void);
 void test_gfx2_drawd(void);
+void test_gfx2_pp_alu(void);
+void test_gfx2_pp_run(void);
 
 int main(void)
 {
@@ -57,6 +59,8 @@ int main(void)
     test_gfx2_band();
     test_gfx2_draw();
     test_gfx2_drawd();
+    test_gfx2_pp_alu();
+    test_gfx2_pp_run();
     puts("gfx2 tests passed");
     return 0;
 }

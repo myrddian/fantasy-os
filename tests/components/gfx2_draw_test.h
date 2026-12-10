@@ -116,8 +116,9 @@ static inline uint32_t draw_set_cost(const DrawSet *set)
     return cost;
 }
 
-/* Walks the set without memory, leaving the CP in *cp; the set's bytes stay alive for it. */
-static inline uint32_t draw_set_walk(const DrawSet *set, Gfx2Cp *cp)
+/* The set as the bytes of a list bank and a descriptor bank, which stay alive until the next
+ * call. */
+static inline const uint8_t *draw_set_bytes(const DrawSet *set)
 {
     static uint8_t bytes[CONS32_V2_SET_BYTES];
     memset(bytes, 0, sizeof bytes);
@@ -130,7 +131,13 @@ static inline uint32_t draw_set_walk(const DrawSet *set, Gfx2Cp *cp)
             gfx2_le_put(at, set->slot[slot][word]);
         }
     }
-    gfx2_cp_reset(cp, bytes);
+    return bytes;
+}
+
+/* Walks the set without memory, leaving the CP in *cp; the set's bytes stay alive for it. */
+static inline uint32_t draw_set_walk(const DrawSet *set, Gfx2Cp *cp)
+{
+    gfx2_cp_reset(cp, draw_set_bytes(set));
     uint8_t *state = gfx2_machine();
     uint32_t index;
     uint32_t code = gfx2_walk(cp, state, &index);

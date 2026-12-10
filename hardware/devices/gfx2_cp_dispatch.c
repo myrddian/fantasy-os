@@ -8,9 +8,11 @@
 
 #include "gfx2_pp.h"
 
+#include <stddef.h>
+
 /* The dispatch group, opcodes 2x (command-list ISA v1, §Dispatch). BANDS and ENDB open and close
- * a band (gfx2_band.c). DRAW and DRAWD clip and charge in both walks (gfx2_draw.c); their pixels
- * arrive with the pixel processor. */
+ * a band (gfx2_band.c). DRAW and DRAWD clip and charge in both walks (gfx2_draw.c), and run the
+ * pixel processor over the clipped rectangle only while memory is attached (gfx2_pp_run.c). */
 
 #define DRAWD_IMM_RESERVED UINT32_C(0xff00)
 
@@ -26,11 +28,15 @@ static uint32_t dispatch_draw(Gfx2Cp *cp, uint32_t header, const uint32_t *args)
         return code;
     }
     gfx2_cp_charge(cp, gfx2_draw_cost(cp, &rect), 0);
+    if (cp->memory != NULL) {
+        gfx2_pp_draw(cp, &rect);
+    }
     return GFX2_VALID;
 }
 
 /* IMM holds the sprite slot in 7:0. An enabled sprite loads its uniforms after the charge, in
- * both walks, since they are CP state the next commands see (ruling D7). */
+ * both walks, since they are CP state the next commands see (ruling D7). Its pixels run after
+ * the load, so they see the sprite's uniforms, under any row-table override (ruling D11). */
 static uint32_t dispatch_drawd(Gfx2Cp *cp, uint32_t header)
 {
     uint32_t imm = GFX2_IMM(header);
@@ -46,6 +52,9 @@ static uint32_t dispatch_drawd(Gfx2Cp *cp, uint32_t header)
     gfx2_cp_charge(cp, gfx2_draw_cost(cp, &rect), 0);
     if (enabled) {
         gfx2_draw_sprite_load(cp, imm);
+    }
+    if (enabled && cp->memory != NULL) {
+        gfx2_pp_draw(cp, &rect);
     }
     return GFX2_VALID;
 }

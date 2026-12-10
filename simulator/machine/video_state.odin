@@ -27,7 +27,11 @@ Blitter_State :: struct {
 	result, edges, remaining: u32,
 }
 
+// On a Graphics V2 machine the V1-only fields (status, published, sprite_result, render_edges,
+// scene_copper, both raster page states and blitter) are zero and v2 holds the V2 state.
 Video_State :: struct {
+	device:                                  u32, // 1 or 2
+	v2:                                      Maybe(Gfx2_State) `json:"v2,omitempty"`,
 	width, height:                           int,
 	status, frame, published, sprite_result: u32,
 	render_edges:                            u32,
@@ -39,6 +43,15 @@ Video_State :: struct {
 // Side-effect-free view of the readable video registers, shared by the debugger and MCP.
 inspect_video :: proc(system: ^Machine) -> Video_State {
 	width, height := frame_size(system)
+	if v2, ok := inspect_gfx2(system); ok {
+		frame, _ := video_peek(system, VIDEO_FRAME_OFFSET)
+		display_working, _ := video_peek(system, 0x09c)
+		display_status, _ := video_peek(system, 0x0a0)
+		return {
+			device = 2, v2 = v2, width = width, height = height, frame = frame,
+			display_copper = copper_state(display_working, display_status),
+		}
+	}
 	status, _ := video_peek(system, VIDEO_STATUS_OFFSET)
 	frame, _ := video_peek(system, VIDEO_FRAME_OFFSET)
 	published, _ := video_peek(system, VIDEO_PUBLISHED_OFFSET)
@@ -58,7 +71,7 @@ inspect_video :: proc(system: ^Machine) -> Video_State {
 	blit_edges, _ := video_peek(system, 0x0c8)
 	blit_remaining, _ := video_peek(system, 0x0cc)
 	return {
-		width = width, height = height,
+		device = 1, width = width, height = height,
 		status = status, frame = frame, published = published,
 		sprite_result = sprite_result, render_edges = render_edges,
 		scene_copper = copper_state(scene_working, scene_status),

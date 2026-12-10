@@ -136,9 +136,13 @@ has_breakpoint :: proc(points: ^Breakpoints, address: u32) -> bool {
 // Completes the current microinstruction through retirement, halt or fault. A microword whose
 // access meets a Blitter operand lock waits until the edge after the blit retires (peripherals
 // v10), so the bound is the usual per-microinstruction cap plus the active blit's remaining
-// edges: the step always ends, and a Blitter wait never cuts it short.
+// edges: the step always ends, and a Blitter wait never cuts it short. On a Graphics V2 machine
+// no access waits on a lock, so the cap alone bounds the step (Stage 6 ruling N9).
 step_microinstruction :: proc(machine: ^Machine) -> Run_Result {
-	remaining, _ := video_peek(machine, 0x0cc)
+	remaining: u32
+	if machine.config.graphics != cpu.GRAPHICS_V2 {
+		remaining, _ = video_peek(machine, 0x0cc)
+	}
 	return run(machine, MAX_CLOCKS_PER_MICROINSTRUCTION + remaining, true)
 }
 

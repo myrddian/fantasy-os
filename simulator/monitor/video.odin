@@ -49,11 +49,11 @@ print_video :: proc(system: ^machine.Machine) {
 // refusal counts, from register offsets 008, 320, 324, 328, 330 and 334.
 print_video_v2 :: proc(system: ^machine.Machine) {
 	frames, _ := machine.video_peek(system, machine.VIDEO_FRAME_OFFSET)
-	started, _ := machine.video_peek(system, 0x320)
-	published, _ := machine.video_peek(system, 0x324)
-	cost, _ := machine.video_peek(system, 0x328)
-	commit_refusals, _ := machine.video_peek(system, 0x330)
-	upload_refusals, _ := machine.video_peek(system, 0x334)
+	started, _ := machine.video_peek(system, machine.VIDEO_GFX_STARTED_OFFSET)
+	published, _ := machine.video_peek(system, machine.VIDEO_GFX_PUBLISHED_OFFSET)
+	cost, _ := machine.video_peek(system, machine.VIDEO_GFX_FRAME_COST_OFFSET)
+	commit_refusals, _ := machine.video_peek(system, machine.VIDEO_GFX_COMMIT_REFUSALS_OFFSET)
+	upload_refusals, _ := machine.video_peek(system, machine.VIDEO_GFX_UPLOAD_REFUSALS_OFFSET)
 	fmt.printfln("Video: frames=%d started=%d published=%d frame_cost=%d commit_refusals=%d upload_refusals=%d",
 		frames, started, published, cost, commit_refusals, upload_refusals)
 }

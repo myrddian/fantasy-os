@@ -13,6 +13,9 @@ SCREEN_HEIGHT :: cpu.SCREEN_HEIGHT
 RGB_BYTES :: 3 * SCREEN_WIDTH * SCREEN_HEIGHT
 MAX_RGB_BYTES :: 3 * cpu.HIRES_WIDTH * cpu.HIRES_HEIGHT
 
+// The offsets from VIDEO_STATUS_OFFSET to VIDEO_RENDER_EDGES_OFFSET, VIDEO_PAGE_STATUS_OFFSET
+// and the other V1 names below are V1-only: on a Graphics V2 array they alias V2 state. FRAME,
+// RASTER and the Graphics V2 page offsets are live on a V2 machine.
 VIDEO_STATUS_OFFSET :: 0x000
 VIDEO_FRAME_OFFSET :: 0x008
 VIDEO_PUBLISHED_OFFSET :: 0x00c
@@ -22,6 +25,13 @@ VIDEO_SPRITE_RESULT_OFFSET :: 0x01c
 VIDEO_SPRITE_SAMPLES_OFFSET :: 0x020
 VIDEO_RENDER_EDGES_OFFSET :: 0x024
 MAX_VBLANKS :: 100_000
+
+// Graphics V2 register offsets (spec/devices/mmio-v14.md, Graphics V2 page).
+VIDEO_GFX_STARTED_OFFSET :: 0x320
+VIDEO_GFX_PUBLISHED_OFFSET :: 0x324
+VIDEO_GFX_FRAME_COST_OFFSET :: 0x328
+VIDEO_GFX_COMMIT_REFUSALS_OFFSET :: 0x330
+VIDEO_GFX_UPLOAD_REFUSALS_OFFSET :: 0x334
 
 video_peek :: proc(machine: ^Machine, offset: u32) -> (value: u32, ok: bool) {
 	ok = cpu.cons32_video_peek(&machine.devices[0], offset, &value) != 0
@@ -110,17 +120,26 @@ batch_vblanks :: proc(machine: ^Machine, count: u32) -> (Run_Result, bool) {
 	return result, frame == start + count || phase == .Halted || phase == .Faulted
 }
 
-// The palette indices of the displayed raster page, the one cons32_video_compose reads: the
-// direct page, or the front page while page flipping is active (spec/devices/mmio-v5.md), as
-// video_raster_surface selects it. In lores text mode compose shows no raster, but this still
-// gives the 640 x 480 page. The slice aliases device state and is row-major, width bytes a row.
-// A Graphics V2 machine has no raster pages at these offsets (they alias V2 state): the slice is
-// nil there, and callers report that the layer is not available.
-front_raster :: proc(machine: ^Machine) -> (pixels: []byte, width: int) {
+// Copies the palette indices of the displayed raster page, the one cons32_video_compose reads,
+// into pixels: row-major, width bytes a row, width x height bytes. On V1 that is the direct page,
+// or the front page while page flipping is active (spec/devices/mmio-v5.md), as
+// video_raster_surface selects it; in lores text mode compose shows no raster, but this still
+// gives the 640 x 480 page. On V2 the bytes come from VRAM at the displayed raster page that
+// cons32_gfx_frame reports (Stage 6 ruling N6). Returns false and leaves pixels unchanged when
+// pixels is shorter than width x height.
+front_raster :: proc(machine: ^Machine, pixels: []byte) -> (width: int, ok: bool) {
 	height: int
 	width, height = frame_size(machine)
+	count := width * height
+	if len(pixels) < count {
+		return width, false
+	}
 	if machine.config.graphics == cpu.GRAPHICS_V2 {
-		return nil, width
+		words: [cpu.GFX_FRAME_WORDS]u32
+		if cpu.cons32_gfx_frame(&machine.devices[0], &words) == 0 {
+			return width, false
+		}
+		return width, cpu.cons32_gfx_read(&machine.devices[0], 0, words[6], &pixels[0], u32(count)) != 0
 	}
 	hires := width == cpu.HIRES_WIDTH
 	bit := u32(1) << (1 if hires else 0)
@@ -134,7 +153,8 @@ front_raster :: proc(machine: ^Machine) -> (pixels: []byte, width: int) {
 			offset = cpu.RASTER_640_PAGE1_OFFSET if front else cpu.RASTER_640_PAGE0_OFFSET
 		}
 	}
-	return machine.devices[offset:][:width * height], width
+	copy(pixels, machine.devices[offset:][:count])
+	return width, true
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

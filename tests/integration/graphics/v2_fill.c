@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 /* Bare metal, no kernel and no LIBGFX: commits one FILL on a Graphics V2 machine and then shows
- * the published frame. A V1 machine faults on the first write to the descriptor bank. */
+ * the published frame. A V1 machine faults on the first write to GFX_CONTROL (F005C304). */
 
 #define MODE ((volatile uint32_t *)0xF0056000)
 #define VIDEO_FRAME ((volatile uint32_t *)0xF005C008)

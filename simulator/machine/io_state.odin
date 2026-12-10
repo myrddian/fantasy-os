@@ -31,6 +31,13 @@ IO_Sound :: struct {
 	ended, playing, gated:     u32, // one bit per sample channel or synth voice
 }
 
+// The bus contract and the refresh signals of ABI v22. The two counts are host-only, count edges
+// since reset and are zero on a V1 machine.
+Bus_State :: struct {
+	contract, refresh_age:                u32,
+	refresh_edges, refresh_stall_edges:   u64,
+}
+
 IO_State :: struct {
 	irq_pending, irq_enable:                            u32,
 	irq_line:                                           bool,
@@ -42,6 +49,7 @@ IO_State :: struct {
 	cursor_x, cursor_y:                                 int,
 	video:                                              Video_State,
 	sound:                                              IO_Sound,
+	bus:                                                Bus_State,
 }
 
 // Copies the current device state without a bus cycle. Observing FIFO and mailbox entries leaves
@@ -65,6 +73,12 @@ inspect_io :: proc(system: ^Machine) -> IO_State {
 		cursor_style = read_register(system, CURSOR_STYLE_INDEX),
 		video = inspect_video(system),
 		sound = inspect_io_sound(system),
+		bus = {
+			contract = u32(cpu.cons32_cpu_observe(system.cpu_state, .Bus_Contract)),
+			refresh_age = u32(cpu.cons32_cpu_observe(system.cpu_state, .Refresh_Age)),
+			refresh_edges = cpu.cons32_cpu_observe(system.cpu_state, .Refresh_Edges),
+			refresh_stall_edges = cpu.cons32_cpu_observe(system.cpu_state, .Refresh_Stall_Edges),
+		},
 	}
 	for &timer, n in state.timers {
 		base := n * TIMER_REGISTER_WORDS

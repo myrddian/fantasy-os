@@ -94,18 +94,3 @@ text_cells_follow_the_selection :: proc(t: ^testing.T) {
 		testing.expect_value(t, row, "   Q")
 	}
 }
-
-@(test)
-front_raster_is_refused_on_v2 :: proc(t: ^testing.T) {
-	v1, v2: Machine
-	if !testing.expect(t, init(&v1)) || !testing.expect(t, init(&v2, config = V2_MIN_CONFIG)) {
-		return
-	}
-	defer destroy(&v1)
-	defer destroy(&v2)
-	pixels, width := front_raster(&v1)
-	testing.expect_value(t, len(pixels), 640 * 480)
-	testing.expect_value(t, width, 640)
-	pixels, _ = front_raster(&v2)
-	testing.expect(t, pixels == nil)
-}

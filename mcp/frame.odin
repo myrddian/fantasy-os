@@ -74,9 +74,12 @@ frame_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object
 	pixels: []byte
 	width, bytes := 0, 1
 	if rectangle.raster {
-		pixels, width = machine.front_raster(system)
-		if pixels == nil {
-			return tool_error(call, "The raster layer is not available on a Graphics V2 machine")
+		pixels = make([]byte, machine.MAX_RGB_BYTES / 3)
+		ok: bool
+		width, ok = machine.front_raster(system, pixels)
+		if !ok {
+			delete(pixels)
+			return tool_error(call, "The raster layer could not be read")
 		}
 	} else {
 		pixels = make([]byte, machine.MAX_RGB_BYTES)
@@ -87,9 +90,7 @@ frame_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object
 		width, _ = machine.frame_size(system)
 		bytes = 3
 	}
-	defer if !rectangle.raster {
-		delete(pixels)
-	}
+	defer delete(pixels)
 	result: strings.Builder
 	defer strings.builder_destroy(&result)
 	fmt.sbprintf(&result, `{{"w":%d,"h":%d,"layer":"%s","rows":[`, rectangle.w, rectangle.h,

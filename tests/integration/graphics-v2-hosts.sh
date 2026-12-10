@@ -50,6 +50,7 @@ if "$monitor" --native "$fixture" --vblanks 4 > "$scratch/v1" 2>&1; then
     exit 1
 fi
 grep -q '^Faulted at ' "$scratch/v1"
+grep -q 'TOS=F005C304' "$scratch/v1"
 
 # monitor_v2_snapshot
 "$monitor" --graphics v2 --native "$fixture" --vblanks 4 --save "$scratch/s.c32s" > /dev/null

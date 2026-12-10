@@ -25,9 +25,10 @@ Options :: struct {
 
 // --disk-out chooses a separate destination for the mounted disk session.
 // --attach takes no other option: the desktop owns the machine and its medium.
-parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
+// On failure message names the problem and the caller prints it before the usage.
+parse_options :: proc(args: []string) -> (options: Options, message: string) {
 	if len(args) == 2 && args[0] == "--attach" && args[1] != "" {
-		return {attach = args[1]}, true
+		return {attach = args[1]}, ""
 	}
 	options.ram_bytes = cpu.RAM_BYTES
 	explicit_ram := false
@@ -35,23 +36,30 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 	for index := 0; index < len(args); index += 1 {
 		switch {
 		case args[index] == "--attach":
-			return {}, false
+			return {}, "--attach takes no other option"
 		case args[index] == "--disk-volatile":
 			if options.volatile_disk {
-				return {}, false
+				return {}, "--disk-volatile may be given only once"
 			}
 			options.volatile_disk = true
 		case machine.config_option_name(args[index]):
-			if index + 1 == len(args) || machine.config_option(&config_parse, args[index], args[index + 1]) != "" {
-				return {}, false
+			if index + 1 == len(args) {
+				return {}, fmt.tprintf("%s needs a value", args[index])
+			}
+			if message := machine.config_option(&config_parse, args[index], args[index + 1]); message != "" {
+				return {}, message
 			}
 			index += 1
 		case args[index] == "--ram-mib":
 			index += 1
 			if explicit_ram || index == len(args) {
-				return {}, false
+				return {}, "--ram-mib needs one value and may be given only once"
 			}
-			options.ram_bytes = machine.parse_ram_mib(args[index]) or_return
+			ram_bytes, ram_ok := machine.parse_ram_mib(args[index])
+			if !ram_ok {
+				return {}, "--ram-mib is not a valid size"
+			}
+			options.ram_bytes = ram_bytes
 			explicit_ram = true
 		case args[index] == "--disk" || args[index] == "--disk-out" || args[index] == "--symbols":
 			slot := &options.disk
@@ -62,22 +70,27 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 			}
 			index += 1
 			if slot^ != "" || index == len(args) || args[index] == "" {
-				return {}, false
+				return {}, fmt.tprintf("%s needs one non-empty value and may be given only once", args[index - 1])
 			}
 			slot^ = args[index]
 		case options.program != "" || args[index] == "":
-			return {}, false
+			return {}, "Expected at most one non-empty program path"
 		case:
 			options.program = args[index]
 		}
 	}
-	config, message := machine.config_finish(config_parse)
-	if message != "" {
-		return {}, false
+	config, finish_message := machine.config_finish(config_parse)
+	if finish_message != "" {
+		return {}, finish_message
 	}
 	options.config = config
-	return options, (options.disk != "" || options.disk_out == "" && !options.volatile_disk) &&
-	                !(options.volatile_disk && options.disk_out != "")
+	if options.disk == "" && (options.disk_out != "" || options.volatile_disk) {
+		return {}, "--disk-out and --disk-volatile need --disk"
+	}
+	if options.volatile_disk && options.disk_out != "" {
+		return {}, "--disk-volatile and --disk-out exclude each other"
+	}
+	return options, ""
 }
 
 // Loads the kernel object's symbols, then the medium before the program, as the monitor does.
@@ -98,7 +111,10 @@ load_options :: proc(system: ^machine.Machine, options: Options) -> bool {
 	return options.program == "" || load_program_file(system, options.program)
 }
 
-report_usage :: proc() {
+report_usage :: proc(message := "") {
+	if message != "" {
+		fmt.eprintln(message)
+	}
 	fmt.eprintln(USAGE)
 	os.exit(2)
 }

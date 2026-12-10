@@ -332,11 +332,14 @@ bus_request :: proc(machine: ^Machine) -> Bus_Request {
 	return request
 }
 
+@(private = "file")
 bus_report :: proc(machine: ^Machine) -> Bus_Report {
 	request, signals := bus_request(machine), bus_signals(machine)
 	return {
-		request.command, request.address, request.data, request.lanes, request.waited,
-		signals.contract, signals.refresh_age, signals.refresh_edges, signals.refresh_stall_edges,
+		command = request.command, address = request.address, data = request.data,
+		lanes = request.lanes, waited = request.waited,
+		contract = signals.contract, refresh_age = signals.refresh_age,
+		refresh_edges = signals.refresh_edges, refresh_stall_edges = signals.refresh_stall_edges,
 	}
 }
 

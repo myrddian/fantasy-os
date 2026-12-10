@@ -15,9 +15,9 @@ import "cons32:native"
 import "cons32:simulator/machine"
 
 main :: proc() {
-	options, parsed := parse_options(os.args[1:])
-	if !parsed {
-		report_usage()
+	options, message := parse_options(os.args[1:])
+	if message != "" {
+		report_usage(message)
 	}
 	ok := mcp.run_stdio(nil, options.attach) if options.attach != "" else run_machine(options)
 	if !ok {

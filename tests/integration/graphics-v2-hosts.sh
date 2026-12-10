@@ -104,7 +104,7 @@ mcp_session() {
 }
 
 # mcp_v2_inspect, mcp_v2_frame_read, mcp_inspection_is_pure, mcp_reset_keeps_config
-mcp_session "$fixture" --graphics v2 > "$scratch/mcp" 2>/dev/null || true
+mcp_session "$fixture" --graphics v2 > "$scratch/mcp"
 jq -e -s '
     (map({key: (.id | tostring), value: .result}) | from_entries) as $r |
     ($r["3"].structuredContent | .device == 2 and .v2.frame_published == 1 and
@@ -123,18 +123,50 @@ jq -e -s '
 ' "$scratch/mcp" > /dev/null
 
 # mcp_v1_unchanged
-mcp_session "$fixture" > "$scratch/mcp1" 2>/dev/null || true
+mcp_session "$fixture" > "$scratch/mcp1"
 jq -e -s '
     (map({key: (.id | tostring), value: .result}) | from_entries) as $r |
     ($r["3"].structuredContent | .device == 1 and (has("v2") | not)) and
     ($r["4"].structuredContent.bus.contract == 8)
 ' "$scratch/mcp1" > /dev/null
 
-# mcp_usage
-for bad in "--attach $scratch/sock --graphics v2" "--graphics v3" "--vram-mib 16" "--graphics v2 --vram-mib 17"; do
+# mcp_usage: exit 2, the usage block, and a message naming the option.
+mcp_refused() {
     status=0
     # shellcheck disable=SC2086
-    "$mcp" $bad < /dev/null > /dev/null 2> "$scratch/err" || status=$?
+    "$mcp" $1 < /dev/null > /dev/null 2> "$scratch/err" || status=$?
     test "$status" = 2
     grep -q '^Usage: cons32-mcp' "$scratch/err"
-done
+    grep -q -- "$2" "$scratch/err"
+}
+mcp_refused "--attach $scratch/sock --graphics v2" '--attach'
+mcp_refused "--graphics v3" '--graphics takes v1 or v2'
+mcp_refused "--vram-mib 16" '--vram-mib needs --graphics v2'
+mcp_refused "--graphics v2 --vram-mib 17" '--vram-mib takes'
+mcp_refused "--graphics v2 --vram-mib" '--vram-mib needs a value'
+
+# mcp_inspection_is_pure: a twin session that is never inspected, run the same further clocks, must
+# end with the same video state and frame rows as one that was inspected after the first run.
+mcp_pure_session() {
+    {
+        printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"v2-test","version":"1"}}}'
+        printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+        printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":1066667}}}'
+        if [ "$1" = inspected ]; then
+            for call in video_inspect cpu_inspect; do
+                printf '{"jsonrpc":"2.0","id":50,"method":"tools/call","params":{"name":"%s"}}\n' "$call"
+            done
+            printf '%s\n' '{"jsonrpc":"2.0","id":51,"method":"tools/call","params":{"name":"frame_read","arguments":{"x":0,"y":0,"w":64,"h":16}}}'
+            printf '%s\n' '{"jsonrpc":"2.0","id":52,"method":"tools/call","params":{"name":"frame_read","arguments":{"x":0,"y":0,"w":64,"h":16,"layer":"raster"}}}'
+        fi
+        printf '%s\n' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":300000}}}'
+        printf '%s\n' '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"video_inspect"}}'
+        printf '%s\n' '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"frame_read","arguments":{"x":0,"y":0,"w":64,"h":16}}}'
+        printf '%s\n' '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"frame_read","arguments":{"x":0,"y":0,"w":64,"h":16,"layer":"raster"}}}'
+        printf '%s\n' '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"cpu_inspect"}}'
+    } | "$mcp" "$fixture" --graphics v2 | jq -c 'select(.id >= 3 and .id <= 7) | .result.structuredContent'
+}
+mcp_pure_session inspected > "$scratch/inspected"
+mcp_pure_session plain > "$scratch/plain"
+test "$(wc -l < "$scratch/plain" | tr -d '[:space:]')" = 5
+cmp "$scratch/inspected" "$scratch/plain"

@@ -28,6 +28,7 @@ int main(void)
     test_cpu_list_video_guards();
     test_cpu_list_gfx2();
     test_cpu_gfx2_window();
+    test_cpu_gfx2_quiet();
     test_cpu_contract();
     test_cpu_list_console();
     test_bus();

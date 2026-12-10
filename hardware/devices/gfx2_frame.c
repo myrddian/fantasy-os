@@ -108,46 +108,6 @@ static void frame_start(uint8_t *state)
     }
 }
 
-/* The scheduled events the quiet-edge skip must not cross: the completion edge of a RUNNING
- * frame, the end of a copy window and the next upload drain. */
-uint32_t gfx2_next_event(const uint8_t *state, uint32_t event)
-{
-    /* VALIDATING with distance 0 is a COMMIT whose edge has not ticked: the next tick opens the
-     * window, so it is an event too. A live run never meets it in a quiet span. */
-    uint32_t window = gfx2_word(state, GFX2_COPY_WINDOW);
-    if (gfx2_word(state, GFX2_COMMIT_STATE) == GFX2_COMMIT_VALIDATING && window == 0) {
-        window = 1;
-    }
-    if (window != 0 && window < event) {
-        event = window;
-    }
-    if (gfx2_word(state, GFX2_FRAME_STATE) == GFX2_FRAME_RUNNING) {
-        uint32_t remaining = gfx2_word(state, GFX2_FRAME_REMAINING);
-        event = remaining < event ? remaining : event;
-    }
-    uint32_t drain = gfx2_word(state, GFX2_UPLOAD_NEXT_DRAIN);
-    if (drain != 0 && drain < event) {
-        event = drain;
-    }
-    return event;
-}
-
-/* Applies quiet edges, which are fewer than the distance to any event. */
-void gfx2_advance_quiet(uint8_t *state, uint32_t edges)
-{
-    uint32_t window = gfx2_word(state, GFX2_COPY_WINDOW);
-    if (window != 0) {
-        gfx2_word_write(state, GFX2_COPY_WINDOW, window - edges);
-    }
-    if (gfx2_word(state, GFX2_FRAME_STATE) == GFX2_FRAME_RUNNING) {
-        gfx2_word_write(state, GFX2_FRAME_REMAINING, gfx2_word(state, GFX2_FRAME_REMAINING) - edges);
-    }
-    uint32_t drain = gfx2_word(state, GFX2_UPLOAD_NEXT_DRAIN);
-    if (drain != 0) {
-        gfx2_word_write(state, GFX2_UPLOAD_NEXT_DRAIN, drain - edges);
-    }
-}
-
 VideoListOwner gfx2_tick(uint8_t *state, bool list_enabled)
 {
     /* Step 1 drains before completion and the copy-window end of steps 2 and 3. */

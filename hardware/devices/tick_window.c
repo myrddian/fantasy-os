@@ -49,7 +49,7 @@ uint32_t device_quiet_edges(const uint8_t *state)
     event = sooner(event, video_read(state, VIDEO_REMAINING));
     event = sooner(event, video_extension_read(state, VIDEO_BLIT_REMAINING));
     if (graphics_is_v2(state)) {
-        event = gfx2_next_event(state, event);
+        event = sooner(event, gfx2_next_event(state));
     }
     return event - 1;
 }

@@ -214,10 +214,13 @@ uint32_t gfx2_set_extents(const uint8_t *state, const uint8_t *set, Gfx2Extent *
 bool gfx2_set_touches(const uint8_t *state, const uint8_t *set, uint32_t first, uint32_t bytes);
 bool gfx2_live_touches(const uint8_t *state, uint32_t first, uint32_t bytes);
 
-/* The video tick of a V2 machine and its scheduled events for the quiet-edge skip
- * (gfx2_frame.c). gfx2_next_event returns the sooner of event and the next V2 event. */
+/* The video tick of a V2 machine (gfx2_frame.c). */
 VideoListOwner gfx2_tick(uint8_t *state, bool list_enabled);
-uint32_t gfx2_next_event(const uint8_t *state, uint32_t event);
+
+/* The scheduled events of the quiet-edge skip (gfx2_quiet.c). gfx2_next_event is the smallest
+ * nonzero distance of the upload drain, the copy window and the RUNNING frame, or 0 when none
+ * is counting. gfx2_advance_quiet subtracts quiet edges, fewer than that distance, from each. */
+uint32_t gfx2_next_event(const uint8_t *state);
 void gfx2_advance_quiet(uint8_t *state, uint32_t edges);
 
 /* Composition sources in VRAM (gfx2_compose.c). NULL when a binding would run past VRAM. */

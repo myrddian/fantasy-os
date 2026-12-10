@@ -27,6 +27,7 @@ void test_gfx2_transfer_oracle(void);
 void test_gfx2_expand_line(void);
 void test_gfx2_program(void);
 void test_gfx2_tables(void);
+void test_gfx2_band(void);
 
 int main(void)
 {
@@ -51,6 +52,7 @@ int main(void)
     test_gfx2_expand_line();
     test_gfx2_program();
     test_gfx2_tables();
+    test_gfx2_band();
     puts("gfx2 tests passed");
     return 0;
 }

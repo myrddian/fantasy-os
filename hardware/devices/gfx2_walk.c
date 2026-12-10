@@ -15,7 +15,7 @@ static Gfx2Group walk_flow;
 static Gfx2Group walk_sync;
 
 /* The opcode table: each valid opcode's group and LEN. An opcode without a group is invalid.
- * Stage 3 adds the state and transfer rows; Stage 4 adds the dispatch rows. */
+ * DRAW and DRAWD have no row until they are implemented. */
 static const Gfx2Command commands[256] = {
     [GFX2_OP_END] = {walk_flow, 0},  [GFX2_OP_JUMP] = {walk_flow, 0},
     [GFX2_OP_CALL] = {walk_flow, 0}, [GFX2_OP_RET] = {walk_flow, 0},
@@ -24,6 +24,7 @@ static const Gfx2Command commands[256] = {
     [GFX2_OP_SURF] = {gfx2_cp_state, 0}, [GFX2_OP_PROG] = {gfx2_cp_state, 0},
     [GFX2_OP_UNI] = {gfx2_cp_state, 1},  [GFX2_OP_UNIL] = {gfx2_cp_state, 1},
     [GFX2_OP_ROWTAB] = {gfx2_cp_state, 1}, [GFX2_OP_RTAB] = {gfx2_cp_state, 0},
+    [GFX2_OP_BANDS] = {gfx2_cp_dispatch, 1}, [GFX2_OP_ENDB] = {gfx2_cp_dispatch, 0},
     [GFX2_OP_LOAD] = {gfx2_cp_transfer, 0}, [GFX2_OP_STORE] = {gfx2_cp_transfer, 0},
     [GFX2_OP_MOVE] = {gfx2_cp_transfer, 0}, [GFX2_OP_COPY] = {gfx2_cp_transfer, 0},
     [GFX2_OP_KEY] = {gfx2_cp_transfer, 0}, [GFX2_OP_FILL] = {gfx2_cp_transfer, 0},
@@ -134,7 +135,7 @@ static uint32_t flow_end(Gfx2Cp *cp, uint32_t header)
     if (GFX2_IMM(header) != 0) {
         return GFX2_ENCODING;
     }
-    if (cp->loop_depth != 0 || cp->call_depth != 0) {
+    if (cp->loop_depth != 0 || cp->call_depth != 0 || cp->band.open) {
         return GFX2_NESTING;
     }
     gfx2_cp_charge(cp, 1, 0);
@@ -234,10 +235,11 @@ static uint32_t flow_endl(Gfx2Cp *cp, uint32_t header)
     return GFX2_VALID;
 }
 
-/* SKIPZ may not skip a command that opens or closes a structure. Stage 4 adds BANDS and ENDB. */
+/* SKIPZ may not skip a command that opens or closes a structure. */
 static bool skip_forbidden(uint32_t opcode)
 {
-    return opcode == GFX2_OP_LOOP || opcode == GFX2_OP_ENDL || opcode == GFX2_OP_RET;
+    return opcode == GFX2_OP_LOOP || opcode == GFX2_OP_ENDL || opcode == GFX2_OP_RET ||
+           opcode == GFX2_OP_BANDS || opcode == GFX2_OP_ENDB;
 }
 
 /* The skipped command is decoded and counted, and checked for its opcode and LEN only (ruling

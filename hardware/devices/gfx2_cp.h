@@ -31,6 +31,16 @@ typedef struct {
     bool enabled;
 } Gfx2RowTable;
 
+/* The open band (§Band replay). It is dynamic state, not a lexical region (ruling D3): the body
+ * is whatever runs between BANDS and ENDB. While open is false the other fields mean nothing. */
+typedef struct {
+    uint32_t target;       /* The target surface slot. */
+    uint32_t height;       /* h. */
+    uint32_t index, count; /* The current band b, and ceil(target height / h). */
+    uint32_t body;         /* The list index of the first body command. */
+    bool open;
+} Gfx2Band;
+
 /* The CP state of §Execution state, reset at the start of every frame (ruling C3). */
 typedef struct {
     const uint8_t *set; /* The list bank, then the descriptor bank. */
@@ -41,6 +51,7 @@ typedef struct {
     Gfx2Program program;
     Gfx2RowTable rowtab;
     uint32_t remap[4]; /* The first slot of remap table n, or 0 while it is unbound. */
+    Gfx2Band band;
     uint64_t cost, bytes; /* The sum of the command costs, and the bytes of the memory term. */
 
     uint32_t index;   /* The command being executed, and the index a refusal reports. */
@@ -155,10 +166,24 @@ bool gfx2_surface_extent(const uint8_t *state, const uint8_t *set, uint32_t slot
 uint32_t gfx2_surface_key(const Gfx2Surface *surface);
 uint8_t *gfx2_surface_memory(const Gfx2Cp *cp, const Gfx2Surface *surface);
 
-/* The group handlers by opcode nibble: state 1x (gfx2_cp_state.c) and transfers 3x
- * (gfx2_transfer.c). Stage 4 adds gfx2_cp_dispatch for 2x and the 1x opcodes it owns. */
+/* The group handlers by opcode nibble: state 1x (gfx2_cp_state.c), dispatch 2x
+ * (gfx2_cp_dispatch.c) and transfers 3x (gfx2_transfer.c). */
 Gfx2Group gfx2_cp_state;
+Gfx2Group gfx2_cp_dispatch;
 Gfx2Group gfx2_cp_transfer;
+
+/* Bands (gfx2_band.c). gfx2_band_open runs BANDS with its height argument: ruling D1's checks,
+ * one edge per band, and the first band. gfx2_band_close runs ENDB: it charges and stores the
+ * band, then either sets cp->next to the first body command for the next band, or closes the
+ * band after the last one. Both return a validation code. The rest describe the current band of
+ * an open band: its first target row, its row count, the buffer pitch Wp, and its buffer, which
+ * is buffer index mod 2, or NULL while no memory is attached. */
+uint32_t gfx2_band_open(Gfx2Cp *cp, const uint8_t *state, uint32_t header, uint32_t height);
+uint32_t gfx2_band_close(Gfx2Cp *cp);
+uint32_t gfx2_band_top(const Gfx2Cp *cp);
+uint32_t gfx2_band_rows(const Gfx2Cp *cp);
+uint32_t gfx2_band_pitch(const Gfx2Cp *cp);
+uint8_t *gfx2_band_buffer(const Gfx2Cp *cp);
 
 /* ROWTAB and RTAB (gfx2_cp_tables.c), called by gfx2_cp_state. Each checks, charges once and
  * latches the binding, and returns a validation code. Neither reads device memory. */

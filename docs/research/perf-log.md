@@ -2802,6 +2802,12 @@ Where the time goes now, from a profile with `TimeEdges` around each step (it co
 
 **Emulator** (`make test-emulator-performance`, host load average about 5). Robo-Soccer's scoreboard uses `gfx_text`. With the same kernel and images, a DUEL linked against the base library published 89 scenes in 120 vblanks in both runs, and the merged library 116 in every run. Duel host speed: 88.60 and 88.39 MHz against 85.90, 86.84 and 87.58, with p99 3.36–3.39 ms against 3.56–3.62. That is about 2 % slower, under the load other sessions put on the host. The duel now runs more Blitter work per edge, so this needs a quiet-host rerun before anyone reads it as a cost. The panel ran at 89.78 MHz, 3.38 ms p99.
 
+## 2026-12-11: Graphics V2 stages 1 and 2 on V1 machines (branch claude/graphics-v2-impl, at e80d177d)
+
+Stages 1 and 2 add the display layout table, the V2 device beside V1, the CPU bus contract and the bus memory v9 refresh rule. A V1 machine (contract 8) gains a layout lookup per display access and two well-predicted branches per CPU edge.
+
+**Emulator** (`make test-emulator-performance`, host load average about 3): Robo-Soccer duel 89.12 MHz (3.27 ms p99), the panel 91.32 MHz (3.14 ms p99), against 88.52 and 92.28 MHz before the work. Within the host's few-percent variation, so no measurable cost.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

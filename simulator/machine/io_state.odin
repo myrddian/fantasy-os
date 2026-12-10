@@ -38,6 +38,15 @@ Bus_State :: struct {
 	refresh_edges, refresh_stall_edges:   u64,
 }
 
+bus_signals :: proc(system: ^Machine) -> Bus_State {
+	return {
+		contract = u32(cpu.cons32_cpu_observe(system.cpu_state, .Bus_Contract)),
+		refresh_age = u32(cpu.cons32_cpu_observe(system.cpu_state, .Refresh_Age)),
+		refresh_edges = cpu.cons32_cpu_observe(system.cpu_state, .Refresh_Edges),
+		refresh_stall_edges = cpu.cons32_cpu_observe(system.cpu_state, .Refresh_Stall_Edges),
+	}
+}
+
 IO_State :: struct {
 	irq_pending, irq_enable:                            u32,
 	irq_line:                                           bool,
@@ -73,12 +82,7 @@ inspect_io :: proc(system: ^Machine) -> IO_State {
 		cursor_style = read_register(system, CURSOR_STYLE_INDEX),
 		video = inspect_video(system),
 		sound = inspect_io_sound(system),
-		bus = {
-			contract = u32(cpu.cons32_cpu_observe(system.cpu_state, .Bus_Contract)),
-			refresh_age = u32(cpu.cons32_cpu_observe(system.cpu_state, .Refresh_Age)),
-			refresh_edges = cpu.cons32_cpu_observe(system.cpu_state, .Refresh_Edges),
-			refresh_stall_edges = cpu.cons32_cpu_observe(system.cpu_state, .Refresh_Stall_Edges),
-		},
+		bus = bus_signals(system),
 	}
 	for &timer, n in state.timers {
 		base := n * TIMER_REGISTER_WORDS

@@ -11,6 +11,7 @@ set -eu
 
 monitor=$1
 fixture=$2
+mcp=$3
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -77,4 +78,63 @@ for bad in "--graphics v3" "--vram-mib 16" "--graphics v1 --tram-map-kib 16" "--
     "$monitor" $bad --native "$fixture" > /dev/null 2> "$scratch/err" || status=$?
     test "$status" = 2
     grep -q '^Usage: cons32-monitor' "$scratch/err"
+done
+
+# MCP on a V2 machine. One run of the fixture (4 vertical blanks, 1,066,667 clocks), then the
+# inspections twice, each of which must change nothing.
+mcp_session() {
+    {
+        printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"v2-test","version":"1"}}}'
+        printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+        printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":1066667}}}'
+        n=3
+        for call in video_inspect cpu_inspect video_inspect cpu_inspect; do
+            printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"%s"}}\n' "$n" "$call"
+            n=$((n + 1))
+        done
+        for rect in '"x":4,"y":5,"w":2,"h":1' '"x":4,"y":5,"w":2,"h":1,"layer":"raster"' '"x":3,"y":5,"w":3,"h":1' \
+            '"x":4,"y":5,"w":2,"h":1'; do
+            printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"frame_read","arguments":{%s}}}\n' "$n" "$rect"
+            n=$((n + 1))
+        done
+        printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"video_inspect"}}\n' "$n"
+        printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"machine_reset"}}\n' "$((n + 1))"
+        printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"video_inspect"}}\n' "$((n + 2))"
+    } | "$mcp" "$@"
+}
+
+# mcp_v2_inspect, mcp_v2_frame_read, mcp_inspection_is_pure, mcp_reset_keeps_config
+mcp_session "$fixture" --graphics v2 > "$scratch/mcp" 2>/dev/null || true
+jq -e -s '
+    (map({key: (.id | tostring), value: .result}) | from_entries) as $r |
+    ($r["3"].structuredContent | .device == 2 and .v2.frame_published == 1 and
+        .v2.raster_page == 786432 and .v2.vram == 16777216 and .width == 1024) and
+    ($r["4"].structuredContent.bus.contract == 9) and
+    ($r["5"].structuredContent == $r["3"].structuredContent) and
+    ($r["6"].structuredContent == $r["4"].structuredContent) and
+    ($r["7"].structuredContent.rows == ["3282b83282b8"]) and
+    ($r["8"].structuredContent.rows == ["0101"]) and
+    ($r["9"].structuredContent.rows[0] | startswith("101820")) and
+    ($r["10"].structuredContent == $r["7"].structuredContent) and
+    ($r["11"].structuredContent == $r["3"].structuredContent) and
+    ($r["13"].structuredContent | .device == 2 and .v2.frame_published == 0 and
+        .v2.control == 1 and .v2.tram_input == 65536 and .v2.tram_map == 16384 and
+        .v2.tram_output == 32768 and .v2.vram == 16777216)
+' "$scratch/mcp" > /dev/null
+
+# mcp_v1_unchanged
+mcp_session "$fixture" > "$scratch/mcp1" 2>/dev/null || true
+jq -e -s '
+    (map({key: (.id | tostring), value: .result}) | from_entries) as $r |
+    ($r["3"].structuredContent | .device == 1 and (has("v2") | not)) and
+    ($r["4"].structuredContent.bus.contract == 8)
+' "$scratch/mcp1" > /dev/null
+
+# mcp_usage
+for bad in "--attach $scratch/sock --graphics v2" "--graphics v3" "--vram-mib 16" "--graphics v2 --vram-mib 17"; do
+    status=0
+    # shellcheck disable=SC2086
+    "$mcp" $bad < /dev/null > /dev/null 2> "$scratch/err" || status=$?
+    test "$status" = 2
+    grep -q '^Usage: cons32-mcp' "$scratch/err"
 done

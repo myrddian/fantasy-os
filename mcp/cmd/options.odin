@@ -13,11 +13,13 @@ import "cons32:simulator/machine"
 
 USAGE :: "Usage: cons32-mcp [PROGRAM.c32u | PROGRAM.c32n] [--disk FILE [--disk-out FILE | --disk-volatile]]\n" +
 	"                   [--ram-mib N] [--symbols KERNEL.o]\n" +
+	"                   " + machine.CONFIG_USAGE + "\n" +
 	"       cons32-mcp --attach SOCKET"
 
 Options :: struct {
 	program, disk, disk_out, symbols, attach: string,
 	ram_bytes:                                u32,
+	config:                                   machine.Machine_Config,
 	volatile_disk:                            bool,
 }
 
@@ -29,6 +31,7 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 	}
 	options.ram_bytes = cpu.RAM_BYTES
 	explicit_ram := false
+	config_parse: machine.Config_Parse
 	for index := 0; index < len(args); index += 1 {
 		switch {
 		case args[index] == "--attach":
@@ -38,6 +41,11 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 				return {}, false
 			}
 			options.volatile_disk = true
+		case machine.config_option_name(args[index]):
+			if index + 1 == len(args) || machine.config_option(&config_parse, args[index], args[index + 1]) != "" {
+				return {}, false
+			}
+			index += 1
 		case args[index] == "--ram-mib":
 			index += 1
 			if explicit_ram || index == len(args) {
@@ -63,6 +71,11 @@ parse_options :: proc(args: []string) -> (options: Options, ok: bool) {
 			options.program = args[index]
 		}
 	}
+	config, message := machine.config_finish(config_parse)
+	if message != "" {
+		return {}, false
+	}
+	options.config = config
 	return options, (options.disk != "" || options.disk_out == "" && !options.volatile_disk) &&
 	                !(options.volatile_disk && options.disk_out != "")
 }

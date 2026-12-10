@@ -490,8 +490,8 @@ test-graphics: build/cons32-monitor build/graphics-fixture.c32n build/graphics-d
 	sh tests/integration/graphics.sh build/cons32-monitor build/graphics-fixture.c32n \
 	    build/graphics-demo.c32n $(GRAPHICS_VBLANKS) build/cons32-videobench
 
-test-graphics-v2-hosts: build/cons32-monitor build/graphics-v2-fill.c32n
-	sh tests/integration/graphics-v2-hosts.sh build/cons32-monitor build/graphics-v2-fill.c32n
+test-graphics-v2-hosts: build/cons32-monitor build/cons32-mcp build/graphics-v2-fill.c32n
+	sh tests/integration/graphics-v2-hosts.sh build/cons32-monitor build/graphics-v2-fill.c32n build/cons32-mcp
 
 test-gfx-demos: build/cons32-monitor build/cons32-desktop build/graphics-demo.c32n \
                 build/kernel.c32n build/graphics-export.ppm build/graphics-demo.img

@@ -76,7 +76,7 @@ memory_wait_and_snapshot :: proc(t: ^testing.T) {
 	waiting, ok := run_clocks(&system, 5)
 	testing.expect(t, ok && waiting.state.phase == .Bus_Wait)
 	// The request was latched on edge 4 and has sampled one not-ready response on edge 5.
-	testing.expect(t, waiting.state.bus == {.Write, 4, 0xFFFFFFFF, 15, 1})
+	testing.expect(t, machine_bus_request(waiting.state.bus) == {.Write, 4, 0xFFFFFFFF, 15, 1})
 	testing.expect(t, system.ram[4] == 0)
 
 	snapshot := make([]byte, SNAPSHOT_SIZE)
@@ -254,6 +254,10 @@ guest_enable_write_lowers_level_next_edge :: proc(t: ^testing.T) {
 	testing.expect_value(t, irq(&system), 1) // Edge E ran with the level raised earlier.
 	_, _ = run_clocks(&system, 1)
 	testing.expect_value(t, irq(&system), 0) // Edge E + 1 sees ENABLE clear.
+}
+
+machine_bus_request :: proc(report: Bus_Report) -> Bus_Request {
+	return {report.command, report.address, report.data, report.lanes, report.waited}
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

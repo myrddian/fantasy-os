@@ -50,6 +50,14 @@ Bus_Request :: struct {
 	waited:  u32,
 }
 
+// The last bus request with the contract and refresh signals, in one flat JSON object.
+Bus_Report :: struct {
+	command:                            cpu.Bus_Command,
+	address, data, lanes, waited:       u32,
+	contract, refresh_age:              u32,
+	refresh_edges, refresh_stall_edges: u64,
+}
+
 Bus_Edge :: struct {
 	clock:   u64,
 	request: Bus_Request,
@@ -93,7 +101,7 @@ State :: struct {
 	m:              [cpu.SCRATCH_WORDS]u32,
 	dispatch_index: u32,
 	return_depth:   u32,
-	bus:            Bus_Request,
+	bus:            Bus_Report,
 	native:         Native_State,
 }
 
@@ -236,7 +244,7 @@ inspect :: proc(machine: ^Machine) -> State {
 		m_operand = u32(cpu.cons32_cpu_observe(state, .M_Operand)),
 		dispatch_index = u32(cpu.cons32_cpu_observe(state, .Dispatch_Index)),
 		return_depth = u32(cpu.cons32_cpu_observe(state, .Return_Depth)),
-		bus = bus_request(machine),
+		bus = bus_report(machine),
 		native = {
 			npc = observe(state, .NPC),
 			ir = observe(state, .IR),
@@ -322,6 +330,14 @@ bus_request :: proc(machine: ^Machine) -> Bus_Request {
 		machine.cpu_state, &request.address, &request.data, &request.lanes, &request.waited,
 	)
 	return request
+}
+
+bus_report :: proc(machine: ^Machine) -> Bus_Report {
+	request, signals := bus_request(machine), bus_signals(machine)
+	return {
+		request.command, request.address, request.data, request.lanes, request.waited,
+		signals.contract, signals.refresh_age, signals.refresh_edges, signals.refresh_stall_edges,
+	}
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

@@ -27,7 +27,7 @@ main :: proc() {
 
 run_machine :: proc(options: Options) -> bool {
 	system: machine.Machine
-	if !machine.init(&system, ram_bytes = options.ram_bytes) {
+	if !machine.init(&system, ram_bytes = options.ram_bytes, config = options.config) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		return false
 	}

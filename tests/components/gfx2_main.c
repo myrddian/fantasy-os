@@ -18,6 +18,7 @@ void test_gfx2_upload(void);
 void test_gfx2_upload_drain(void);
 void test_gfx2_upload_frame(void);
 void test_gfx2_quiet(void);
+void test_gfx2_surface(void);
 
 int main(void)
 {
@@ -33,6 +34,7 @@ int main(void)
     test_gfx2_upload_drain();
     test_gfx2_upload_frame();
     test_gfx2_quiet();
+    test_gfx2_surface();
     puts("gfx2 tests passed");
     return 0;
 }

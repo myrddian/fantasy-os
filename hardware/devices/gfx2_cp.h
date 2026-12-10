@@ -101,6 +101,45 @@ const Gfx2Command *gfx2_command(uint32_t opcode);
  * run past the bank. On success *command is the command. */
 uint32_t gfx2_decode(uint32_t header, uint32_t index, const Gfx2Command **command);
 
+/* A surface descriptor, slots 1-31 (§Surface descriptor). Row bytes are ceil(width x bpp / 8). */
+typedef struct {
+    uint32_t base, width, height, stride, row_bytes;
+    uint8_t format, space, role;
+    bool wrap;
+} Gfx2Surface;
+
+#define GFX2_SURFACE_VALID UINT32_C(0x80000000)
+
+enum gfx2_space {
+    GFX2_SPACE_VRAM,
+    GFX2_SPACE_INPUT,
+    GFX2_SPACE_MAP,
+    GFX2_SPACE_OUTPUT0,
+    GFX2_SPACE_OUTPUT1,
+    GFX2_SPACE_KEYS = 4 /* A display role's key is GFX2_SPACE_KEYS + role (ruling T13). */
+};
+
+enum gfx2_display_role {
+    GFX2_ROLE_NONE,
+    GFX2_ROLE_RASTER_BACK,
+    GFX2_ROLE_SCENE_BACK,
+    GFX2_ROLE_RASTER_FRONT,
+    GFX2_ROLE_SCENE_FRONT
+};
+
+/* Surfaces (gfx2_surface.c). gfx2_surface_read decodes a slot, false outside 1-31 or with VALID
+ * clear. gfx2_surfaces_check checks every valid surface in slot order (ruling T1) and returns 0,
+ * DESCRIPTOR or BOUNDS. gfx2_surface_extent gives the extent of a valid roleless VRAM surface for
+ * the reference mask. gfx2_surface_key is the space, or GFX2_SPACE_KEYS + role, so each display
+ * role is its own space for the overlap test. gfx2_surface_memory, only while cp->memory is
+ * attached, is the first byte of the surface's space, or of its resolved display page. */
+bool gfx2_surface_read(const uint8_t *set, uint32_t slot, Gfx2Surface *surface);
+uint32_t gfx2_surfaces_check(const uint8_t *state, const uint8_t *set);
+bool gfx2_surface_extent(const uint8_t *state, const uint8_t *set, uint32_t slot,
+                         Gfx2Extent *extent);
+uint32_t gfx2_surface_key(const Gfx2Surface *surface);
+uint8_t *gfx2_surface_memory(const Gfx2Cp *cp, const Gfx2Surface *surface);
+
 /* The group handlers by opcode nibble: state 1x (gfx2_cp_state.c) and transfers 3x
  * (gfx2_cp_transfer.c). Stage 4 adds gfx2_cp_dispatch for 2x and the 1x opcodes it owns. */
 Gfx2Group gfx2_cp_state;

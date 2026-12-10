@@ -4,18 +4,21 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "gfx2_internal.h"
+#include "gfx2_cp.h"
 
 /* A set's reference mask as byte extents (ruling P7), tested by page interval. */
 
-/* The extents of surface descriptors in slots 1 to 31 whose space is VRAM. Stage 3 fills this in
- * with one gfx2_surface_extent call per slot; until then no surface contributes. */
+/* The extents of valid surface descriptors in slots 1 to 31 whose space is VRAM and that have
+ * no display role. A role's page is already covered by its pair. */
 static uint32_t surface_extents(const uint8_t *state, const uint8_t *set, Gfx2Extent *extents)
 {
-    (void)state;
-    (void)set;
-    (void)extents;
-    return 0;
+    uint32_t count = 0;
+    for (uint32_t slot = 1; slot < GFX2_FREE_SLOT; slot++) {
+        if (gfx2_surface_extent(state, set, slot, &extents[count])) {
+            count++;
+        }
+    }
+    return count;
 }
 
 /* The two pages of each valid display pair of slot 0. An invalid pair contributes nothing. */

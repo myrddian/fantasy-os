@@ -201,10 +201,10 @@ uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, 
                             uint32_t lanes, uint32_t waited);
 
 /* The reference mask of a set as byte extents, and the lock test (gfx2_mask.c). An extent is a
- * VRAM byte range; two ranges touch when their 64 KiB page intervals intersect. Stage 3 adds
- * surface extents. gfx2_set_extents fills at most GFX2_EXTENT_MAX extents and returns the count.
- * gfx2_live_touches tests the pending set while the commit state is PENDING and the active set
- * while the machine is not stopped. */
+ * VRAM byte range; two ranges touch when their 64 KiB page intervals intersect. A set's extents
+ * are the pages of its valid pairs, then its roleless VRAM surfaces. gfx2_set_extents fills at
+ * most GFX2_EXTENT_MAX extents and returns the count. gfx2_live_touches tests the pending set
+ * while the commit state is PENDING and the active set while the machine is not stopped. */
 typedef struct {
     uint32_t first, bytes;
 } Gfx2Extent;

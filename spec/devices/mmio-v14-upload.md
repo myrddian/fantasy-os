@@ -52,7 +52,9 @@ VRAM is divided into pages of `UPLOAD_PAGE_BYTES`. Lock tests work on whole page
 The *reference mask* of a set is the set of pages touched by any of these in its descriptor bank:
 
 - each page of a valid display pair in the frame descriptor, slot 0;
-- the byte extent of each valid surface descriptor in slots 1 to 31 whose space is VRAM.
+- the byte extent of each valid surface descriptor in slots 1 to 31 whose space is VRAM and that
+  has no display role. A surface with a role lies inside a page of its pair, which is already in
+  the mask, and its BASE is a page offset rather than a VRAM address.
 
 The [command-list ISA](../graphics/command-list-v1.md#descriptors) defines both layouts and the
 extent. The mask is a pure function of the descriptor bank. It does not depend on which

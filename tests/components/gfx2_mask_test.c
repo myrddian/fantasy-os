@@ -75,11 +75,56 @@ static void mask_live_states(void)
     free(state);
 }
 
+static void put_surface(uint8_t *set, uint32_t slot, uint32_t base, uint32_t word3)
+{
+    static const uint32_t words[3] = {0, 0x00100010, 16};
+    uint8_t *slot_bytes = set + CONS32_V2_LIST_BYTES + 64 * slot;
+    for (uint32_t word = 1; word < 3; word++) {
+        gfx2_le_put(slot_bytes + 4 * word, words[word]);
+    }
+    gfx2_le_put(slot_bytes, base);
+    gfx2_le_put(slot_bytes + 12, word3);
+}
+
+/* A valid roleless VRAM surface adds its extent; TRAM, role and invalid surfaces add none. */
+static void mask_surfaces(void)
+{
+    uint8_t *state = gfx2_machine();
+    uint8_t *set = gfx2_set(state, GFX2_PENDING);
+    Gfx2Extent extents[GFX2_EXTENT_MAX];
+    put_surface(set, 1, 0x00300000, 0x80000003);
+    assert(gfx2_set_touches(state, set, 0x0030FFFC, 4));
+    assert(!gfx2_set_touches(state, set, 0x00310000, 4));
+    assert(gfx2_set_extents(state, set, extents) == 1);
+    assert(extents[0].first == 0x00300000 && extents[0].bytes == 256);
+
+    put_frame(set, 3);
+    put_surface(set, 2, 0x00500000, 0x80000013);
+    put_surface(set, 3, 0x00500000, 0x80001003);
+    put_surface(set, 4, 0x00500000, 0x00000003);
+    put_surface(set, 31, 0x00600000, 0x80000003);
+    assert(gfx2_set_extents(state, set, extents) == 6);
+    assert(extents[4].first == 0x00300000 && extents[5].first == 0x00600000);
+    assert(!gfx2_set_touches(state, set, 0x00500000, 4));
+    free(state);
+
+    /* With that set PENDING, an upload into the surface's page is locked. */
+    state = gfx2_machine();
+    put_surface(gfx2_set(state, GFX2_PENDING), 1, 0x00300000, 0x80000003);
+    gfx2_word_write(state, GFX2_COMMIT_STATE, GFX2_COMMIT_PENDING);
+    assert(gfx2_write(state, GFX2_PAGE + 0x340, 0x00300000) == CONS32_BUS_READY);
+    assert(gfx2_write(state, GFX2_PAGE + 0x344, 4) == CONS32_BUS_READY);
+    assert(gfx2_write(state, GFX2_PAGE + 0x348, 1) == CONS32_BUS_READY);
+    assert(((gfx2_reg(state, 0x34c) >> 4) & 15) == 4);
+    free(state);
+}
+
 void test_gfx2_mask(void)
 {
     mask_frame_pages();
     mask_page_granularity();
     mask_live_states();
+    mask_surfaces();
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

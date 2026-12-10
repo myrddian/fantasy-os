@@ -6,8 +6,11 @@
 
 #include "gfx2_cp.h"
 
+#include <stdlib.h>
+
 /* The pre-pass of command-list ISA v1 (§Validation) and the frame run (§Sequential
- * equivalence). Both run gfx2_walk; only the pre-pass checks the frame descriptor. */
+ * equivalence). Both run gfx2_walk; only the pre-pass checks the frame descriptor and then the
+ * surface descriptors (ruling T1), each reporting index 0. */
 
 /* A page word: a multiple of 4, and the page inside VRAM. */
 static uint32_t page_code(uint32_t address, uint32_t bytes, uint32_t vram, bool bounds)
@@ -75,6 +78,9 @@ uint32_t gfx2_validate(const uint8_t *set, const uint8_t *state, uint32_t *cost,
 {
     *index = 0;
     uint32_t code = frame_descriptor_code(set, reg_read(state, VRAM_BYTES));
+    if (code == GFX2_VALID) {
+        code = gfx2_surfaces_check(state, set);
+    }
     if (code != GFX2_VALID) {
         return code;
     }
@@ -105,7 +111,7 @@ uint32_t gfx2_execute(uint8_t *state, const uint8_t *set)
     cp.front[0] = gfx2_word(state, GFX2_RASTER_FRONT) & 1u;
     cp.front[1] = gfx2_word(state, GFX2_SCENE_FRONT) & 1u;
     if (gfx2_walk(&cp, state, &index) != GFX2_VALID) {
-        return 0; /* Unreachable: the walk the pre-pass accepted. */
+        abort(); /* The effect walk disagrees with the check walk: a model fault (ruling T13). */
     }
     return (uint32_t)gfx2_cp_frame_cost(&cp);
 }

@@ -149,7 +149,17 @@ Making the window a sequencer `COPY` destination is a separate amendment to ADR 
 ### 7. Software (owner)
 
 - **libgfx is the graphics interface.** Every direct graphics access in the system moves behind it: the kernel graphics files and about eight user files, including Robo Maze's `button.c` and `title-art.c`, `system/gui/look.HC` and `system/graphics/copper.c`.
-- **The V1 renderer stays behind the new contract** as its first implementation. It satisfies the weaker contract, and it becomes the differential oracle for the V2 engine.
+- **The transition is one move, with V1 as a fallback device (owner, 2026-12-10).**
+  - **Two devices.** Until V2 is ready, the machine carries both graphics devices. **V1** is today's device, under bus memory v8 and peripherals v13. **V2** is the new device, under bus memory v9 and peripherals v14.
+  - **One per machine.** A machine configuration selects exactly one. The two address maps overlap, so they are never present together. The C17 model, the emulator, snapshots and the desktop all carry the selection.
+  - **Detection.** A new `SYSTEM_FEATURES` bit reports that the V2 device is present ([peripherals v12 system](../../spec/devices/mmio-v12-system.md)). V1 machines read it as zero.
+  - **libgfx gains a driver layer.** It reads the bit when a session opens and binds one of two drivers:
+    - a **V1 driver** over today's registers;
+    - a **V2 driver** over command lists, `COMMIT` and the upload window.
+
+    Programs call only libgfx, so they run unchanged on either device.
+  - **The cut-over is a single move.** When the V2 device meets the conditions under Consequences, the V1 device and its driver are removed together. Bus memory v9 and peripherals v14 then become the only graphics contract. There is no interim specification that half-keeps V1.
+  - **The V1 device is the reference.** Until the cut-over, it is both the working fallback and the differential oracle for the V2 device. The same libgfx calls must produce byte-identical composed frames on both devices.
 
 ### 8. Output path (owner)
 
@@ -187,7 +197,11 @@ These are the two implementations:
 - the C/Odin ABI;
 - libgfx.
 
-**Breaking changes.** Every program and image that touches graphics memory directly breaks. The owner's policy is that new native ISA versions need not run old images, and no third-party code exists.
+**Breaking changes.**
+
+- **At the cut-over,** every program and image that touches graphics memory or V1 registers directly breaks. The owner's policy is that new native ISA versions need not run old images, and no third-party code exists.
+- **Before it,** the porting work is to move every direct access behind libgfx. Ported programs run on the V1 device as they do today.
+- **During the transition,** the emulator, the C17 model, the tests and snapshots carry both devices and the configuration that selects between them. `make test` runs the libgfx suites against both.
 
 **Kernel.**
 
@@ -199,14 +213,14 @@ These are the two implementations:
 - The guaranteed TRAM (64 KiB, about 2,048 4bpp tiles) holds far less than V1's 256 KiB of tile RAM. Large games stream from VRAM, and libgfx manages that and makes use of larger TRAM when the hardware reports it.
 - CPU-drawn full-screen content is slow to upload. The GUI composes panes with uploads of damaged rectangles plus VRAM copies.
 
-**Measurement before the engine.** The V2 engine replaces the V1 renderer only after these are measured on a MiSTer:
+**Measurement before the cut-over.** The V2 device replaces the V1 device only after these are measured on a MiSTer:
 
 1. the CPU pool's window margin;
 2. the DDR3 latency tail under Linux and scaler load;
 3. whether the TRAM fits in block RAM;
 4. the pixel processors' timing closure.
 
-The engine must also reproduce V1 scenes byte for byte through libgfx, using the differential oracle.
+The V2 device must also reproduce V1 frames byte for byte through libgfx, checked against the V1 device as the differential oracle.
 
 **Research and sources.**
 

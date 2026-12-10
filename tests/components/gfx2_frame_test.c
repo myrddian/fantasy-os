@@ -252,11 +252,12 @@ static void peek(void)
     gfx2_le_put(gfx2_gfx_word(state, 6), 9);
     assert(cons32_video_peek(state, 0x310, &value) == 1 && value == 9);
     value = 0x55;
-    const uint32_t refused[] = {0x30c, 0x338, 0x340, 0x3fc, 0x000, 0x00c, 0x014, 0x094, 0x0a4,
+    const uint32_t refused[] = {0x30c, 0x338, 0x348, 0x358, 0x3fc, 0x000, 0x00c, 0x014, 0x094, 0x0a4,
                                 0x0c0, 0x100, 0x302};
     for (uint32_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
         assert(cons32_video_peek(state, refused[i], &value) == 0 && value == 0x55);
     }
+    assert(cons32_video_peek(state, 0x340, &value) == 1 && value == 0);
     assert(cons32_video_peek(state, 0x008, &value) == 1 && value == 0);
     free(state);
 }

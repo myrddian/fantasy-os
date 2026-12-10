@@ -50,6 +50,7 @@ enum gfx2_word {
     GFX2_UPLOAD_FIFO = 48,
 };
 
+enum gfx2_upload_state { GFX2_UPLOAD_IDLE, GFX2_UPLOAD_OPEN, GFX2_UPLOAD_DRAINING };
 enum gfx2_frame_state { GFX2_FRAME_IDLE, GFX2_FRAME_RUNNING, GFX2_FRAME_COMPLETE };
 enum gfx2_commit_state { GFX2_COMMIT_NONE, GFX2_COMMIT_VALIDATING, GFX2_COMMIT_PENDING,
                          GFX2_COMMIT_REFUSED };
@@ -162,6 +163,13 @@ uint64_t gfx2_register_access(uint8_t *state, uint32_t offset, bool write, uint3
 bool gfx2_v1_register_kept(uint32_t offset);
 uint64_t gfx2_graphics_release(uint8_t *state, uint32_t value);
 bool gfx2_register_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+
+/* The upload registers 340-354, OPEN and ABORT (gfx2_upload.c). */
+uint64_t gfx2_upload_register(uint8_t *state, uint32_t offset, bool write, uint32_t data,
+                              uint32_t lanes);
+uint32_t gfx2_upload_read(const uint8_t *state, uint32_t offset);
+void gfx2_upload_abort(uint8_t *state);
+bool gfx2_upload_unfinished(const uint8_t *state);
 
 /* COMMIT, the copy window and its result (gfx2_commit.c). */
 uint64_t gfx2_commit_write(uint8_t *state, uint32_t value);

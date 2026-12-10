@@ -16,14 +16,17 @@
 #define COMMIT_REG UINT32_C(0x30c)
 #define COUNTERS_BASE UINT32_C(0x310)
 #define COUNTERS_END UINT32_C(0x338)
+#define UPLOAD_BASE UINT32_C(0x340)
+#define UPLOAD_END UINT32_C(0x358)
+#define UPLOAD_CONTROL_REG UINT32_C(0x348)
 #define SIZES_BASE UINT32_C(0x360)
 #define SIZES_END UINT32_C(0x370)
 #define GFX_VERSION UINT32_C(2)
 
-/* The upload registers 340-354 arrive with stage 2 and are unmapped until then. */
 static bool register_mapped(uint32_t offset)
 {
     return (offset & 3u) == 0 && ((offset >= GFX_VERSION_REG && offset < COUNTERS_END) ||
+                                  (offset >= UPLOAD_BASE && offset < UPLOAD_END) ||
                                   (offset >= SIZES_BASE && offset < SIZES_END));
 }
 
@@ -46,6 +49,9 @@ static uint64_t register_read(const uint8_t *state, uint32_t offset)
     case COMMIT_REG:
         return BUS_REFUSAL(DIRECTION);
     }
+    if (offset >= UPLOAD_BASE && offset < UPLOAD_END) {
+        return CONS32_BUS_READY | gfx2_upload_read(state, offset);
+    }
     if (offset >= SIZES_BASE) {
         return CONS32_BUS_READY | reg_read(state, TRAM_INPUT_BYTES + (offset - SIZES_BASE) / 4);
     }
@@ -56,7 +62,7 @@ static uint64_t register_read(const uint8_t *state, uint32_t offset)
 /* A side-effect-free read for host inspection: false for COMMIT and unmapped offsets. */
 bool gfx2_register_peek(const uint8_t *state, uint32_t offset, uint32_t *value)
 {
-    if (!register_mapped(offset) || offset == COMMIT_REG) {
+    if (!register_mapped(offset) || offset == COMMIT_REG || offset == UPLOAD_CONTROL_REG) {
         return false;
     }
     *value = (uint32_t)register_read(state, offset);
@@ -68,6 +74,9 @@ uint64_t gfx2_register_access(uint8_t *state, uint32_t offset, bool write, uint3
 {
     if (!register_mapped(offset)) {
         return BUS_FAILURE;
+    }
+    if (offset >= UPLOAD_BASE && offset < UPLOAD_END) {
+        return gfx2_upload_register(state, offset, write, data, lanes);
     }
     if (lanes != 15) {
         return BUS_REFUSAL(WIDTH);
@@ -99,7 +108,7 @@ bool gfx2_v1_register_kept(uint32_t offset)
 
 /* GRAPHICS_RELEASE keeps its v12 effect on the Display Copper and, in its bus transaction, sets
  * STOP, clears ONCE and discards the commit (peripherals v14, Stopping). A frame in flight still
- * completes and is published. Stage 2 adds the abort of an open upload here. */
+ * completes and is published. An open upload is aborted too. */
 uint64_t gfx2_graphics_release(uint8_t *state, uint32_t value)
 {
     if (value != 1) {
@@ -108,6 +117,7 @@ uint64_t gfx2_graphics_release(uint8_t *state, uint32_t value)
     video_extension_write(state, VIDEO_DISPLAY_COPPER_SELECT, 0);
     gfx2_word_write(state, GFX2_CONTROL, GFX2_CONTROL_STOP);
     gfx2_commit_release(state);
+    gfx2_upload_abort(state);
     return CONS32_BUS_READY;
 }
 

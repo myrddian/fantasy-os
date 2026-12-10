@@ -4,7 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "gfx2_test.h"
+#include "gfx2_list_test.h"
 
 #define ZERO_COST UINT32_C(4161)
 #define RESULT(code, index) ((uint32_t)(code) | (uint32_t)(index) << 16)

@@ -6,7 +6,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "gfx2_test.h"
+#include "gfx2_list_test.h"
 
 #include <string.h>
 

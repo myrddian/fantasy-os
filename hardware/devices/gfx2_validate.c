@@ -4,81 +4,10 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "gfx2_validate.h"
+#include "gfx2_cp.h"
 
-#include <string.h>
-
-/* The commands by opcode. An opcode without a handler is invalid. Stage 1 knows the flow
- * commands; later stages add the state, transfer, sync and pixel commands here. */
-static const Gfx2Command commands[256] = {
-    [GFX2_OP_END] = {gfx2_flow_end, 0},   [GFX2_OP_JUMP] = {gfx2_flow_jump, 0},
-    [GFX2_OP_CALL] = {gfx2_flow_call, 0}, [GFX2_OP_RET] = {gfx2_flow_ret, 0},
-    [GFX2_OP_LOOP] = {gfx2_flow_loop, 0}, [GFX2_OP_ENDL] = {gfx2_flow_endl, 0},
-    [GFX2_OP_SKIPZ] = {gfx2_flow_skipz, 0},
-};
-
-const Gfx2Command *gfx2_command(uint32_t opcode)
-{
-    if (opcode >= 256 || commands[opcode].handler == NULL) {
-        return NULL;
-    }
-    return &commands[opcode];
-}
-
-uint32_t gfx2_decode(uint32_t header, uint32_t index, const Gfx2Command **command)
-{
-    *command = gfx2_command(GFX2_OPCODE(header));
-    if (*command == NULL || (*command)->length != GFX2_LEN(header)) {
-        return GFX2_ENCODING;
-    }
-    return index + (*command)->length >= GFX2_LIST_WORDS ? GFX2_TARGET : GFX2_VALID;
-}
-
-/* C = FRAME_BASE + the sum of the command costs + L_FRAME + ceil(bytes / R_MIN). */
-static uint64_t walk_cost(const Gfx2Walk *walk)
-{
-    return GFX2_FRAME_BASE + walk->cost + GFX2_L_FRAME + (walk->bytes + GFX2_R_MIN - 1) / GFX2_R_MIN;
-}
-
-/* One command at walk->index, in the order a refusal is decided: cap, encoding, bank, the
- * command's own checks, cost, then where execution continues. */
-static uint32_t walk_command(Gfx2Walk *walk)
-{
-    uint32_t header = gfx2_list_word(walk->set, walk->index);
-    if (++walk->decoded > GFX2_COMMAND_CAP) {
-        return GFX2_CAP;
-    }
-    const Gfx2Command *command = NULL;
-    uint32_t code = gfx2_decode(header, walk->index, &command);
-    if (code != GFX2_VALID) {
-        return code;
-    }
-    walk->next = walk->index + 1 + command->length;
-    code = command->handler(walk, header);
-    if (code != GFX2_VALID) {
-        return code;
-    }
-    if (walk_cost(walk) > GFX2_FRAME_COST_MAX) {
-        return GFX2_COST;
-    }
-    if (!walk->ended && walk->next >= GFX2_LIST_WORDS) {
-        return GFX2_TARGET;
-    }
-    return GFX2_VALID;
-}
-
-/* Each decoded command counts toward the cap, so the walk takes at most COMMAND_CAP steps. */
-static uint32_t walk_list(Gfx2Walk *walk)
-{
-    while (!walk->ended) {
-        uint32_t code = walk_command(walk);
-        if (code != GFX2_VALID) {
-            return code;
-        }
-        walk->index = walk->next;
-    }
-    return GFX2_VALID;
-}
+/* The pre-pass of command-list ISA v1 (§Validation) and the frame run (§Sequential
+ * equivalence). Both run gfx2_walk; only the pre-pass checks the frame descriptor. */
 
 /* A page word: a multiple of 4, and the page inside VRAM. */
 static uint32_t page_code(uint32_t address, uint32_t bytes, uint32_t vram, bool bounds)
@@ -149,25 +78,36 @@ uint32_t gfx2_validate(const uint8_t *set, const uint8_t *state, uint32_t *cost,
     if (code != GFX2_VALID) {
         return code;
     }
-    Gfx2Walk walk;
-    memset(&walk, 0, sizeof walk);
-    walk.set = set;
-    code = walk_list(&walk);
+    Gfx2Cp cp;
+    gfx2_cp_reset(&cp, set);
+    code = gfx2_walk(&cp, state, index);
     if (code != GFX2_VALID) {
-        *index = walk.index;
         return code;
     }
-    *cost = (uint32_t)walk_cost(&walk);
+    *cost = (uint32_t)gfx2_cp_frame_cost(&cp);
     return GFX2_VALID;
 }
 
-/* A frame, executed atomically at its start. Stage 1 lists hold only flow commands, which
- * change no memory, so the frame is its walk. Later stages execute here. A set that does not
- * validate is never run, even in part: the code comes back and nothing changes. */
-uint32_t gfx2_execute(uint8_t *state, const uint8_t *set, uint32_t *cost)
+/* A frame, executed atomically at its start. The set is validated first, so a set that does not
+ * validate is never run, even in part: 0 comes back and nothing changes. Then the same walker
+ * runs with the device array attached, and C is the cost that walk charged. It equals the
+ * pre-pass cost, since both walks visit the same commands. */
+uint32_t gfx2_execute(uint8_t *state, const uint8_t *set)
 {
+    uint32_t cost = 0;
     uint32_t index = 0;
-    return gfx2_validate(set, state, cost, &index);
+    if (gfx2_validate(set, state, &cost, &index) != GFX2_VALID) {
+        return 0;
+    }
+    Gfx2Cp cp;
+    gfx2_cp_reset(&cp, set);
+    cp.memory = state;
+    cp.front[0] = gfx2_word(state, GFX2_RASTER_FRONT) & 1u;
+    cp.front[1] = gfx2_word(state, GFX2_SCENE_FRONT) & 1u;
+    if (gfx2_walk(&cp, state, &index) != GFX2_VALID) {
+        return 0; /* Unreachable: the walk the pre-pass accepted. */
+    }
+    return (uint32_t)gfx2_cp_frame_cost(&cp);
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

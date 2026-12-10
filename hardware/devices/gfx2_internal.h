@@ -191,10 +191,10 @@ void gfx2_commit_release(uint8_t *state);
 
 /* The validation pre-pass (gfx2_validate.c). Returns the code; on a refusal *index is the word
  * index of the offending command, and when valid *cost is the frame cost C. Pure in the set and
- * the machine parameters. gfx2_execute runs a frame of a set and returns the same code; it
- * changes nothing and leaves *cost alone unless the set validates. */
+ * the machine parameters. gfx2_execute runs a frame of a set with its effects and returns its
+ * C, or 0, changing nothing, when the set does not validate. */
 uint32_t gfx2_validate(const uint8_t *set, const uint8_t *state, uint32_t *cost, uint32_t *index);
-uint32_t gfx2_execute(uint8_t *state, const uint8_t *set, uint32_t *cost);
+uint32_t gfx2_execute(uint8_t *state, const uint8_t *set);
 
 /* The graphics block-RAM window of bus memory v9 (gfx2_window.c). */
 uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,

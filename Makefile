@@ -340,7 +340,7 @@ test-disk: build/cons32-disk
 
 GFX2_TEST_SOURCES = $(wildcard tests/components/gfx2_*.c)
 
-build/gfx2-tests: $(GFX2_TEST_SOURCES) tests/components/gfx2_test.h build/libcons32.a
+build/gfx2-tests: $(GFX2_TEST_SOURCES) $(wildcard tests/components/gfx2_*.h) build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(GFX2_TEST_SOURCES) build/libcons32.a -o $@
 
 test-devices: build/device-tests build/sound-tests build/video-tests build/gfx2-tests \

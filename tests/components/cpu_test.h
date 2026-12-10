@@ -35,6 +35,7 @@ void test_cpu_list_stage(void);
 void test_cpu_list_queue(void);
 void test_cpu_list_video_guards(void);
 void test_cpu_list_gfx2(void);
+void test_cpu_list_gfx2_endpoints(void);
 void test_cpu_gfx2_window(void);
 void test_cpu_gfx2_quiet(void);
 void test_cpu_contract(void);

@@ -12,7 +12,8 @@
 #include <stddef.h>
 
 /* The graphics block-RAM window of bus memory v9. Addresses outside it are retired or unmapped
- * and answer ERROR with no wait edge. Inside it every access takes one wait edge. */
+ * and answer ERROR with no wait edge. Inside it every access takes one wait edge, except a
+ * working-bank access first presented in a copy window, which takes two (peripherals v14). */
 #define WINDOW_BASE UINT32_C(0xf0250000)
 #define WINDOW_END UINT32_C(0xf02c0000)
 #define SCENE_PALETTE_BASE UINT32_C(0xf0252000)
@@ -46,6 +47,24 @@ static uint8_t *window_bytes(uint8_t *state, uint32_t address)
     return NULL;
 }
 
+static bool working_bank(uint32_t address)
+{
+    return address >= DESCRIPTOR_BANK_BASE && address < LIST_BANK_BASE + CONS32_V2_LIST_BYTES;
+}
+
+/* The wait edges of an access. The decision is made on its first presented edge and kept in
+ * format v19 word 18 until the access completes, even if the window ends meanwhile. */
+static uint32_t wait_edges(uint8_t *state, uint32_t address, uint32_t waited)
+{
+    if (!working_bank(address)) {
+        return 1;
+    }
+    if (waited == 0) {
+        gfx2_word_write(state, GFX2_LONG_ACCESS, gfx2_copy_window_open(state) ? 1 : 0);
+    }
+    return 1 + gfx2_word(state, GFX2_LONG_ACCESS);
+}
+
 uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes, uint32_t waited)
 {
@@ -56,9 +75,10 @@ uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, 
         address >= WINDOW_END) {
         return BUS_FAILURE;
     }
-    if (waited < 1) {
+    if (waited < wait_edges(state, address, waited)) {
         return 0;
     }
+    gfx2_word_write(state, GFX2_LONG_ACCESS, 0);
     if ((address & 3u) || lanes == 0 || lanes > 15) {
         return BUS_FAILURE;
     }

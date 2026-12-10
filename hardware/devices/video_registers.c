@@ -6,6 +6,7 @@
 
 #include "video_internal.h"
 
+#include "gfx2_internal.h"
 #include "video_extension_internal.h"
 #include "video_regions.h"
 
@@ -53,6 +54,16 @@ static VideoRegister decode(uint32_t offset)
 
 uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *value)
 {
+    /* A V2 machine answers its register page and the V1 registers peripherals v14 keeps. A
+     * retired V1 offset reads as unmapped and never reaches the V1 word it once named. */
+    if (graphics_is_v2(state)) {
+        if (offset >= GFX2_PAGE_BASE) {
+            return offset < GFX2_PAGE_END && gfx2_register_peek(state, offset, value);
+        }
+        if (!gfx2_v1_register_kept(offset)) {
+            return 0;
+        }
+    }
     if (video_region_register(offset)) {
         *value = video_region_peek(state, offset);
         return 1;

@@ -67,6 +67,8 @@
 #define CONS32_IRQ_SOUND (1u << 5)
 #define CONS32_IRQ_VBLANK (1u << 6)
 #define CONS32_IRQ_BLIT (1u << 7)
+/* Graphics V2 (peripherals v14): set at every frame start. */
+#define CONS32_IRQ_FRAME_START (1u << 9)
 
 /* Sound (v3): 2 MiB private sample RAM and 44,100 stereo frames per second. */
 #define CONS32_SOUND_SRAM_ADDR ((__device uint32_t *)0xF005B000)

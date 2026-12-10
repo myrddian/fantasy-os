@@ -58,6 +58,38 @@ enum gfx2_commit_state { GFX2_COMMIT_NONE, GFX2_COMMIT_VALIDATING, GFX2_COMMIT_P
 #define GFX2_CONTROL_ONCE UINT32_C(2)
 #define GFX2_BANK_COPY_EDGES UINT32_C(5120)
 
+/* Command-list ISA v1: the list bank, the descriptor slots, the bounds and the frame cost. */
+#define GFX2_LIST_WORDS UINT32_C(1024)
+#define GFX2_SLOT_WORDS UINT32_C(16)
+#define GFX2_FREE_SLOT UINT32_C(32)
+#define GFX2_COMMAND_CAP UINT32_C(4096)
+#define GFX2_CALL_DEPTH 4
+#define GFX2_LOOP_DEPTH 2
+#define GFX2_FRAME_BASE UINT32_C(64)
+#define GFX2_L_FRAME UINT32_C(4096)
+#define GFX2_R_MIN UINT32_C(8)
+#define GFX2_FRAME_COST_MAX UINT32_C(16000000)
+
+/* Validation codes, reported in COMMIT_RESULT bits 7:0 with the word index in bits 25:16. */
+enum gfx2_code {
+    GFX2_VALID,
+    GFX2_ENCODING,
+    GFX2_TARGET,
+    GFX2_NESTING,
+    GFX2_CAP,
+    GFX2_DESCRIPTOR,
+    GFX2_BOUNDS,
+    GFX2_TRANSFER,
+    GFX2_COST,
+    GFX2_STATE
+};
+
+/* Frame descriptor flags, word 5 of slot 0. */
+#define GFX2_RASTER_VALID UINT32_C(0x01)
+#define GFX2_SCENE_VALID UINT32_C(0x02)
+#define GFX2_RASTER_FLIP UINT32_C(0x10)
+#define GFX2_SCENE_FLIP UINT32_C(0x20)
+
 /* Display pages (command-list ISA v1, frame descriptor). */
 #define GFX2_RASTER_PAGE_BYTES UINT32_C(786432)
 #define GFX2_SCENE_PAGE_BYTES UINT32_C(307200)
@@ -86,6 +118,17 @@ static inline uint8_t *gfx2_set(uint8_t *state, enum gfx2_role role)
     return state + CONS32_V2_BANK_SETS_OFFSET + CONS32_V2_SET_BYTES * (uint32_t)role;
 }
 
+/* A word of a set's list bank, or of one of its descriptor slots. */
+static inline uint32_t gfx2_list_word(const uint8_t *set, uint32_t index)
+{
+    return le_read(set + 4 * index);
+}
+
+static inline uint32_t gfx2_slot_word(const uint8_t *set, uint32_t slot, uint32_t word)
+{
+    return le_read(set + CONS32_V2_LIST_BYTES + 4 * (GFX2_SLOT_WORDS * slot + word));
+}
+
 /* Reset and validation (gfx2_reset.c). */
 void gfx2_reset(uint8_t *state);
 bool gfx2_valid(const uint8_t *state);
@@ -95,13 +138,29 @@ uint64_t gfx2_register_access(uint8_t *state, uint32_t offset, bool write, uint3
                               uint32_t lanes);
 bool gfx2_v1_register_kept(uint32_t offset);
 uint64_t gfx2_graphics_release(uint8_t *state, uint32_t value);
+bool gfx2_register_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+
+/* COMMIT, the copy window and its result (gfx2_commit.c). */
+uint64_t gfx2_commit_write(uint8_t *state, uint32_t value);
+bool gfx2_copy_window_open(const uint8_t *state);
+void gfx2_commit_tick(uint8_t *state);
+void gfx2_commit_release(uint8_t *state);
+
+/* The validation pre-pass (gfx2_validate.c). Returns the code; on a refusal *index is the word
+ * index of the offending command, and when valid *cost is the frame cost C. Pure in the set and
+ * the machine parameters. gfx2_execute runs a frame of a valid set and returns its cost. */
+uint32_t gfx2_validate(const uint8_t *set, const uint8_t *state, uint32_t *cost, uint32_t *index);
+uint32_t gfx2_execute(uint8_t *state, const uint8_t *set);
 
 /* The graphics block-RAM window of bus memory v9 (gfx2_window.c). */
 uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,
                             uint32_t lanes, uint32_t waited);
 
-/* The video tick of a V2 machine (gfx2_frame.c). */
+/* The video tick of a V2 machine and its scheduled events for the quiet-edge skip
+ * (gfx2_frame.c). gfx2_next_event returns the sooner of event and the next V2 event. */
 VideoListOwner gfx2_tick(uint8_t *state, bool list_enabled);
+uint32_t gfx2_next_event(const uint8_t *state, uint32_t event);
+void gfx2_advance_quiet(uint8_t *state, uint32_t edges);
 
 /* Composition sources in VRAM (gfx2_compose.c). NULL when a binding would run past VRAM. */
 const uint8_t *gfx2_front_raster(const uint8_t *state);

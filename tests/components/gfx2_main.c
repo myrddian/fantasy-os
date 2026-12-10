@@ -9,12 +9,16 @@
 void test_gfx2_config(void);
 void test_gfx2_bus(void);
 void test_gfx2_reset(void);
+void test_gfx2_validate(void);
+void test_gfx2_frame(void);
 
 int main(void)
 {
     test_gfx2_config();
     test_gfx2_reset();
     test_gfx2_bus();
+    test_gfx2_validate();
+    test_gfx2_frame();
     puts("gfx2 tests passed");
     return 0;
 }

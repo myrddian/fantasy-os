@@ -72,7 +72,8 @@ enum irq_source {
     IRQ_SOUND,
     IRQ_VBLANK,
     IRQ_BLIT,
-    IRQ_SEQUENCER
+    IRQ_SEQUENCER,
+    IRQ_FRAME_START
 };
 
 static inline uint32_t le_read(const uint8_t *data)

@@ -53,16 +53,14 @@ static uint64_t register_read(const uint8_t *state, uint32_t offset)
     return CONS32_BUS_READY | gfx2_word(state, GFX2_COMMIT_SEQ + (offset - COUNTERS_BASE) / 4);
 }
 
-static uint64_t commit_write(const uint8_t *state, uint32_t value)
+/* A side-effect-free read for host inspection: false for COMMIT and unmapped offsets. */
+bool gfx2_register_peek(const uint8_t *state, uint32_t offset, uint32_t *value)
 {
-    if (value != 1) {
-        return BUS_REFUSAL(VALUE);
+    if (!register_mapped(offset) || offset == COMMIT_REG) {
+        return false;
     }
-    if (gfx2_word(state, GFX2_COMMIT_STATE) == GFX2_COMMIT_VALIDATING) {
-        return BUS_REFUSAL(BUSY);
-    }
-    /* The accepted commit, its copy window and validation arrive with the frame model. */
-    return CONS32_BUS_READY;
+    *value = (uint32_t)register_read(state, offset);
+    return true;
 }
 
 uint64_t gfx2_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data,
@@ -78,7 +76,7 @@ uint64_t gfx2_register_access(uint8_t *state, uint32_t offset, bool write, uint3
         return register_read(state, offset);
     }
     if (offset == COMMIT_REG) {
-        return commit_write(state, data);
+        return gfx2_commit_write(state, data);
     }
     if (offset != GFX_CONTROL_REG) {
         return BUS_REFUSAL(DIRECTION);
@@ -99,8 +97,9 @@ bool gfx2_v1_register_kept(uint32_t offset)
            (offset >= 0x200 && offset < GFX2_PAGE_BASE);
 }
 
-/* GRAPHICS_RELEASE keeps its v12 effect on the Display Copper and also stops the device. The
- * commit discard arrives with the frame model and the upload abort with the upload window. */
+/* GRAPHICS_RELEASE keeps its v12 effect on the Display Copper and, in its bus transaction, sets
+ * STOP, clears ONCE and discards the commit (peripherals v14, Stopping). A frame in flight still
+ * completes and is published. Stage 2 adds the abort of an open upload here. */
 uint64_t gfx2_graphics_release(uint8_t *state, uint32_t value)
 {
     if (value != 1) {
@@ -108,6 +107,7 @@ uint64_t gfx2_graphics_release(uint8_t *state, uint32_t value)
     }
     video_extension_write(state, VIDEO_DISPLAY_COPPER_SELECT, 0);
     gfx2_word_write(state, GFX2_CONTROL, GFX2_CONTROL_STOP);
+    gfx2_commit_release(state);
     return CONS32_BUS_READY;
 }
 

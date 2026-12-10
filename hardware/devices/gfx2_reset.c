@@ -106,15 +106,11 @@ static bool page_valid(uint32_t address, uint32_t bytes, uint32_t vram)
 static bool bindings_valid(const uint8_t *state)
 {
     uint32_t vram = reg_read(state, VRAM_BYTES);
-    uint32_t size = gfx2_word(state, GFX2_SCENE_SIZE);
-    uint32_t width = size & 0x3ff;
-    uint32_t height = (size >> 16) & 0x1ff;
     return page_valid(gfx2_word(state, GFX2_RASTER_PAGE0), GFX2_RASTER_PAGE_BYTES, vram) &&
            page_valid(gfx2_word(state, GFX2_RASTER_PAGE1), GFX2_RASTER_PAGE_BYTES, vram) &&
            page_valid(gfx2_word(state, GFX2_SCENE_PAGE0), GFX2_SCENE_PAGE_BYTES, vram) &&
            page_valid(gfx2_word(state, GFX2_SCENE_PAGE1), GFX2_SCENE_PAGE_BYTES, vram) &&
-           (size & ~UINT32_C(0x01ff03ff)) == 0 && width >= 1 && width <= CONS32_SCREEN_WIDTH &&
-           height >= 1 && height <= CONS32_SCREEN_HEIGHT;
+           gfx2_scene_size_valid(gfx2_word(state, GFX2_SCENE_SIZE));
 }
 
 bool gfx2_valid(const uint8_t *state)
@@ -131,7 +127,7 @@ bool gfx2_valid(const uint8_t *state)
     }
     /* Source 7, BLIT, never rises in peripherals v14. */
     return (reg_read(state, IRQ_PENDING) & (UINT32_C(1) << IRQ_BLIT)) == 0 &&
-           video_words_valid(state) && bindings_valid(state);
+           video_words_valid(state) && bindings_valid(state) && gfx2_state_valid(state);
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

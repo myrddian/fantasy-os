@@ -53,6 +53,10 @@ enum gfx2_opcode {
 /* The command an opcode names, or NULL while the opcode is invalid (gfx2_validate.c). */
 const Gfx2Command *gfx2_command(uint32_t opcode);
 
+/* Decodes the header at index: ENCODING for an invalid opcode or LEN, TARGET when its arguments
+ * run past the bank. On success *command is the command. */
+uint32_t gfx2_decode(uint32_t header, uint32_t index, const Gfx2Command **command);
+
 /* Flow commands (gfx2_validate_flow.c). */
 Gfx2Handler gfx2_flow_end;
 Gfx2Handler gfx2_flow_jump;

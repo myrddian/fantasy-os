@@ -130,12 +130,10 @@ static uint32_t skip_next(Gfx2Walk *walk, uint32_t skipped, uint32_t header)
     if (++walk->decoded > GFX2_COMMAND_CAP) {
         return GFX2_CAP;
     }
-    const Gfx2Command *command = gfx2_command(GFX2_OPCODE(header));
-    if (command == NULL || command->length != GFX2_LEN(header)) {
-        return GFX2_ENCODING;
-    }
-    if (skipped + command->length >= GFX2_LIST_WORDS) {
-        return GFX2_TARGET;
+    const Gfx2Command *command = NULL;
+    uint32_t code = gfx2_decode(header, skipped, &command);
+    if (code != GFX2_VALID) {
+        return code;
     }
     walk->index = skipz;
     walk->next = skipped + 1 + command->length;

@@ -25,6 +25,15 @@ const Gfx2Command *gfx2_command(uint32_t opcode)
     return &commands[opcode];
 }
 
+uint32_t gfx2_decode(uint32_t header, uint32_t index, const Gfx2Command **command)
+{
+    *command = gfx2_command(GFX2_OPCODE(header));
+    if (*command == NULL || (*command)->length != GFX2_LEN(header)) {
+        return GFX2_ENCODING;
+    }
+    return index + (*command)->length >= GFX2_LIST_WORDS ? GFX2_TARGET : GFX2_VALID;
+}
+
 /* C = FRAME_BASE + the sum of the command costs + L_FRAME + ceil(bytes / R_MIN). */
 static uint64_t walk_cost(const Gfx2Walk *walk)
 {
@@ -39,15 +48,13 @@ static uint32_t walk_command(Gfx2Walk *walk)
     if (++walk->decoded > GFX2_COMMAND_CAP) {
         return GFX2_CAP;
     }
-    const Gfx2Command *command = gfx2_command(GFX2_OPCODE(header));
-    if (command == NULL || command->length != GFX2_LEN(header)) {
-        return GFX2_ENCODING;
-    }
-    if (walk->index + command->length >= GFX2_LIST_WORDS) {
-        return GFX2_TARGET;
+    const Gfx2Command *command = NULL;
+    uint32_t code = gfx2_decode(header, walk->index, &command);
+    if (code != GFX2_VALID) {
+        return code;
     }
     walk->next = walk->index + 1 + command->length;
-    uint32_t code = command->handler(walk, header);
+    code = command->handler(walk, header);
     if (code != GFX2_VALID) {
         return code;
     }
@@ -98,11 +105,7 @@ static uint32_t frame_words_code(const uint8_t *set)
     if ((flags & ~UINT32_C(0x33)) || ((flags >> 4) & ~valid)) {
         return GFX2_DESCRIPTOR;
     }
-    uint32_t size = gfx2_slot_word(set, 0, 4);
-    uint32_t width = size & 0x3ffu;
-    uint32_t height = (size >> 16) & 0x1ffu;
-    bool size_valid = (size & ~UINT32_C(0x01ff03ff)) == 0 && width >= 1 &&
-                      width <= CONS32_SCREEN_WIDTH && height >= 1 && height <= CONS32_SCREEN_HEIGHT;
+    bool size_valid = gfx2_scene_size_valid(gfx2_slot_word(set, 0, 4));
     return (flags & GFX2_SCENE_VALID) && !size_valid ? GFX2_DESCRIPTOR : GFX2_VALID;
 }
 
@@ -158,14 +161,13 @@ uint32_t gfx2_validate(const uint8_t *set, const uint8_t *state, uint32_t *cost,
     return GFX2_VALID;
 }
 
-/* A frame of a valid set, executed atomically at its start. Stage 1 lists hold only flow
- * commands, which change no memory, so the frame is its walk. Later stages execute here. */
-uint32_t gfx2_execute(uint8_t *state, const uint8_t *set)
+/* A frame, executed atomically at its start. Stage 1 lists hold only flow commands, which
+ * change no memory, so the frame is its walk. Later stages execute here. A set that does not
+ * validate is never run, even in part: the code comes back and nothing changes. */
+uint32_t gfx2_execute(uint8_t *state, const uint8_t *set, uint32_t *cost)
 {
-    uint32_t cost = 0;
     uint32_t index = 0;
-    (void)gfx2_validate(set, state, &cost, &index);
-    return cost;
+    return gfx2_validate(set, state, cost, &index);
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

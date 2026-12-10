@@ -21,7 +21,9 @@ static void frame_completion(uint8_t *state)
     if (gfx2_word(state, GFX2_FRAME_STATE) != GFX2_FRAME_RUNNING) {
         return;
     }
-    uint32_t remaining = gfx2_word(state, GFX2_FRAME_REMAINING) - 1;
+    /* A valid RUNNING frame has 1 or more edges left. Never wrap if state says otherwise. */
+    uint32_t remaining = gfx2_word(state, GFX2_FRAME_REMAINING);
+    remaining = remaining == 0 ? 0 : remaining - 1;
     gfx2_word_write(state, GFX2_FRAME_REMAINING, remaining);
     if (remaining == 0) {
         gfx2_word_write(state, GFX2_FRAME_STATE, GFX2_FRAME_COMPLETE);
@@ -78,11 +80,20 @@ static void frame_start(uint8_t *state)
     if (gfx2_word(state, GFX2_FRAME_STATE) != GFX2_FRAME_IDLE || (control & GFX2_CONTROL_STOP)) {
         return;
     }
+    bool pending = gfx2_word(state, GFX2_COMMIT_STATE) == GFX2_COMMIT_PENDING;
+    const uint8_t *set = gfx2_set(state, pending ? GFX2_PENDING : GFX2_ACTIVE);
+    uint32_t cost = 0;
+    uint32_t index = 0;
+    /* Fail closed: a set that does not validate is never started, and nothing changes. A valid
+     * machine never holds one (gfx2_state_valid). */
+    if (gfx2_validate(set, state, &cost, &index) != GFX2_VALID) {
+        return;
+    }
     gfx2_word_write(state, GFX2_DEFERRED, 0);
-    if (gfx2_word(state, GFX2_COMMIT_STATE) == GFX2_COMMIT_PENDING) {
+    if (pending) {
         activate_pending(state);
     }
-    uint32_t cost = gfx2_execute(state, gfx2_set(state, GFX2_ACTIVE));
+    (void)gfx2_execute(state, gfx2_set(state, GFX2_ACTIVE), &cost);
     gfx2_word_write(state, GFX2_FRAME_STATE, GFX2_FRAME_RUNNING);
     gfx2_word_write(state, GFX2_FRAME_COST, cost);
     gfx2_word_write(state, GFX2_FRAME_REMAINING, cost);

@@ -118,6 +118,15 @@ static inline uint8_t *gfx2_set(uint8_t *state, enum gfx2_role role)
     return state + CONS32_V2_BANK_SETS_OFFSET + CONS32_V2_SET_BYTES * (uint32_t)role;
 }
 
+/* A SCENE_SIZE word: width 1-640 in bits 9:0, height 1-480 in bits 24:16, other bits zero. */
+static inline bool gfx2_scene_size_valid(uint32_t size)
+{
+    uint32_t width = size & 0x3ffu;
+    uint32_t height = (size >> 16) & 0x1ffu;
+    return (size & ~UINT32_C(0x01ff03ff)) == 0 && width >= 1 && width <= CONS32_SCREEN_WIDTH &&
+           height >= 1 && height <= CONS32_SCREEN_HEIGHT;
+}
+
 /* A word of a set's list bank, or of one of its descriptor slots. */
 static inline uint32_t gfx2_list_word(const uint8_t *set, uint32_t index)
 {
@@ -132,6 +141,9 @@ static inline uint32_t gfx2_slot_word(const uint8_t *set, uint32_t slot, uint32_
 /* Reset and validation (gfx2_reset.c). */
 void gfx2_reset(uint8_t *state);
 bool gfx2_valid(const uint8_t *state);
+
+/* The frame, commit and set invariants of format v19 (gfx2_state_valid.c). */
+bool gfx2_state_valid(const uint8_t *state);
 
 /* The register page and the kept V1 registers (gfx2_registers.c). */
 uint64_t gfx2_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data,
@@ -148,9 +160,10 @@ void gfx2_commit_release(uint8_t *state);
 
 /* The validation pre-pass (gfx2_validate.c). Returns the code; on a refusal *index is the word
  * index of the offending command, and when valid *cost is the frame cost C. Pure in the set and
- * the machine parameters. gfx2_execute runs a frame of a valid set and returns its cost. */
+ * the machine parameters. gfx2_execute runs a frame of a set and returns the same code; it
+ * changes nothing and leaves *cost alone unless the set validates. */
 uint32_t gfx2_validate(const uint8_t *set, const uint8_t *state, uint32_t *cost, uint32_t *index);
-uint32_t gfx2_execute(uint8_t *state, const uint8_t *set);
+uint32_t gfx2_execute(uint8_t *state, const uint8_t *set, uint32_t *cost);
 
 /* The graphics block-RAM window of bus memory v9 (gfx2_window.c). */
 uint64_t gfx2_window_access(uint8_t *state, uint32_t command, uint32_t address, uint32_t data,

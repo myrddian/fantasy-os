@@ -20,6 +20,7 @@ void test_gfx2_upload_frame(void);
 void test_gfx2_quiet(void);
 void test_gfx2_surface(void);
 void test_gfx2_cp_state(void);
+void test_gfx2_transfer(void);
 
 int main(void)
 {
@@ -37,6 +38,7 @@ int main(void)
     test_gfx2_quiet();
     test_gfx2_surface();
     test_gfx2_cp_state();
+    test_gfx2_transfer();
     puts("gfx2 tests passed");
     return 0;
 }

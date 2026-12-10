@@ -23,6 +23,10 @@ static const Gfx2Command commands[256] = {
     [GFX2_OP_SKIPZ] = {walk_flow, 0}, [GFX2_OP_FENCE] = {walk_sync, 0},
     [GFX2_OP_SURF] = {gfx2_cp_state, 0}, [GFX2_OP_UNI] = {gfx2_cp_state, 1},
     [GFX2_OP_UNIL] = {gfx2_cp_state, 1},
+    [GFX2_OP_LOAD] = {gfx2_cp_transfer, 0}, [GFX2_OP_STORE] = {gfx2_cp_transfer, 0},
+    [GFX2_OP_MOVE] = {gfx2_cp_transfer, 0}, [GFX2_OP_COPY] = {gfx2_cp_transfer, 0},
+    [GFX2_OP_KEY] = {gfx2_cp_transfer, 0}, [GFX2_OP_FILL] = {gfx2_cp_transfer, 0},
+    [GFX2_OP_EXPAND] = {gfx2_cp_transfer, 0}, [GFX2_OP_LINE] = {gfx2_cp_transfer, 0},
 };
 
 const Gfx2Command *gfx2_command(uint32_t opcode)

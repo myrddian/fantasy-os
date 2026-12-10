@@ -141,7 +141,7 @@ uint32_t gfx2_surface_key(const Gfx2Surface *surface);
 uint8_t *gfx2_surface_memory(const Gfx2Cp *cp, const Gfx2Surface *surface);
 
 /* The group handlers by opcode nibble: state 1x (gfx2_cp_state.c) and transfers 3x
- * (gfx2_cp_transfer.c). Stage 4 adds gfx2_cp_dispatch for 2x and the 1x opcodes it owns. */
+ * (gfx2_transfer.c). Stage 4 adds gfx2_cp_dispatch for 2x and the 1x opcodes it owns. */
 Gfx2Group gfx2_cp_state;
 Gfx2Group gfx2_cp_transfer;
 

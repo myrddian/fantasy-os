@@ -34,6 +34,65 @@ bool gfx2_upload_unfinished(const uint8_t *state)
     return gfx2_word(state, GFX2_UPLOAD_STATE) != GFX2_UPLOAD_IDLE;
 }
 
+bool gfx2_upload_blocks(const uint8_t *state, const uint8_t *set)
+{
+    return gfx2_upload_unfinished(state) &&
+           gfx2_set_touches(state, set, gfx2_word(state, GFX2_UPLOAD_RANGE_START),
+                            gfx2_word(state, GFX2_UPLOAD_RANGE_LENGTH));
+}
+
+/* Word 41 is nonzero exactly when the level is, and FIFO slots at or above the level are zero. */
+static bool fifo_valid(const uint8_t *state, uint32_t level)
+{
+    if (level > GFX2_UPLOAD_FIFO_WORDS ||
+        (level != 0) != (gfx2_word(state, GFX2_UPLOAD_NEXT_DRAIN) != 0)) {
+        return false;
+    }
+    for (uint32_t slot = level; slot < GFX2_UPLOAD_FIFO_WORDS; slot++) {
+        if (gfx2_word(state, GFX2_UPLOAD_FIFO + slot) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* An unfinished upload: its recorded range is aligned, not empty and inside VRAM, and its level
+ * is the words pushed less the words drained. */
+static bool unfinished_valid(const uint8_t *state, uint32_t level)
+{
+    uint32_t start = gfx2_word(state, GFX2_UPLOAD_RANGE_START);
+    uint32_t length = gfx2_word(state, GFX2_UPLOAD_RANGE_LENGTH);
+    uint32_t remaining = gfx2_word(state, GFX2_UPLOAD_REMAINING);
+    if ((start & 3u) || (length & 3u) || length == 0 ||
+        (uint64_t)start + length > reg_read(state, VRAM_BYTES) || (remaining & 3u) ||
+        remaining > length) {
+        return false;
+    }
+    uint32_t pushed = (length - remaining) / 4;
+    uint32_t drained = gfx2_word(state, GFX2_UPLOAD_DRAINED);
+    if (drained > pushed || level != pushed - drained) {
+        return false;
+    }
+    return gfx2_word(state, GFX2_UPLOAD_STATE) == GFX2_UPLOAD_OPEN ? remaining != 0 : level != 0;
+}
+
+/* The word limits of gfx2_valid bound the state, the result and word 41. While a frame is RUNNING
+ * or COMPLETE, an unfinished upload touches no page of the active set: it could not have been
+ * opened, and step 6 would not have started the frame. */
+bool gfx2_upload_valid(const uint8_t *state)
+{
+    uint32_t level = gfx2_word(state, GFX2_UPLOAD_LEVEL);
+    if (!fifo_valid(state, level)) {
+        return false;
+    }
+    if (!gfx2_upload_unfinished(state)) {
+        return level == 0;
+    }
+    return unfinished_valid(state, level) &&
+           (gfx2_word(state, GFX2_FRAME_STATE) == GFX2_FRAME_IDLE ||
+            !gfx2_upload_blocks(state, gfx2_set_const(state, GFX2_ACTIVE)));
+}
+
 /* A read of an upload register other than UPLOAD_CONTROL. */
 uint32_t gfx2_upload_read(const uint8_t *state, uint32_t offset)
 {

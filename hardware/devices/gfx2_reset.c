@@ -93,6 +93,8 @@ static uint32_t gfx2_word_limit(uint32_t word)
         return GFX2_BANK_COPY_EDGES;
     case GFX2_UPLOAD_RESULT:
         return 4;
+    case GFX2_UPLOAD_NEXT_DRAIN:
+        return GFX2_UPLOAD_DRAIN_EDGES;
     default:
         return UINT32_MAX;
     }
@@ -127,7 +129,8 @@ bool gfx2_valid(const uint8_t *state)
     }
     /* Source 7, BLIT, never rises in peripherals v14. */
     return (reg_read(state, IRQ_PENDING) & (UINT32_C(1) << IRQ_BLIT)) == 0 &&
-           video_words_valid(state) && bindings_valid(state) && gfx2_state_valid(state);
+           video_words_valid(state) && bindings_valid(state) && gfx2_state_valid(state) &&
+           gfx2_upload_valid(state);
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

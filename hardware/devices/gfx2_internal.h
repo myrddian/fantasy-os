@@ -171,6 +171,12 @@ uint32_t gfx2_upload_read(const uint8_t *state, uint32_t offset);
 void gfx2_upload_abort(uint8_t *state);
 bool gfx2_upload_unfinished(const uint8_t *state);
 
+/* An unfinished upload whose recorded range touches the reference mask of the set. */
+bool gfx2_upload_blocks(const uint8_t *state, const uint8_t *set);
+
+/* The "Upload" and "Locks" rules of snapshot format v19, Restore. */
+bool gfx2_upload_valid(const uint8_t *state);
+
 /* The push, the FIFO and the drain step (gfx2_upload_fifo.c). gfx2_upload_push serves a write or
  * read of the upload window F0270000-F027FFFF; gfx2_upload_drain is per-edge step 1. */
 uint64_t gfx2_upload_push(uint8_t *state, bool write, uint32_t data, uint32_t lanes,

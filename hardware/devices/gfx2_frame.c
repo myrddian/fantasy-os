@@ -72,21 +72,26 @@ static void activate_pending(uint8_t *state)
     gfx2_word_write(state, GFX2_COMMIT_STATE, GFX2_COMMIT_NONE);
 }
 
-/* Vertical-blank step 6, which starts the pending set or restarts the active one. Stage 2 adds
- * the DEFERRED test against an unfinished upload before anything here changes. */
+/* Vertical-blank step 6, which starts the pending set or restarts the active one. A set S that
+ * references a page of an unfinished upload is deferred: DEFERRED is set and nothing else
+ * changes (visibility, spec/devices/mmio-v14-upload.md). */
 static void frame_start(uint8_t *state)
 {
     uint32_t control = gfx2_word(state, GFX2_CONTROL);
     if (gfx2_word(state, GFX2_FRAME_STATE) != GFX2_FRAME_IDLE || (control & GFX2_CONTROL_STOP)) {
         return;
     }
+    bool pending = gfx2_word(state, GFX2_COMMIT_STATE) == GFX2_COMMIT_PENDING;
+    uint8_t *set = gfx2_set(state, pending ? GFX2_PENDING : GFX2_ACTIVE);
+    if (gfx2_upload_blocks(state, set)) {
+        gfx2_word_write(state, GFX2_DEFERRED, 1);
+        return;
+    }
     /* S runs before a pending S is activated: the copies hold the same bytes. Fail closed: a set
      * that does not validate is never run, and nothing changes. A valid machine never holds one
      * (gfx2_state_valid). */
-    bool pending = gfx2_word(state, GFX2_COMMIT_STATE) == GFX2_COMMIT_PENDING;
     uint32_t cost = 0;
-    if (gfx2_execute(state, gfx2_set(state, pending ? GFX2_PENDING : GFX2_ACTIVE), &cost) !=
-        GFX2_VALID) {
+    if (gfx2_execute(state, set, &cost) != GFX2_VALID) {
         return;
     }
     gfx2_word_write(state, GFX2_DEFERRED, 0);

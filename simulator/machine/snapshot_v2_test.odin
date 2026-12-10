@@ -76,6 +76,25 @@ put :: proc(b: ^Builder, address, value: u32) {
 @(private = "file")
 DONE :: u32(0xd0e)
 
+// The working set of the graphics program besides its frame descriptor, as descriptor slot words
+// and list words: COPY of a 64 x 64 VRAM surface at 310000 to one at 320000, FILL of the raster
+// back page, and a DRAW of the backdrop program over a 64 x 32 VRAM target at 300000 in four bands
+// of 8 rows. A frame of it costs about 20,000 edges.
+@(private = "file")
+SET_SLOTS :: [?][3]u32 {
+	{1, 0, 0x00300000}, {1, 1, 32 << 16 | 64}, {1, 2, 64}, {1, 3, 0x80000003},
+	{2, 0, 0x00310000}, {2, 1, 64 << 16 | 64}, {2, 2, 64}, {2, 3, 0x80000003},
+	{3, 0, 0x00320000}, {3, 1, 64 << 16 | 64}, {3, 2, 64}, {3, 3, 0x80000003},
+	{4, 1, 64 << 16 | 64}, {4, 2, 64}, {4, 3, 0x80001003},
+	{32, 1, 0x4c080007}, {32, 3, 0x5c000000},
+	{40, 0, 2}, {40, 1, 3}, {40, 6, 64 << 16 | 64},
+	{41, 1, 4}, {41, 6, 64 << 16 | 64}, {41, 7, 0x5a},
+}
+@(private = "file")
+SET_LIST :: [?]u32 {
+	0x33000028, 0x35000029, 0x11000120, 0x22010001, 8, 0x20020000, 0, 32 << 16 | 64, 0x23000000,
+}
+
 // Writes a display set into the working banks, opens an upload of a 64 KiB page of VRAM at 220000
 // that the set does not show, commits the set, pushes the page through the copy window, clears
 // STOP so that a frame starts at every vertical blank, stores DONE at RESULTS and loops. An upload
@@ -86,6 +105,12 @@ graphics_program :: proc() -> []byte {
 	pages := [6]u32{0x00000000, 0x000c0000, 0x00180000, 0x001cb000, 480 << 16 | 640, 3}
 	for value, index in pages {
 		put(&b, 0xf0260000 + 4 * u32(index), value)
+	}
+	for word in SET_SLOTS {
+		put(&b, 0xf0260000 + 64 * word[0] + 4 * word[1], word[2])
+	}
+	for value, index in SET_LIST {
+		put(&b, 0xf0264000 + 4 * u32(index), value)
 	}
 	put(&b, 0xf005c340, 0x00220000)
 	put(&b, 0xf005c344, 65_536)
@@ -163,18 +188,44 @@ v2_round_trip :: proc(t: ^testing.T) {
 	frame_commit, _ := video_peek(&system, 0x31c)
 	testing.expect_value(t, result, 0)
 	testing.expect_value(t, frame_commit, 1)
+	if !run_to_frame(t, &system) {
+		return
+	}
 	testing.expect(t, save_snapshot(&system, saved))
 	vram := saved[V2_PAYLOAD + cpu.DEVICE_V2_BASE_BYTES + 65_536 + 16_384 + 2 * 32_768:]
 	testing.expect_value(t, get_word(vram, 0x00220000), 16_384)
 	testing.expect_value(t, get_word(vram, 0x00220000 + 65_532), 1)
+	// The frame in flight has run its FILL of the raster back page, page 1 (format v19, ruling S9).
+	testing.expect_value(t, vram[0x000c0000], 0x5a)
+	gfx_words := V2_PAYLOAD + cpu.V2_GFX_WORDS_OFFSET
+	testing.expect_value(t, get_word(saved, gfx_words + 4), 1)
+	testing.expect(t, get_word(saved, gfx_words + 4 * 13) > 0)
 
-	run_edges(t, &system, 100_000)
+	// 600,000 edges cross at least two vertical blanks, each starting a frame.
+	run_edges(t, &system, 600_000)
 	testing.expect(t, save_snapshot(&system, first))
+	started := get_word(saved, gfx_words + 4 * 10)
+	testing.expect(t, get_word(first, gfx_words + 4 * 10) >= started + 2)
 	testing.expect(t, restore_snapshot(&system, saved))
-	run_edges(t, &system, 100_000)
+	run_edges(t, &system, 600_000)
 	testing.expect(t, save_snapshot(&system, second))
 	testing.expect(t, string(first) == string(second))
 	testing.expect(t, string(first) != string(saved))
+}
+
+// Runs until a frame is RUNNING with edges of its cost left.
+@(private = "file")
+run_to_frame :: proc(t: ^testing.T, system: ^Machine) -> bool {
+	for edges := 0; edges < 400_000; edges += 2_000 {
+		run_edges(t, system, 2_000)
+		status, _ := video_peek(system, 0x308)
+		remaining, _ := video_peek(system, 0x32c)
+		if status & 3 == 1 && remaining > 0 {
+			return true
+		}
+	}
+	testing.expect(t, false, "no frame was RUNNING")
+	return false
 }
 
 @(private = "file")

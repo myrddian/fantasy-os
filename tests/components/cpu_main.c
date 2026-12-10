@@ -30,6 +30,9 @@ int main(void)
     test_cpu_list_gfx2_endpoints();
     test_cpu_gfx2_window();
     test_cpu_gfx2_quiet();
+    test_cpu_gfx2_replay();
+    test_cpu_gfx2_replay_bus();
+    test_cpu_gfx2_replay_scene();
     test_cpu_contract();
     test_cpu_machine_valid();
     test_cpu_refresh();

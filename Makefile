@@ -133,7 +133,10 @@ $(SSA_MODE_STAMP): | build
 build/cons32cc: $(SSA_MODE_STAMP) $(COMPILER_SOURCES) $(COMPILER_HEADERS) | build
 	$(CC) $(CFLAGS) $(C99_FLAGS) -DCONS32CC_SSA_DEFAULT=$(CONS32CC_SSA) $(COMPILER_SOURCES) -o $@
 
-CPU_TEST_SOURCES = $(wildcard tests/components/cpu_*.c)
+# The replay of the V1-equivalence sprite scene (cpu_gfx2_replay_scene_test.c) builds the scene
+# with the Graphics V2 suite's V1 scene builder.
+CPU_TEST_SOURCES = $(wildcard tests/components/cpu_*.c) tests/components/gfx2_v1_build.c \
+	tests/components/gfx2_v1_list.c tests/components/gfx2_v1_scenes.c
 
 build/component-tests: $(CPU_TEST_SOURCES) $(wildcard tests/components/*.h) build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(CPU_TEST_SOURCES) build/libcons32.a -o $@

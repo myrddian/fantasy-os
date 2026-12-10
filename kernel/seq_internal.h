@@ -53,6 +53,7 @@ bool seq_prepared_graphics_active(void);
 bool graphics_owned(const Task *task);
 bool graphics_claimed(void);
 bool seq_available(void);
+bool graphics_v2(void);
 bool seq_system_available(uint32_t authority);
 bool seq_sample_available(void);
 int32_t seq_system_open(uint32_t authority, uint32_t target, uint32_t data, uint32_t bytes);

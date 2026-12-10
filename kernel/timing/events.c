@@ -6,6 +6,8 @@
 
 #include "../timing.h"
 
+#include "../seq_internal.h"
+
 /* The ready-queue link is free while a task waits for a frame or the Blitter. The single sound
  * claim has at most one sleeper. All access runs under the scheduler lock, and the interrupt
  * handlers take waiters off, so the lists are __shared (docs/adr/0035-value-model.md#the-audit):
@@ -73,14 +75,15 @@ void frame_interrupt(void)
     }
 }
 
+/* A V2 machine has no Blitter: peripherals v14 retires BLIT_STATUS, and source 7 never rises. */
 static bool blitter_busy(void)
 {
-    return (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0;
+    return !graphics_v2() && (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0;
 }
 
-/* Returns 0 once the Blitter is idle (spec/abi/kernel-v6.md). The caller sleeps until source 7
- * and looks again, so a blit that another task started meanwhile is waited for too. The idle
- * task cannot sleep and polls instead. */
+/* Returns 0 once the Blitter is idle (spec/abi/kernel-v6.md), at once on a V2 machine. The caller
+ * sleeps until source 7 and looks again, so a blit that another task started meanwhile is waited
+ * for too. The idle task cannot sleep and polls instead. */
 int32_t BlitWait(void)
 {
     Task *task;

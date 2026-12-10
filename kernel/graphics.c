@@ -123,16 +123,25 @@ void graphics_reset_regions(void)
     *CONS32_REGION(0, 1) = CONS32_PACK_XY(1024, 768);
 }
 
-/* The release toward display d: GRAPHICS_RELEASE also cancels a Blitter queue that waits or
- * runs, and the one-shot vertical-blank bit is cleared so the next owner's first queue starts at
- * once. Uses no guest-owned data. */
+/* GRAPHICS_RELEASE, which on a V1 machine also cancels a Blitter queue that waits or runs, and
+ * there the one-shot vertical-blank bit is cleared so the next owner's first queue starts at once.
+ * Peripherals v14 retires the queue registers: on a V2 machine the release alone sets STOP,
+ * clears ONCE, discards a commit that has not started and aborts an open upload (§Stopping). */
+void graphics_stop(void)
+{
+    *CONS32_GRAPHICS_RELEASE = 1;
+    if (!graphics_v2()) {
+        *CONS32_BLIT_QUEUE_CONTROL = 0;
+    }
+}
+
+/* The release toward display d, whose registers both devices keep. Uses no guest-owned data. */
 void graphics_release(const GraphicsDisplay *d)
 {
 #if __CONS32_PROFILE__
     vcon_seq_cancel();
 #endif
-    *CONS32_GRAPHICS_RELEASE = 1;
-    *CONS32_BLIT_QUEUE_CONTROL = 0;
+    graphics_stop();
     *CONS32_PRESENT_CONTROL = d->present_control;
     *CONS32_PRESENT_ORIGIN = d->present_origin;
     *CONS32_PRESENT_CLIP_ORIGIN = d->clip_origin;

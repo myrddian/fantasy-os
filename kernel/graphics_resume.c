@@ -39,8 +39,7 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
     h->state = HOLD_RESTORING;
     lend_capture();
     vcon_seq_cancel();
-    *CONS32_GRAPHICS_RELEASE = 1;
-    *CONS32_BLIT_QUEUE_CONTROL = 0;
+    graphics_stop();
     *out = h;
     return 0;
 }

@@ -61,6 +61,7 @@ extern GraphicsHold graphics_holds[HOLD_CAPACITY];
 Task *graphics_owner(void);
 void graphics_set_owner(Task *task);
 void graphics_capture(GraphicsDisplay *d);
+void graphics_stop(void);
 void graphics_release(const GraphicsDisplay *d);
 void graphics_reset_regions(void);
 const GraphicsDisplay *graphics_console_display(void);

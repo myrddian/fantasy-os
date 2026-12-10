@@ -92,9 +92,10 @@ void hold_end(GraphicsHold *h)
 }
 
 /* The save task's start: it holds the hold's tasks (graphics_group.c), keeps the register words
- * and cancels the Blitter queue. False, with h ending, when the borrower or the lender ended
- * first: an abandoned borrower's end returned the screen, and a borrower whose lender ended keeps
- * it. Called without the lock. */
+ * and cancels the Blitter queue. A V2 machine keeps no V1 register words, which peripherals v14
+ * retires. False, with h ending, when the borrower or the lender ended first: an abandoned
+ * borrower's end returned the screen, and a borrower whose lender ended keeps it. Called without
+ * the lock. */
 static bool hold_begin(GraphicsHold *h)
 {
     bool held = group_hold(h);
@@ -106,10 +107,11 @@ static bool hold_begin(GraphicsHold *h)
         return false;
     }
     scene_lease_drop(h->borrower); /* the save copies the scene its lessee would write */
-    save_capture_registers(h);
+    if (!graphics_v2()) {
+        save_capture_registers(h);
+    }
     vcon_seq_cancel();
-    *CONS32_GRAPHICS_RELEASE = 1;
-    *CONS32_BLIT_QUEUE_CONTROL = 0;
+    graphics_stop();
     kernel_unlock();
     return true;
 }
@@ -139,13 +141,20 @@ static bool hold_finish(GraphicsHold *h, bool fits)
     return kept;
 }
 
-/* One hold, made by the save task without the lock. */
+/* One hold, made by the save task without the lock. The save list is V1's; a V2 machine has no
+ * save of its own yet, so its hold takes the path of a save that does not fit: the borrower ends
+ * and the lender gets the screen back with the no-space flag. */
 void hold_save(GraphicsHold *h)
 {
     bool fits;
 
     if (!hold_begin(h)) {
         hold_end(h); /* nothing was written, and its tasks run on */
+        return;
+    }
+    if (graphics_v2()) {
+        hold_finish(h, false);
+        hold_end(h);
         return;
     }
     save_settle();

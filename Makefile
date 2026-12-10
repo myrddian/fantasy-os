@@ -47,7 +47,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
         test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
-        test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-libgfx-identity test-libgfx-video test-gfx-demos \
+        test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libgfx-video test-gfx-demos \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
@@ -1577,6 +1577,12 @@ test-pixels: build/cons32-mcp build/kernel.c32n build/system.img
 test-lend: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img
 
+# The graphics claim's end, a borrow, a return and the hold key on a Graphics V2 machine, which
+# must write no retired V1 register.
+test-graphics-claim-v2: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/graphics_claim_v2.sh build/cons32-mcp build/kernel.c32n \
+	    build/system.img
+
 # Text consoles and the graphics console (Ctrl+Alt+F1 to F9 and F12) on the real kernel, from the
 # shell, over a graphics program that keeps running.
 test-console-switch: build/cons32-mcp build/kernel.c32n build/system.img
@@ -1854,7 +1860,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
-      test-libgfx test-libgfx-v2 test-libgfx-identity test-libsnd \
+      test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libsnd \
       test-sound-software test-debugview test-debugui test-railball test-robo-soccer test-robo-maze test-emulator-performance \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
       test-lisp-media test-lisp-packed-module test-lisp-workbench test-lisp-repl-loops

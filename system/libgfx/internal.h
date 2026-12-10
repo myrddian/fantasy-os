@@ -199,9 +199,18 @@ typedef struct {
     Cons32DeviceStatus (*text_step)(const uint8_t *slice); /* the open session's text step */
     bool scene; /* a scene session (spec/abi/libgfx-v2.md#scene-sessions): the scene lease's */
     uint32_t font_glyphs[8]; /* the glyphs whose rows raster text has copied into scratch */
+    /* The driver a hardware or scene session bound at open (spec/abi/libgfx-v3.md#the-driver-layer):
+     * CONS32_GFX_DRIVER_V1 or _V2, and 0 while closed and in a pane session. */
+    uint32_t driver;
 } GfxState;
 
 extern GfxState gfx_state;
+
+/* driver.c: the graphics device the machine carries, read from SYSTEM_FEATURES at each call. */
+uint32_t gfx_driver_detect(void);
+#define GFX_V2() (gfx_state.driver == CONS32_GFX_DRIVER_V2)
+/* v2_caps.c: gfx_caps under the V2 driver, after gfx_caps's own checks. */
+Cons32DeviceStatus gfx2_caps(Cons32GfxCaps *out);
 
 bool gfx_word_pointer(const void *pointer);
 bool gfx_word_buffer(const void *pointer, uint32_t length);

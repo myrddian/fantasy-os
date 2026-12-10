@@ -70,6 +70,11 @@
 /* Graphics V2 (peripherals v14): set at every frame start. */
 #define CONS32_IRQ_FRAME_START (1u << 9)
 
+/* SYSTEM_FEATURES (peripherals v12), global offset 018 of the CPU control aperture. Bit 3 reports
+ * the Graphics V2 device of peripherals v14. */
+#define CONS32_SYSTEM_FEATURES ((const __device uint32_t *)0xF005E018)
+#define CONS32_FEATURE_GRAPHICS_V2 8u
+
 /* Sound (v3): 2 MiB private sample RAM and 44,100 stereo frames per second. */
 #define CONS32_SOUND_SRAM_ADDR ((__device uint32_t *)0xF005B000)
 #define CONS32_SOUND_SRAM_DATA ((__device uint32_t *)0xF005B004)

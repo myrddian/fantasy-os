@@ -33,7 +33,9 @@ static const uint32_t cell = 0;
 static int32_t refusals(void)
 {
     uint32_t fence = 0;
+    Cons32GfxCaps caps;
 
+    REFUSED(gfx_caps(&caps));
     REFUSED(gfx_scene_submit(&fence));
     REFUSED(gfx_copper_begin(CONS32_GFX_COPPER_DISPLAY));
     REFUSED(gfx_buffered_bands(&band, 1));

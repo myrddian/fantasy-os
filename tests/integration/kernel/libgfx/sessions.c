@@ -89,8 +89,26 @@ static int32_t cancel_external_flip(void)
     return 0;
 }
 
+/* LIBGFX v3's caps on the V1 driver: tile RAM and maps, no output buffers, VRAM or heap. */
+static int32_t caps_v1(void)
+{
+    uint32_t words[9] = {9, 9, 9, 9, 9, 9, 9, 9, 9};
+    Cons32GfxCaps *caps = (Cons32GfxCaps *)words;
+    CHECK(gfx_caps(NULL) == CONS32_DEVICE_INVALID);
+    CHECK(gfx_caps((Cons32GfxCaps *)((uint8_t *)words + 2)) == CONS32_DEVICE_INVALID);
+    CHECK(words[0] == 9 && words[1] == 9);
+    OK(gfx_caps(caps));
+    CHECK(caps->driver == CONS32_GFX_DRIVER_V1 && caps->tram_input == 262144u &&
+          caps->tram_map == 65536u && caps->tram_output == 0 && caps->vram == 0);
+    CHECK(caps->asset_free == 0 && caps->reserved[0] == 0 && caps->reserved[1] == 0);
+    CHECK(words[8] == 9);
+    return 0;
+}
+
 int32_t probe_sessions(void)
 {
+    Cons32GfxCaps closed;
+    CHECK(gfx_caps(&closed) == CONS32_DEVICE_INVALID);
     uint32_t original_mode = *CONS32_MODE, original_raster = *CONS32_VIDEO_RASTER;
     CHECK(gfx_open(CONS32_GFX_DEFAULT, CONS32_GFX_TEXT_OVERLAY) == CONS32_DEVICE_INVALID);
     CHECK(*CONS32_MODE == original_mode);
@@ -101,9 +119,13 @@ int32_t probe_sessions(void)
     CHECK(irq_status == CONS32_DEVICE_BUSY && enabled == 0);
     OK(gfx_open(CONS32_GFX_DEFAULT, 0));
     CHECK(*CONS32_VIDEO_RASTER == 1 && *CONS32_RASTER_BUFFER_CONTROL == CONS32_BUFFER_1024);
+    int32_t result = caps_v1();
+    if (result) {
+        return result;
+    }
     int32_t task = TaskSpawnFn(sibling, "gfx-sibling", 1, 0);
     CHECK(task > 0 && TaskWait(task) == 17);
-    int32_t result = damage_pages();
+    result = damage_pages();
     if (result) {
         return result;
     }
@@ -112,6 +134,7 @@ int32_t probe_sessions(void)
         return result;
     }
     CHECK(*CONS32_MODE == original_mode && *CONS32_VIDEO_RASTER == original_raster);
+    CHECK(gfx_caps(&closed) == CONS32_DEVICE_INVALID);
     return cancel_external_flip();
 }
 

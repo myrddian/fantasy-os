@@ -56,6 +56,24 @@ static void set_raster(uint32_t mode, uint32_t flags)
     gfx_state.raster_base = high ? (uint32_t)CONS32_HIRES_FRAMEBUFFER : (uint32_t)CONS32_FRAMEBUFFER;
 }
 
+/* Binds the driver of a scene session (spec/abi/libgfx-v3.md#the-driver-layer). Until the V2
+ * driver can open (ruling L12), a V2 machine refuses the session and writes nothing. */
+static Cons32DeviceStatus open_scene(uint32_t requested)
+{
+    uint32_t driver = gfx_driver_detect();
+    if (driver == CONS32_GFX_DRIVER_V2) {
+        return CONS32_DEVICE_FAULT_UNAVAILABLE;
+    }
+    Cons32DeviceStatus status = gfx_scene_open(requested);
+    if (status == CONS32_DEVICE_OK) {
+        gfx_state.driver = driver;
+    }
+    return status;
+}
+
+/* After the argument checks a hardware session reads SYSTEM_FEATURES and binds its driver. Until
+ * the V2 driver can open (ruling L12), a V2 machine refuses with CONS32_DEVICE_FAULT_UNAVAILABLE
+ * before it claims the device or touches a register. A pane session binds no driver. */
 Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags)
 {
     uint32_t requested = mode;
@@ -70,10 +88,14 @@ Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags)
         return CONS32_DEVICE_BUSY;
     }
     if (SceneLessee() == TaskId()) {
-        return gfx_scene_open(requested);
+        return open_scene(requested);
     }
     if (gfx_pane_console()) {
         return gfx_pane_open(requested);
+    }
+    uint32_t driver = gfx_driver_detect();
+    if (driver == CONS32_GFX_DRIVER_V2) {
+        return CONS32_DEVICE_FAULT_UNAVAILABLE;
     }
     Cons32DeviceStatus claim = GraphicsAcquire();
     if (claim != CONS32_DEVICE_OK) {
@@ -81,6 +103,7 @@ Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags)
     }
 
     gfx_state.owner = TaskId();
+    gfx_state.driver = driver;
     gfx_state.text_step = gfx_text_step;
     set_raster(mode, flags);
     gfx_job_begin(GFX_OPEN);
@@ -143,7 +166,11 @@ Cons32DeviceStatus gfx_close_begin(void)
         return gfx_pane_close();
     }
     if (gfx_state.scene) {
-        return gfx_scene_close();
+        Cons32DeviceStatus closed = gfx_scene_close();
+        if (closed == CONS32_DEVICE_OK) {
+            gfx_state.driver = 0;
+        }
+        return closed;
     }
     if (gfx_access() != CONS32_DEVICE_OK) {
         return CONS32_DEVICE_INVALID;
@@ -176,6 +203,7 @@ static Cons32DeviceStatus close_step(void)
     gfx_atlas_reset();
     gfx_state.opened = false;
     gfx_state.owner = 0;
+    gfx_state.driver = 0;
     return CONS32_DEVICE_OK;
 }
 
@@ -194,6 +222,7 @@ Cons32DeviceStatus gfx_session_step(void)
             gfx_release_keeping_scene();
             restore_controls();
             gfx_state.owner = 0;
+            gfx_state.driver = 0;
         }
     } else if (job->kind == GFX_CLOSE) {
         status = close_step();

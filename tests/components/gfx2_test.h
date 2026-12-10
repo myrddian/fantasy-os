@@ -18,17 +18,27 @@
 #define GFX2_MIN_VRAM UINT32_C(16777216)
 #define GFX2_MIN_BYTES UINT32_C(53095296)
 
+/* A reset V2 machine with the given TRAM and VRAM sizes. */
+static inline uint8_t *gfx2_machine_sized(uint32_t input, uint32_t map, uint32_t output,
+                                          uint32_t vram)
+{
+    uint32_t bytes = cons32_devices_bytes(CONS32_GRAPHICS_V2, input, map, output, vram);
+    assert(bytes != 0);
+    uint8_t *state = calloc(bytes, 1);
+    assert(state != NULL);
+    uint32_t configured =
+        cons32_devices_configure(state, bytes, CONS32_GRAPHICS_V2, input, map, output, vram);
+    assert(configured == bytes);
+    cons32_devices_reset(state, CONS32_RAM_BYTES);
+    return state;
+}
+
 /* A reset V2 machine with the guaranteed minimum sizes. */
 static inline uint8_t *gfx2_machine(void)
 {
-    uint8_t *state = calloc(GFX2_MIN_BYTES, 1);
-    assert(state != NULL);
-    uint32_t bytes = cons32_devices_configure(state, GFX2_MIN_BYTES, CONS32_GRAPHICS_V2,
-                                              GFX2_MIN_INPUT, GFX2_MIN_MAP, GFX2_MIN_OUTPUT,
-                                              GFX2_MIN_VRAM);
-    assert(bytes == GFX2_MIN_BYTES);
-    cons32_devices_reset(state, CONS32_RAM_BYTES);
-    return state;
+    assert(cons32_devices_bytes(CONS32_GRAPHICS_V2, GFX2_MIN_INPUT, GFX2_MIN_MAP, GFX2_MIN_OUTPUT,
+                                GFX2_MIN_VRAM) == GFX2_MIN_BYTES);
+    return gfx2_machine_sized(GFX2_MIN_INPUT, GFX2_MIN_MAP, GFX2_MIN_OUTPUT, GFX2_MIN_VRAM);
 }
 
 static inline uint32_t gfx2_le(const uint8_t *bytes)

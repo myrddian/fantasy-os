@@ -44,7 +44,7 @@ static void reset_bindings(void)
     assert(vram[0] == 0 && vram[GFX2_MIN_VRAM - 1] == 0);
     assert(state[CONS32_DEVICE_V2_BASE_BYTES] == 0 && state[CONS32_V2_BANK_SETS_OFFSET + 5] == 0);
     assert(gfx2_le(gfx2_gfx_word(state, 21)) == 0xc0000);
-    free(state);
+    gfx2_free(state);
 }
 
 /* True when the machine is valid with one word replaced. The word is restored. */
@@ -98,7 +98,7 @@ static void validity(void)
     assert(valid_with(state, pending, 0x37f));
     assert(!valid_with(state, pending, 0x80));
     assert(!valid_with(state, pending, 0x400));
-    free(state);
+    gfx2_free(state);
 }
 
 static void tick_latches_display(void)
@@ -124,7 +124,7 @@ static void tick_latches_display(void)
     }
     assert(gfx2_le(gfx2_gfx_word(state, 10)) == 0);
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void compose_from_vram(void)

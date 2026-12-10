@@ -104,7 +104,7 @@ static void deferred_until_abort(void)
     assert(gfx2_reg(state, STATUS) == 0);
     to_vblank(state);
     assert_started(state);
-    free(state);
+    gfx2_free(state);
 }
 
 static void deferred_unrelated_upload(void)
@@ -113,7 +113,7 @@ static void deferred_unrelated_upload(void)
     to_vblank(state);
     assert_started(state);
     assert(gfx2_reg(state, STATUS) == 0x01);
-    free(state);
+    gfx2_free(state);
 }
 
 /* The last word is pushed on E − 2, so it drains in step 1 of E, before the start of step 6. */
@@ -132,7 +132,7 @@ static void drain_on_vblank_edge(void)
     assert_started(state);
     assert(gfx2_reg(state, STATUS) == 0 && (gfx2_reg(state, GFX_STATUS) & 0x100) == 0);
     assert(gfx2_le(gfx2_vram(state)) == 0x12345678);
-    free(state);
+    gfx2_free(state);
 }
 
 /* The last word is pushed on E itself: the upload is unfinished on E. */
@@ -147,7 +147,7 @@ static void push_on_vblank_edge(void)
     to_vblank(state);
     assert_started(state);
     assert(gfx2_le(gfx2_vram(state)) == 0x0badf00d);
-    free(state);
+    gfx2_free(state);
 }
 
 static void release_aborts(void)
@@ -165,7 +165,7 @@ static void release_aborts(void)
     assert(gfx2_reg(state, STATUS) == 0 && gfx2_reg(state, 0x354) == 0);
     assert(gfx2_le(gfx2_vram(state) + 0x1000) == 0xcafe0001);
     assert(gfx2_reg(state, 0x350) == 4 && cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void reset_clears_upload(void)
@@ -186,7 +186,7 @@ static void reset_clears_upload(void)
         assert(vram[byte] == 0);
     }
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 typedef struct {
@@ -259,12 +259,12 @@ static void upload_rules(void)
     /* The edits that keep every rule are accepted. */
     const WordEdit draining[] = {{34, 2}, {36, 0}, {37, 3}};
     assert(valid_with(state, draining, 3));
-    free(state);
+    gfx2_free(state);
 
     state = gfx2_machine();
     REFUSES(state, {37, 1}, {41, 1});
     REFUSES(state, {41, 1});
-    free(state);
+    gfx2_free(state);
 }
 
 /* A push into an empty FIFO leaves word 41 at UPLOAD_DRAIN_EDGES + 1 until the tick of its edge.
@@ -288,7 +288,7 @@ static void push_edge_valid(void)
     assert(cons32_devices_valid(state) == 1 && !devices_between_edges_valid(state));
     cons32_devices_tick(state);
     assert(cons32_devices_valid(state) == 1 && devices_between_edges_valid(state));
-    free(state);
+    gfx2_free(state);
 }
 
 /* A RUNNING or COMPLETE frame whose active set touches an unfinished upload's range. */
@@ -304,7 +304,7 @@ static void lock_rules(void)
     gfx2_ticks(state, ZERO_COST);
     assert(gfx2_frame_state(state) == 2 && cons32_devices_valid(state) == 1);
     REFUSES(state, {38, 0x000c0000});
-    free(state);
+    gfx2_free(state);
 }
 
 /* Every state of a whole upload, edge by edge, with an abort and a release, is accepted. */
@@ -327,7 +327,7 @@ static void reached_states_valid(void)
     assert(cons32_devices_valid(state) == 1);
     gfx2_ticks(state, 2);
     assert(gfx2_reg(state, STATUS) == 0 && cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_upload_frame(void)

@@ -96,22 +96,22 @@ static void tex_lin(void)
         uint32_t x = i % 16, y = i / 16;
         assert(pixel(state, x, y) == (x < 8 ? 8 * y + x : 0));
     }
-    free(state);
+    gfx2_free(state);
 
     state = tex_run(GFX2_CM_LIN, WORD3_8BPP | WRAP, 0, 0);
     for (uint32_t i = 0; i < 128; i++) {
         assert(pixel(state, i % 16, i / 16) == 8 * (i / 16) + i % 8);
     }
-    free(state);
+    gfx2_free(state);
 
     /* SCROLL: X 3 and Y 2. Row 6 is past the surface, and with wrap it is row 0. */
     state = tex_run(GFX2_CM_LIN, WORD3_8BPP, GFX2_U_SCROLL, 0x00020003);
     assert(pixel(state, 0, 0) == 19 && pixel(state, 4, 5) == 63);
     assert(pixel(state, 5, 0) == 0 && pixel(state, 0, 6) == 0);
-    free(state);
+    gfx2_free(state);
     state = tex_run(GFX2_CM_LIN, WORD3_8BPP | WRAP, GFX2_U_SCROLL, 0x00020003);
     assert(pixel(state, 0, 0) == 19 && pixel(state, 5, 0) == 16 && pixel(state, 0, 6) == 3);
-    free(state);
+    gfx2_free(state);
 }
 
 /* A 4 bpp surface: the low nibble for an even column and the high one for an odd column. */
@@ -124,7 +124,7 @@ static void tex_4bpp(void)
     run_frame(state);
     assert(pixel(state, 0, 0) == 0x5 && pixel(state, 1, 0) == 0xa);
     assert(pixel(state, 6, 1) == 0x7 && pixel(state, 7, 1) == 0xc && pixel(state, 8, 1) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 /* R1 from x by the first words, R2 = y, then TEX R0, S0 with REG R1, R2 / NOP and NOP / OUT. */
@@ -155,7 +155,7 @@ static void tex_reg(void)
         uint32_t x = i % 16, y = i / 16;
         assert(pixel(state, x, y) == (x < 8 ? 8 * y + 7 - x : 0));
     }
-    free(state);
+    gfx2_free(state);
 
     /* R1 = x - 4. */
     const uint32_t shift = GFX2_ALUI(GFX2_AOP_SUB, 1, 3, 4);
@@ -164,13 +164,13 @@ static void tex_reg(void)
         uint32_t x = i % 16, y = i / 16;
         assert(pixel(state, x, y) == (x >= 4 && x < 12 ? 8 * y + x - 4 : 0));
     }
-    free(state);
+    gfx2_free(state);
     state = reg_run(shift, NOPA, WORD3_8BPP | WRAP);
     for (uint32_t i = 0; i < 128; i++) {
         uint32_t x = i % 16, y = i / 16;
         assert(pixel(state, x, y) == 8 * y + (x + 4) % 8);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 /* The cost of the draw alone: the list's cost less that of the same list with the draw off the
@@ -190,7 +190,7 @@ static void tex_aff_identity(void)
         uint32_t x = i % 16, y = i / 16;
         assert(pixel(state, x, y) == (x < 8 ? 8 * y + x : 0));
     }
-    free(state);
+    gfx2_free(state);
     assert(tex_draw_cost(GFX2_CM_LIN) == 36);
     assert(tex_draw_cost(GFX2_CM_AFF) == 52);
 }
@@ -214,21 +214,21 @@ static void tex_aff_scale(void)
     for (uint32_t x = 0; x < 16; x++) {
         assert(pixel(state, x, 1) == (x < 4 ? 8 + 2 * x + 1 : 0));
     }
-    free(state);
+    gfx2_free(state);
 
     /* sx = floor((2x + 1) / 4): 0, 0, 1, 1, ... */
     state = scale_run(0x00008000, 0);
     for (uint32_t x = 0; x < 16; x++) {
         assert(pixel(state, x, 1) == 8 + (2 * x + 1) / 4);
     }
-    free(state);
+    gfx2_free(state);
 
     /* sx = 7 - x: the floor of a negative numerator is -1 at pixel 8, not 0. */
     state = scale_run(0xffff0000, 0x00080000);
     for (uint32_t x = 0; x < 16; x++) {
         assert(pixel(state, x, 1) == (x < 8 ? 8 + 7 - x : 0));
     }
-    free(state);
+    gfx2_free(state);
 }
 
 /* A wrapping surface whose extent ends on the last byte of input TRAM, with a stride of 8: at
@@ -267,7 +267,7 @@ static void last_byte_case(uint32_t cm, bool four)
         uint32_t sy = cm == GFX2_CM_LIN ? (y + 0xfffd) % 8 : y % 8;
         assert(pixel(state, x, y) == 1 + (sx + sy) % 7);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 static void tex_last_byte(void)
@@ -314,7 +314,7 @@ static void tex_guards(void)
     surface.space = GFX2_SPACE_INPUT;
     cp.memory = NULL;
     assert(gfx2_sample_tex(&row, &surface, 1, 1) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_pp_tex(void)

@@ -212,7 +212,7 @@ static void draw_cost_cap(void)
     draw_set_put(&set, state);
     assert(gfx2_commit(state) == RESULT(COST, 5));
     assert(gfx2_reg(state, COMMIT_COST) == accepted);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_draw(void)

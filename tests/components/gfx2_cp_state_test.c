@@ -40,7 +40,7 @@ static uint32_t commit_words(uint8_t *state, const uint32_t *list, uint32_t word
 static uint32_t result_of(uint8_t *state, const uint32_t *list, uint32_t words)
 {
     uint32_t result = commit_words(state, list, words);
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -55,7 +55,7 @@ static uint32_t walk_set(uint8_t *set, const uint32_t *list, uint32_t words, Gfx
     gfx2_cp_reset(cp, set);
     uint8_t *state = gfx2_machine();
     uint32_t code = gfx2_walk(cp, state, index);
-    free(state);
+    gfx2_free(state);
     return code;
 }
 
@@ -70,7 +70,7 @@ static void surf_bind(void)
     uint8_t *state = surface_machine();
     assert(commit_words(state, list, 2) == 0);
     assert(gfx2_reg(state, COMMIT_COST) == 4165);
-    free(state);
+    gfx2_free(state);
 
     uint8_t *set = calloc(CONS32_V2_SET_BYTES, 1);
     Gfx2Cp cp;
@@ -131,7 +131,7 @@ static void uni_set(void)
     uint8_t *state = gfx2_machine();
     assert(commit_words(state, list, 3) == 0);
     assert(gfx2_reg(state, COMMIT_COST) == 4162);
-    free(state);
+    gfx2_free(state);
 
     uint8_t *set = calloc(CONS32_V2_SET_BYTES, 1);
     Gfx2Cp cp;
@@ -167,7 +167,7 @@ static void unil_load(void)
     const uint32_t list[] = {0x13010028, 0x00020206, 0};
     assert(commit_words(state, list, 3) == 0);
     assert(gfx2_reg(state, COMMIT_COST) == 4165);
-    free(state);
+    gfx2_free(state);
 
     uint8_t *set = calloc(CONS32_V2_SET_BYTES, 1);
     Gfx2Cp cp;
@@ -205,7 +205,7 @@ static void skipz_skips_arguments(void)
     const uint32_t list[] = {0x06000020, 0x12010000, 0xDEADBEEF, 0};
     assert(commit_words(state, list, 4) == 0);
     assert(gfx2_reg(state, COMMIT_COST) == 4163);
-    free(state);
+    gfx2_free(state);
 
     uint8_t *set = calloc(CONS32_V2_SET_BYTES, 1);
     Gfx2Cp cp;

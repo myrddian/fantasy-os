@@ -67,7 +67,7 @@ static uint32_t list_result(const uint32_t *list, uint32_t words, uint32_t *cost
     if (cost != NULL) {
         *cost = gfx2_reg(state, COMMIT_COST);
     }
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -88,7 +88,7 @@ static uint32_t walk_list(const uint32_t *list, uint32_t words, Gfx2Cp *cp)
     uint8_t *state = gfx2_machine();
     uint32_t index;
     uint32_t code = gfx2_walk(cp, state, &index);
-    free(state);
+    gfx2_free(state);
     return code;
 }
 
@@ -142,7 +142,7 @@ static void band_buffers_alternate(void)
     assert(memcmp(gfx2_tram_input(state), before, MEMORY_BYTES) == 0);
     assert(cons32_devices_valid(state) == 1);
     free(before);
-    free(state);
+    gfx2_free(state);
 }
 
 /* A 10 x 4 target with STRIDE 12: the buffer pitch is Wp = 12, and a row stores 10 bytes. */
@@ -169,7 +169,7 @@ static void band_pitch(void)
         assert(y == 3 || (target[12 * y + 10] == 0xee && target[12 * y + 11] == 0xee));
     }
     assert(target[46] == 0xee && target[47] == 0xee);
-    free(state);
+    gfx2_free(state);
 }
 
 static void band_state_carries(void)
@@ -203,7 +203,7 @@ static void band_back_role(void)
     assert(all_bytes(vram + SCENE_PAGE0, SCENE_BYTES, 0));
     assert(vram[SCENE_PAGE1 + SCENE_BYTES] == 0);
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 /* One BANDS of the slot with height h, on a machine holding one surface of each refused kind. */
@@ -218,7 +218,7 @@ static uint32_t target_code(uint32_t header, uint32_t height)
     put_surface(state, 7, UINT32_C(0x00400000), SIZE(640, 480), 640, SURFACE_VRAM);
     const uint32_t list[] = {header, height, ENDB, 0};
     uint32_t result = commit_list(state, list, 4);
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -290,7 +290,7 @@ static uint32_t cap_result(uint32_t fences)
     gfx2_put_list(state, 2 + fences, ENDB);
     gfx2_put_list(state, 3 + fences, 0);
     uint32_t result = gfx2_commit(state);
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -306,7 +306,7 @@ static void frame_cost_matches(uint8_t *state, const uint32_t *list, uint32_t ex
     assert(gfx2_reg(state, COMMIT_COST) == expected);
     gfx2_run_frame(state);
     assert(gfx2_reg(state, FRAME_COST) == expected);
-    free(state);
+    gfx2_free(state);
 }
 
 static void band_execute_matches(void)
@@ -328,7 +328,7 @@ static void band_buffer_edges(void)
     const uint8_t *target = gfx2_vram(state) + UINT32_C(0x00400000);
     assert(all_bytes(target, 32768, 0x11) && all_bytes(target + 32768, 32768, 0x22));
     assert(target[65536] == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_band(void)

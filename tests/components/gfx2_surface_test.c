@@ -40,7 +40,7 @@ static uint32_t surface_result(uint32_t flags, uint32_t base, uint32_t size, uin
     put_frame(state, flags);
     put_surface(state, 1, base, size, stride, word3);
     uint32_t result = gfx2_commit(state);
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -56,7 +56,7 @@ static void surface_accept(void)
         gfx2_put_slot(state, 7, word, 0xffffffff);
     }
     assert(gfx2_commit(state) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 static void surface_descriptor_codes(void)
@@ -79,12 +79,12 @@ static void surface_descriptor_codes(void)
     put_surface(state, 1, 0x00300000, 0x00100010, 16, 0x80000003);
     gfx2_put_slot(state, 1, 4, 1);
     assert(gfx2_commit(state) == DESCRIPTOR);
-    free(state);
+    gfx2_free(state);
     state = gfx2_machine();
     put_surface(state, 31, 0x00300000, 0x00100010, 16, 0x80000003);
     gfx2_put_slot(state, 31, 15, 0x80000000);
     assert(gfx2_commit(state) == DESCRIPTOR);
-    free(state);
+    gfx2_free(state);
 }
 
 static void surface_row_bytes(void)
@@ -126,27 +126,27 @@ static void surface_order(void)
     put_surface(state, 2, 0x00FFFFF0, 0x00020010, 16, 0x80000003);
     put_surface(state, 3, 0x00300000, 0x00100000, 16, 0x80000003);
     assert(gfx2_commit(state) == BOUNDS);
-    free(state);
+    gfx2_free(state);
 
     state = gfx2_machine();
     put_surface(state, 2, 0x00300000, 0x00100000, 16, 0x80000003);
     put_surface(state, 3, 0x00FFFFF0, 0x00020010, 16, 0x80000003);
     assert(gfx2_commit(state) == DESCRIPTOR);
-    free(state);
+    gfx2_free(state);
 
     /* The frame descriptor comes first: a malformed one hides a bad surface. */
     state = gfx2_machine();
     gfx2_put_slot(state, 0, 0, 2);
     put_surface(state, 1, 0x00FFFFF0, 0x00020010, 16, 0x80000003);
     assert(gfx2_commit(state) == DESCRIPTOR);
-    free(state);
+    gfx2_free(state);
 
     /* A refusal comes before any list check, at index 0. */
     state = gfx2_machine();
     gfx2_put_list(state, 0, 0xff000000);
     put_surface(state, 1, 0x00FFFFF0, 0x00020010, 16, 0x80000003);
     assert(gfx2_commit(state) == BOUNDS);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_surface(void)

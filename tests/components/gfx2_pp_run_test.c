@@ -74,7 +74,7 @@ static void expect_band(const uint32_t *words, uint32_t count, uint32_t height, 
     for (uint32_t i = 0; i < 128; i++) {
         assert(pixel(state, i % 16, i / 16) == value);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 /* The same in one band and in bands of 3, 3 and 2 rows. */
@@ -97,7 +97,7 @@ static void run_backdrop(void)
     }
     /* Nothing past the target's rows, and nothing in the other buffer. */
     assert(gfx2_tram_output(state, 0)[128] == FILL && gfx2_tram_output(state, 1)[0] == FILL);
-    free(state);
+    gfx2_free(state);
 }
 
 /* A draw over rows 1-2, clipped to columns [x0, x1). The bands here use each buffer once: a
@@ -115,7 +115,7 @@ static void clip_case(uint32_t height, uint32_t xy, uint32_t size, uint32_t x0, 
         bool inside = x >= x0 && x < x1 && y >= 1 && y < 3;
         assert(pixel(state, x, y) == (inside ? 7 : FILL));
     }
-    free(state);
+    gfx2_free(state);
 }
 
 static void run_clip(void)
@@ -141,7 +141,7 @@ static void run_coordinates(void)
         for (uint32_t i = 0; i < 128; i++) {
             assert(pixel(state, i % 16, i / 16) == 16 * (i / 16) + i % 16);
         }
-        free(state);
+        gfx2_free(state);
     }
 }
 
@@ -185,7 +185,7 @@ static void run_dst(void)
     uint8_t *state = run_machine(0x10);
     run_frame(state);
     assert(pixel(state, 3, 7) == 0x11 && pixel(state, 4, 0) == 0x12 && pixel(state, 15, 7) == 0x12);
-    free(state);
+    gfx2_free(state);
 }
 
 /* The table surface of slot 7, an input-TRAM surface, with its words in input TRAM. */
@@ -224,7 +224,7 @@ static void run_rowtab(void)
         put_table(state, 0x100, 4, 1);
         run_frame(state);
         expect_rowtab(state);
-        free(state);
+        gfx2_free(state);
     }
 
     /* An effect walk leaves the CP's own U0 at 9. */
@@ -238,7 +238,7 @@ static void run_rowtab(void)
     assert(gfx2_walk(&cp, state, &index) == 0);
     expect_rowtab(state);
     assert(cp.uniform[0] == 9);
-    free(state);
+    gfx2_free(state);
 }
 
 /* Two words a row into U1 and U2, at an odd base with a stride of 9 (ruling D11): rows 0-3 hold
@@ -260,7 +260,7 @@ static void run_rowtab_unaligned(void)
         uint32_t y = i / 16;
         assert(pixel(state, i % 16, y) == (y < 4 ? 4 * y + 3 : 0x60));
     }
-    free(state);
+    gfx2_free(state);
 }
 
 /* The table's last word ends on the last byte of input TRAM. */
@@ -271,7 +271,7 @@ static void run_rowtab_last_byte(void)
     put_table(state, GFX2_MIN_INPUT - 16, 4, 1);
     run_frame(state);
     expect_rowtab(state);
-    free(state);
+    gfx2_free(state);
 }
 
 /* A 1,024 x 64 target in two bands of 32 rows: each band fills its whole buffer, last byte
@@ -288,7 +288,7 @@ static void run_band_last_byte(void)
         assert(gfx2_vram(state)[0x00400000 + i] == 7);
         assert(gfx2_tram_output(state, 0)[i] == 7);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 /* DRAWD of the sprite at slot 40, X 4 and Y 2, one tile: the box [4, 12) x [2, 8). Pixels see
@@ -321,7 +321,7 @@ static void run_drawd(void)
         assert(pixel(state, x, y) == expected);
     }
     assert(cp.uniform[24] == 0x00020004);
-    free(state);
+    gfx2_free(state);
 
     /* A disabled sprite draws nothing. */
     set.slot[40][3] = 0x00000200;
@@ -330,7 +330,7 @@ static void run_drawd(void)
     for (uint32_t i = 0; i < 128; i++) {
         assert(pixel(state, i % 16, i / 16) == FILL);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_pp_run(void)

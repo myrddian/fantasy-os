@@ -39,7 +39,7 @@ static void config_roundtrip(void)
     assert(gfx2_le(state + CONFIG_OFFSET + 16) == GFX2_MIN_VRAM);
     cons32_devices_reset(state, CONS32_RAM_BYTES);
     assert(cons32_devices_config(state, words) == 1 && words[0] == 2);
-    free(state);
+    gfx2_free(state);
 
     uint8_t *small = calloc(GFX2_MIN_BYTES, 1);
     assert(small != NULL);

@@ -13,6 +13,7 @@ void test_gfx2_validate(void);
 void test_gfx2_walk(void);
 void test_gfx2_frame(void);
 void test_gfx2_state(void);
+void test_gfx2_valid(void);
 void test_gfx2_mask(void);
 void test_gfx2_upload(void);
 void test_gfx2_upload_drain(void);
@@ -48,6 +49,7 @@ int main(void)
     test_gfx2_walk();
     test_gfx2_frame();
     test_gfx2_state();
+    test_gfx2_valid();
     test_gfx2_mask();
     test_gfx2_upload();
     test_gfx2_upload_drain();

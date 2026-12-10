@@ -37,7 +37,7 @@ static void sprite_expect(const uint32_t *points, uint32_t count, uint32_t value
     uint8_t *state = tiles_machine(&set);
     tiles_run(state);
     tiles_expect(state, points, count, value);
-    free(state);
+    gfx2_free(state);
 }
 
 static void spr_plain(void)
@@ -69,7 +69,7 @@ static void spr_flip_size(void)
     tiles_run(state);
     const uint32_t second[] = {XY(13, 2)};
     tiles_expect(state, second, 1, 0x29);
-    free(state);
+    gfx2_free(state);
 
     /* Two tiles high from tile 0: the second row's tile is tile 1, at rows 8 to 15 of the
      * sprite. With Y -6 its row 0 is target row 2. A flip of the whole sprite turns both. */
@@ -112,7 +112,7 @@ static void spr_affine(void)
     memset(tile_byte(state, 2, 0), 0x11, 32);
     tiles_run(state);
     tiles_expect(state, at, 1, 37);
-    free(state);
+    gfx2_free(state);
 }
 
 static void spr_outside_set(void)
@@ -130,7 +130,7 @@ static void spr_outside_set(void)
     tiles_run(state);
     const uint32_t last[] = {XY(11, 7)};
     tiles_expect(state, last, 1, 0x29);
-    free(state);
+    gfx2_free(state);
 }
 
 /* The guards a draw cannot reach, driven directly. */
@@ -179,7 +179,7 @@ static void spr_guards(void)
     tiles.space = GFX2_SPACE_INPUT;
     cp.memory = NULL;
     assert(gfx2_sample_spr(&row, &tiles, 2, 0) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_pp_sprite(void)

@@ -263,7 +263,7 @@ static void numerators_match_v1(void)
     sprites_match_v1(state, cases, probes);
     free(probes);
     free(cases);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_pp_affine(void)

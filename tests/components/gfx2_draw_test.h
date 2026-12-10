@@ -104,7 +104,7 @@ static inline uint32_t draw_set_commit(const DrawSet *set, uint32_t *cost, bool 
         assert(gfx2_reg(state, FRAME_COST) == committed);
         assert(cons32_devices_valid(state) == 1);
     }
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -141,7 +141,7 @@ static inline uint32_t draw_set_walk(const DrawSet *set, Gfx2Cp *cp)
     uint8_t *state = gfx2_machine();
     uint32_t index;
     uint32_t code = gfx2_walk(cp, state, &index);
-    free(state);
+    gfx2_free(state);
     return code;
 }
 

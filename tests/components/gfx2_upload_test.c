@@ -48,7 +48,7 @@ static void reset_registers(void)
     }
     set_range(state, 0xffffffff, 0xffffffff);
     assert(gfx2_reg(state, DEST) == 0xffffffff && gfx2_reg(state, LENGTH) == 0xffffffff);
-    free(state);
+    gfx2_free(state);
 }
 
 static void open_accept(void)
@@ -61,7 +61,7 @@ static void open_accept(void)
     set_range(state, 0x1000, 4);
     assert(gfx2_le(gfx2_gfx_word(state, 38)) == 0 && gfx2_le(gfx2_gfx_word(state, 39)) == 8);
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void open_results(void)
@@ -73,7 +73,7 @@ static void open_results(void)
     assert(open_range(state, 0x100, 4) == 1);
     assert(gfx2_reg(state, STATUS) == 0x11 && gfx2_reg(state, REFUSALS) == 1);
     assert(memcmp(before, gfx2_gfx_word(state, 36), 4 * 4) == 0);
-    free(state);
+    gfx2_free(state);
 
     state = gfx2_machine();
     assert(open_range(state, 2, 8) == 3 && gfx2_reg(state, STATUS) == 0x30);
@@ -85,7 +85,7 @@ static void open_results(void)
     assert(gfx2_reg(state, STATUS) == 0x30 && gfx2_reg(state, REMAINING) == 0);
     assert(open_range(state, 0x00fffffc, 4) == 0);
     assert(gfx2_reg(state, STATUS) == 0x01 && gfx2_reg(state, REFUSALS) == 5);
-    free(state);
+    gfx2_free(state);
 }
 
 static void open_validating(void)
@@ -101,7 +101,7 @@ static void open_validating(void)
     gfx2_ticks(state, 1);
     assert(gfx2_commit_state(state) == 2);
     assert(open_range(state, 0, 4) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 static void put_display(uint8_t *state)
@@ -139,7 +139,7 @@ static void open_locked(void)
     gfx2_ticks(state, 1);
     assert(gfx2_frame_state(state) == 0);
     assert(open_range(state, 0, 4) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 static void abort_cases(void)
@@ -160,7 +160,7 @@ static void abort_cases(void)
     assert(open_range(state, 0, 8) == 0);
     assert(gfx2_write(state, GFX2_PAGE + 0x0b0, 1) == CONS32_BUS_READY);
     assert(gfx2_reg(state, STATUS) == 0 && gfx2_reg(state, REMAINING) == 8);
-    free(state);
+    gfx2_free(state);
 }
 
 static void check_refusal(uint8_t *state, uint32_t command, uint32_t offset, uint32_t data,
@@ -187,7 +187,7 @@ static void register_refusals(void)
     check_refusal(state, CONS32_BUS_READ, CONTROL, 0, 15, CONS32_REFUSAL_DIRECTION);
     check_refusal(state, CONS32_BUS_WRITE, CONTROL, 0, 15, CONS32_REFUSAL_VALUE);
     check_refusal(state, CONS32_BUS_WRITE, CONTROL, 3, 15, CONS32_REFUSAL_VALUE);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_upload(void)

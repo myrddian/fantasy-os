@@ -43,7 +43,7 @@ static uint32_t prog_commit(uint32_t prog, const uint32_t *words, uint32_t count
     if (cost != NULL) {
         *cost = gfx2_reg(state, COMMIT_COST);
     }
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -87,7 +87,7 @@ static void prog_select(void)
     gfx2_cp_reset(&cp, set);
     assert(gfx2_walk(&cp, state, &index) == 0);
     assert(cp.program.charge == 2);
-    free(state);
+    gfx2_free(state);
     free(set);
 }
 

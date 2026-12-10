@@ -43,7 +43,7 @@ static void commit_edge_valid(void)
     assert(!valid_with(state, 17, 1));
     assert(!valid_with(state, 8, ZERO_COST + 1));
     assert(!valid_with(state, 7, 1));
-    free(state);
+    gfx2_free(state);
 }
 
 static void invalid_sets(void)
@@ -91,7 +91,7 @@ static void frame_counts(void)
     assert(gfx2_frame_state(state) == 2 && gfx2_reg(state, 0x32c) == 0);
     assert(cons32_devices_valid(state) == 1);
     assert(!valid_with(state, 13, 1));
-    free(state);
+    gfx2_free(state);
 }
 
 static void latched_bindings(void)

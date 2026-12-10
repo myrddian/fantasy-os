@@ -54,6 +54,14 @@ static inline void gfx2_le_put(uint8_t *bytes, uint32_t value)
     }
 }
 
+/* Ends a test on a machine the model reached: its device array must pass the payload rules
+ * (snapshot format v19, Restore) before it is freed. A macro, so a failure names the test. */
+#define gfx2_free(state)                                                                          \
+    do {                                                                                          \
+        assert(cons32_devices_valid(state) == 1);                                                 \
+        free(state);                                                                              \
+    } while (0)
+
 /* Payload v11 word blocks: video words, extension words and Graphics V2 words. */
 static inline uint8_t *gfx2_video_word(uint8_t *state, uint32_t word)
 {

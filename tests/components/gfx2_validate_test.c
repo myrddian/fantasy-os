@@ -27,7 +27,7 @@ static uint32_t list_result(const uint32_t *list, uint32_t words)
     uint32_t refusals = gfx2_reg(state, 0x330);
     assert(gfx2_commit_state(state) == (result == 0 ? 2u : 3u));
     assert(refusals == (result == 0 ? 0u : 1u));
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -36,7 +36,7 @@ static uint32_t list_cost(const uint32_t *list, uint32_t words)
     uint8_t *state = gfx2_machine();
     assert(commit_list(state, list, words) == 0);
     uint32_t cost = gfx2_reg(state, 0x318);
-    free(state);
+    gfx2_free(state);
     return cost;
 }
 
@@ -84,7 +84,7 @@ static void zero_commit(void)
     assert(gfx2_commit_state(state) == 3 && gfx2_reg(state, 0x330) == 1);
     assert(gfx2_reg(state, 0x318) == ZERO_COST && gfx2_le(pending) == 0);
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void commit_busy(void)
@@ -101,7 +101,7 @@ static void commit_busy(void)
     /* A COMMIT while PENDING is accepted and replaces the pending set. */
     assert(gfx2_write(state, GFX2_PAGE + 0x30c, 1) == CONS32_BUS_READY);
     assert(gfx2_reg(state, 0x310) == 2 && gfx2_commit_state(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static uint64_t bank_read(uint8_t *state, uint32_t address, uint32_t waited)
@@ -143,7 +143,7 @@ static void window_wait(void)
     /* After the window one wait edge again. */
     assert(bank_read(state, banks[0], 0) == 0);
     assert(bank_read(state, banks[0], 1) == (CONS32_BUS_READY | 7));
-    free(state);
+    gfx2_free(state);
 }
 
 static void flow_refusals(void)
@@ -208,7 +208,7 @@ static void skipz(void)
     gfx2_put_list(state, 2, 0);
     assert(gfx2_commit(state) == 0);
     assert(gfx2_reg(state, 0x318) == 64 + 4096 + 2 + 1);
-    free(state);
+    gfx2_free(state);
 
     const uint32_t surface_slot[] = {0x0600001f, 0};
     assert(list_result(surface_slot, 2) == RESULT(DESCRIPTOR, 0));
@@ -235,7 +235,7 @@ static void list_end(void)
     assert(gfx2_commit(state) == RESULT(TARGET, 1023));
     gfx2_put_list(state, 1023, 0);
     assert(gfx2_commit(state) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 /* A machine whose frame descriptor has the given words 0 to 5. Returns COMMIT_RESULT. */
@@ -252,7 +252,7 @@ static uint32_t frame_result(const uint32_t words[6], uint32_t extra_word, uint3
     gfx2_put_list(state, 0, 0);
     uint32_t result = gfx2_commit(state);
     assert(encoding == (result == 0 ? RESULT(ENCODING, 0) : result));
-    free(state);
+    gfx2_free(state);
     return result;
 }
 

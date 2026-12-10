@@ -81,7 +81,7 @@ static void frame_is_atomic(void)
     assert(gfx2_frame_state(state) == RUNNING);
     assert(gfx2_reg(state, FRAME_COST) == cost && gfx2_reg(state, FRAME_REMAINING) == cost);
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 /* A list refused at COMMIT changes no byte of VRAM or TRAM, though its first commands are valid
@@ -103,7 +103,7 @@ static void refused_list_does_nothing(void)
     assert(gfx2_reg(state, FRAME_STARTED) == 2 && gfx2_reg(state, 0x31c) == 0);
     assert(memcmp(gfx2_tram_input(state), before, MEMORY_BYTES) == 0);
     free(before);
-    free(state);
+    gfx2_free(state);
 }
 
 static uint8_t composed_red(const uint8_t *state, uint8_t *rgb)
@@ -140,7 +140,7 @@ static void back_page_and_flip(void)
     assert(vram[0] == 0xff && vram[63 * 64 + 63] == 0xff);
     assert(cons32_devices_valid(state) == 1);
     free(rgb);
-    free(state);
+    gfx2_free(state);
 }
 
 /* gfx2_surface_memory for each role and either front index: a back role is page 1 - front and a
@@ -177,7 +177,7 @@ static void roles_resolve_by_front_index(void)
         assert(vram[pages[0][raster_front] + 1] == 0);
         assert(vram[pages[1][1 - scene_front] + 1] == 0x78);
         assert(vram[pages[1][scene_front] + 1] == 0);
-        free(state);
+        gfx2_free(state);
     }
 }
 
@@ -193,7 +193,7 @@ static void once_runs_once(void)
     gfx2_ticks(state, 3 * GFX2_VBLANK_EDGES);
     assert(gfx2_reg(state, FRAME_STARTED) == 1 && gfx2_reg(state, FRAME_PUBLISHED) == 1);
     assert(gfx2_vram(state)[BASE_A] == 0xaa && gfx2_vram(state)[BASE_A + 4095] == 0xaa);
-    free(state);
+    gfx2_free(state);
 
     /* With ONCE clear the list restarts: two frame starts restore the bytes. */
     state = frame_machine(3);
@@ -205,7 +205,7 @@ static void once_runs_once(void)
     gfx2_ticks(state, gfx2_edges_to_vblank(state));
     assert(gfx2_reg(state, FRAME_STARTED) == 2);
     assert(gfx2_vram(state)[BASE_A] == 0xa5 && gfx2_vram(state)[BASE_A + 4095] == 0xa5);
-    free(state);
+    gfx2_free(state);
 }
 
 /* Writes a 16 x 16 block of 64-byte rows that ends on the last byte of a space of the size. */
@@ -270,7 +270,7 @@ static void edge_of_memory(void)
     assert(memcmp(gfx2_tram_input(state), expected, MEMORY_BYTES) == 0);
     assert(cons32_devices_valid(state) == 1);
     free(expected);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_transfer_frame(void)

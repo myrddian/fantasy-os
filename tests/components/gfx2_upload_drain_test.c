@@ -60,7 +60,7 @@ static void push_one_wait(void)
     assert(memcmp(before, gfx2_gfx_word(state, 32), sizeof before) == 0);
     assert(cons32_video_bus(state, CONS32_BUS_WRITE, WINDOW, 7, 15, 1) == CONS32_BUS_READY);
     assert(gfx2_reg(state, LEVEL) == 1 && gfx2_reg(state, REMAINING) == 12);
-    free(state);
+    gfx2_free(state);
 }
 
 static void push_address_ignored(void)
@@ -77,7 +77,7 @@ static void push_address_ignored(void)
     const uint8_t expected[8] = {0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88};
     assert(memcmp(gfx2_vram(state) + 0x1000, expected, sizeof expected) == 0);
     assert(gfx2_reg(state, STATUS) == 0 && cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void drain_edges(void)
@@ -96,7 +96,7 @@ static void drain_edges(void)
     const uint8_t expected[4] = {0xd4, 0xc3, 0xb2, 0xa1};
     assert(memcmp(gfx2_vram(state) + 0x2000, expected, sizeof expected) == 0);
     assert(word(state, 40) == 1 && gfx2_reg(state, STATUS) == 0x01);
-    free(state);
+    gfx2_free(state);
 }
 
 /* Pushes word i on each edge listed and checks UPLOAD_LEVEL after each tick of edges 0 to 6. */
@@ -117,7 +117,7 @@ static void run_edges(const bool pushes[7], const uint32_t levels[7])
         assert(vram_word(state, 4 * i) == 0x100 + i);
     }
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void drain_recurrence(void)
@@ -143,7 +143,7 @@ static void fifo_words(void)
     assert(word(state, 50) == 0 && word(state, 37) == 2 && word(state, 40) == 1);
     assert(word(state, 41) == 2 && vram_word(state, 0) == 0xaaaa0001);
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void drain_completion(void)
@@ -167,7 +167,7 @@ static void drain_completion(void)
     assert(gfx2_reg(state, STATUS) == 0x00 && gfx2_reg(state, LEVEL) == 0);
     assert(vram_word(state, 0) == 1 && vram_word(state, 4) == 2 && vram_word(state, 8) == 0);
     assert(word(state, 41) == 0 && cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void fifo_full_wait(void)
@@ -191,7 +191,7 @@ static void fifo_full_wait(void)
     assert(cons32_video_bus(state, CONS32_BUS_WRITE, WINDOW, 17, 15, 4) == CONS32_BUS_READY);
     assert(gfx2_reg(state, LEVEL) == 16 && word(state, 63) == 17 && word(state, 48) == 2);
     assert(gfx2_reg(state, REMAINING) == 128 - 17 * 4);
-    free(state);
+    gfx2_free(state);
 }
 
 static void abort_keeps_words(void)
@@ -212,7 +212,7 @@ static void abort_keeps_words(void)
         assert(gfx2_vram(state)[0x3000 + i] == 0x5a);
     }
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 /* A refused window access in both profiles: it changes neither words 32-63 nor VRAM. */
@@ -245,7 +245,7 @@ static void push_refusals(void)
     assert(gfx2_reg(state, STATUS) == 0x02);
     check_refusal(state, CONS32_BUS_WRITE, 15, CONS32_REFUSAL_SEALED);
     check_refusal(state, CONS32_BUS_WRITE, 3, CONS32_REFUSAL_WIDTH);
-    free(state);
+    gfx2_free(state);
 }
 
 /* The quiet-edge skip stops at each drain edge, so a skipped run drains on the same ticks. */
@@ -266,7 +266,7 @@ static void drain_quiet(void)
     cons32_devices_tick(state);
     assert(gfx2_reg(state, STATUS) == 0 && vram_word(state, 4) == 0x88);
     assert(device_quiet_edges(state) > 2);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_upload_drain(void)

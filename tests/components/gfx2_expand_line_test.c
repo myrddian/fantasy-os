@@ -58,7 +58,7 @@ static uint32_t result_of(const Transfer *transfer, uint32_t end_xy)
 {
     uint8_t *state = with_transfer(transfer, end_xy);
     uint32_t result = gfx2_commit(state);
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -67,7 +67,7 @@ static uint32_t cost_of(const Transfer *transfer, uint32_t end_xy)
     uint8_t *state = with_transfer(transfer, end_xy);
     assert(gfx2_commit(state) == 0);
     uint32_t cost = gfx2_reg(state, COMMIT_COST);
-    free(state);
+    gfx2_free(state);
     return cost;
 }
 
@@ -105,7 +105,7 @@ static void expand_row(uint32_t src_xy, uint32_t mode, const uint8_t expected[8]
     for (uint32_t index = 8; index < 64 * 2; index++) {
         assert(vram[BASE_B + index] == 0x77);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 static void expand_bits(void)
@@ -182,7 +182,7 @@ static void line_writes(uint32_t start, uint32_t end, const uint32_t *pixels, ui
     }
     run(state);
     assert(memcmp(gfx2_vram(state) + BASE_SMALL, expected, sizeof expected) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 static void line_pixels(void)
@@ -233,7 +233,7 @@ static void vram_end(void)
     for (uint32_t index = 0; index < 16; index++) {
         assert(vram[GFX2_MIN_VRAM - 16 + index] == 9);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_expand_line(void)

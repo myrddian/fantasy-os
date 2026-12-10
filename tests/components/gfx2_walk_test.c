@@ -29,7 +29,7 @@ static uint32_t list_result(const uint32_t *list, uint32_t words)
 {
     uint8_t *state = gfx2_machine();
     uint32_t result = commit_list(state, list, words);
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -38,7 +38,7 @@ static uint32_t list_cost(const uint32_t *list, uint32_t words)
     uint8_t *state = gfx2_machine();
     assert(commit_list(state, list, words) == 0);
     uint32_t cost = gfx2_reg(state, COMMIT_COST);
-    free(state);
+    gfx2_free(state);
     return cost;
 }
 
@@ -79,7 +79,7 @@ static void walk_skip_counts(void)
     gfx2_put_slot(state, 32, 3, 1);
     assert(gfx2_commit(state) == 0);
     assert(gfx2_reg(state, COMMIT_COST) == 4164);
-    free(state);
+    gfx2_free(state);
 }
 
 static void walk_stage1_unchanged(void)
@@ -112,7 +112,7 @@ static void execute_cost_matches(void)
     assert(gfx2_reg(state, FRAME_STARTED) == 2 && gfx2_frame_state(state) == 1);
     assert(gfx2_reg(state, FRAME_COST) == cost);
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_walk(void)

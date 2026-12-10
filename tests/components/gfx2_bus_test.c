@@ -72,7 +72,7 @@ static void register_page_refusals(void)
         assert(gfx2_bus(state, CONS32_BUS_READ, PAGE + unmapped[i], 0, 1,
                         CONS32_BUS_PROFILE_V5_1) == GFX2_ERROR);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 static void retired_ranges(void)
@@ -115,7 +115,7 @@ static void retired_ranges(void)
     assert(gfx2_write(state, PAGE + 0x0b0, 1) == CONS32_BUS_READY);
     assert(gfx2_read(state, PAGE + 0x09c) == CONS32_BUS_READY);
     assert(gfx2_read(state, PAGE + 0x304) == (CONS32_BUS_READY | 1));
-    free(state);
+    gfx2_free(state);
 }
 
 static void working_banks(void)
@@ -145,7 +145,7 @@ static void working_banks(void)
     for (uint32_t byte = CONS32_V2_SET_BYTES; byte < 3 * CONS32_V2_SET_BYTES; byte++) {
         assert(set[byte] == 0);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 static void kept_window_regions(void)
@@ -179,7 +179,7 @@ static void irq_width(void)
     assert(cons32_devices_seq_irq_access(state, CONS32_BUS_READ, IRQ_ENABLE_ADDRESS, 0, 15,
                                          CONS32_BUS_PROFILE_V5_1) == (CONS32_BUS_READY | 0x3ff));
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 
     /* A V1 machine keeps its masks: the CPU's 8 bits and the sequencer's 9. Bit 9 is dropped. */
     uint8_t *v1 = calloc(CONS32_DEVICE_BYTES, 1);

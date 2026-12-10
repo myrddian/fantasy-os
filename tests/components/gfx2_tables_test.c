@@ -43,7 +43,7 @@ static uint32_t commit_list(const uint32_t *list, uint32_t words, uint32_t *cost
     if (cost != NULL) {
         *cost = gfx2_reg(state, COMMIT_COST);
     }
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -65,7 +65,7 @@ static uint32_t walk_list(const uint32_t *list, uint32_t words, Gfx2Cp *cp)
     uint8_t *state = gfx2_machine();
     uint32_t index;
     uint32_t code = gfx2_walk(cp, state, &index);
-    free(state);
+    gfx2_free(state);
     return code;
 }
 

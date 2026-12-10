@@ -67,7 +67,7 @@ static void tile_case(const TileCase *c, uint32_t index, uint32_t entry, const u
     put_entry(state, c, index, entry);
     tiles_run(state);
     tiles_expect(state, points, count, value);
-    free(state);
+    gfx2_free(state);
 }
 
 static void tile_entry(void)
@@ -136,7 +136,7 @@ static void tile_residency(void)
     tiles_run(state);
     const uint32_t last[] = {XY(7, 7)};
     tiles_expect(state, last, 1, 0x39);
-    free(state);
+    gfx2_free(state);
 
     /* The map cut to 16 rows: tile row 15 is its last, and row 16 holds an entry that is in
      * map RAM but not in the surface. */
@@ -239,7 +239,7 @@ static void tile_guards(void)
     assert(gfx2_sample_tile(&row, &map, &tiles, false, 2, 0) == 0x35);
     cp.memory = NULL;
     assert(gfx2_sample_tile(&row, &map, &tiles, false, 2, 0) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 /* gfx2_resident: the bytes lie inside [BASE, BASE + (height - 1) x STRIDE + row bytes). */

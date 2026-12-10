@@ -78,7 +78,7 @@ static void copy_bytes(void)
     assert(memcmp(gfx2_vram(state), expected, GFX2_MIN_VRAM) == 0);
     assert(gfx2_vram(state)[BASE_B + 9 * SIDE + 7] == pattern(5 * SIDE + 3));
     free(expected);
-    free(state);
+    gfx2_free(state);
 }
 
 /* A row holding 0-15, copied 12 wide inside one surface from one x to another. */
@@ -93,7 +93,7 @@ static void overlap_row(uint32_t from, uint32_t to, const uint8_t expected[16])
     put_transfer(state, &copy);
     run(state);
     assert(memcmp(row, expected, 16) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 static void copy_overlap_order(void)
@@ -119,7 +119,7 @@ static void copy_overlap_rows(void)
         run(state);
         assert(memcmp(gfx2_vram(state), expected, GFX2_MIN_VRAM) == 0);
         free(expected);
-        free(state);
+        gfx2_free(state);
     }
 }
 
@@ -135,7 +135,7 @@ static uint8_t filled(uint32_t mode)
     uint8_t byte = surface[8 * SIDE + 8];
     assert(surface[23 * SIDE + 23] == byte);
     assert(surface[8 * SIDE + 7] == 0x3c && surface[24 * SIDE + 8] == 0x3c);
-    free(state);
+    gfx2_free(state);
     return byte;
 }
 
@@ -156,7 +156,7 @@ static void key_and_logic(void)
         assert(vram[BASE_B + index] == (source == 7 ? 0xee : source));
     }
     assert(vram[BASE_B] == 0xee && vram[BASE_B + 1] == pattern(1));
-    free(state);
+    gfx2_free(state);
 
     assert(filled(0) == 0x0f);
     assert(filled(1) == 0x33);
@@ -183,7 +183,7 @@ static void tram_round_trip(void)
     /* Nothing past the 4,096 bytes, and neither output buffer. */
     assert(gfx2_tram_input(state)[SURFACE_BYTES] == 0 && gfx2_tram_map(state)[SURFACE_BYTES] == 0);
     assert(gfx2_tram_output(state, 0)[0] == 0 && gfx2_tram_output(state, 1)[0] == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 /* COPY A to B, FILL A, COPY B to C: each command sees what the one before it left. */
@@ -202,7 +202,7 @@ static void sequential_order(void)
         assert(vram[BASE_C + index] == pattern(index));
         assert(vram[BASE_A + index] == 0x99);
     }
-    free(state);
+    gfx2_free(state);
 }
 
 /* A LOOP runs its transfer each time round: three XOR fills leave one. */
@@ -216,7 +216,7 @@ static void loop_repeats(void)
     run(state);
     const uint8_t *surface = gfx2_vram(state) + BASE_B;
     assert(surface[0] == 0x5a && surface[SURFACE_BYTES - 1] == 0x5a);
-    free(state);
+    gfx2_free(state);
 }
 
 /* A transfer SKIPZ skips moves nothing, and one it does not skip runs. */
@@ -230,7 +230,7 @@ static void skipz_skips_effect(void)
         gfx2_put_slot(state, 33, 3, bit);
         run(state);
         assert(gfx2_vram(state)[BASE_B] == (bit ? 0x5a : 0));
-        free(state);
+        gfx2_free(state);
     }
 }
 

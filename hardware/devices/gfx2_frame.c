@@ -89,7 +89,7 @@ static void frame_start(uint8_t *state)
     }
     /* S runs before a pending S is activated: the copies hold the same bytes. Fail closed: a set
      * that does not validate is never run, C is 0 and nothing changes. A valid machine never
-     * holds one (gfx2_state_valid). */
+     * holds one (gfx2_frame_valid). */
     uint32_t cost = gfx2_execute(state, set);
     if (cost == 0) {
         return;

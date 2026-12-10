@@ -41,7 +41,7 @@ static uint32_t result_of(const Transfer *transfer)
     uint8_t *state = transfer_machine();
     put_transfer(state, transfer);
     uint32_t result = gfx2_commit(state);
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -52,7 +52,7 @@ static uint32_t cost_of(const Transfer *transfer)
     put_transfer(state, transfer);
     assert(gfx2_commit(state) == 0);
     uint32_t cost = gfx2_reg(state, COMMIT_COST);
-    free(state);
+    gfx2_free(state);
     return cost;
 }
 
@@ -109,7 +109,7 @@ static void fill_raster_back(void)
     uint8_t *state = raster_fill_machine(0);
     assert(gfx2_commit(state) == 0);
     assert(gfx2_reg(state, COMMIT_COST) == 353634);
-    free(state);
+    gfx2_free(state);
 }
 
 static void tram_costs(void)
@@ -199,7 +199,7 @@ static uint32_t patched(uint32_t opcode, uint32_t word, uint32_t value, uint32_t
         gfx2_put_list(state, 0, header);
     }
     uint32_t result = gfx2_commit(state);
-    free(state);
+    gfx2_free(state);
     return result;
 }
 
@@ -243,7 +243,7 @@ static void transfer_descriptor_codes(void)
     const Transfer both = {COPY, INPUT, VRAM_A, 0, 0, SIZE(16, 16), 256, 0};
     put_transfer(state, &both);
     assert(gfx2_commit(state) == DESCRIPTOR);
-    free(state);
+    gfx2_free(state);
 }
 
 static void transfer_encoding_codes(void)
@@ -272,7 +272,7 @@ static void skipped_transfer(void)
         /* A wrong LEN is still refused, at the skipped command. */
         gfx2_put_list(state, 1, opcode << 24 | 0x00010000 | 32);
         assert(gfx2_commit(state) == RESULT(ENCODING, 1));
-        free(state);
+        gfx2_free(state);
     }
 }
 
@@ -289,7 +289,7 @@ static void transfer_cost_cap(void)
     gfx2_put_list(state, 0, 0x04000018);
     assert(gfx2_commit(state) == RESULT(COST, 1));
     assert(gfx2_reg(state, COMMIT_COST) == 15990864);
-    free(state);
+    gfx2_free(state);
 }
 
 /* Validation reads the set and the machine parameters only: neither front index nor any VRAM
@@ -303,7 +303,7 @@ static void validation_is_pure(void)
             memset(gfx2_vram(state), fill ? 0xff : 0, GFX2_MIN_VRAM);
             assert(gfx2_commit(state) == 0);
             assert(gfx2_reg(state, COMMIT_COST) == 353634);
-            free(state);
+            gfx2_free(state);
 
             /* A refusal is as blind: the fill aimed at the front page. */
             state = raster_fill_machine(0);
@@ -312,7 +312,7 @@ static void validation_is_pure(void)
             memset(gfx2_vram(state), fill ? 0xff : 0, GFX2_MIN_VRAM);
             assert(gfx2_commit(state) == RESULT(TRANSFER, 0));
             assert(gfx2_reg(state, COMMIT_COST) == 0);
-            free(state);
+            gfx2_free(state);
         }
     }
 }
@@ -328,7 +328,7 @@ static void transfer_frame_cost(void)
         gfx2_run_frame(state);
         assert(gfx2_reg(state, 0x320) == 1 && gfx2_reg(state, 0x328) == cost);
         assert(cons32_devices_valid(state) == 1);
-        free(state);
+        gfx2_free(state);
     }
 }
 

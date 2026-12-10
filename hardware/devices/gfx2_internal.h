@@ -149,12 +149,17 @@ static inline uint32_t gfx2_slot_word(const uint8_t *set, uint32_t slot, uint32_
     return le_read(set + CONS32_V2_LIST_BYTES + 4 * (GFX2_SLOT_WORDS * slot + word));
 }
 
-/* Reset and validation (gfx2_reset.c). */
+/* Reset (gfx2_reset.c). */
 void gfx2_reset(uint8_t *state);
-bool gfx2_valid(const uint8_t *state);
 
-/* The frame, commit and set invariants of format v19 (gfx2_state_valid.c). */
-bool gfx2_state_valid(const uint8_t *state);
+/* The payload v11 rules of snapshot format v19, Restore, "A V2 file" (gfx2_valid.c). gfx2_valid
+ * is all of them but the cross-checks with the CPU block; the next three are its named steps.
+ * gfx2_frame_valid covers Frame and Sets, gfx2_commit_valid Commit, gfx2_retired_zero the zero
+ * words. gfx2_between_edges_valid adds the rules a state inside an edge may break. */
+bool gfx2_valid(const uint8_t *state);
+bool gfx2_frame_valid(const uint8_t *state);
+bool gfx2_commit_valid(const uint8_t *state);
+bool gfx2_retired_zero(const uint8_t *state);
 bool gfx2_between_edges_valid(const uint8_t *state);
 
 /* The register page and the kept V1 registers (gfx2_registers.c). */

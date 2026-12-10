@@ -57,7 +57,7 @@ static void first_frame(void)
     assert(gfx2_reg(state, 0x328) == ZERO_COST);
     assert(irq_pending(state) & FRAME_START_BIT);
     assert((irq_pending(state) & (UINT32_C(1) << 7)) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 static void flip_publication(void)
@@ -97,7 +97,7 @@ static void flip_publication(void)
     assert(cons32_video_compose(state, rgb, capacity, &width, &height) == 1);
     assert(rgb[0] == 255 && rgb[1] == 255 && rgb[2] == 255);
     free(rgb);
-    free(state);
+    gfx2_free(state);
 }
 
 static void commit_on_vblank(void)
@@ -110,7 +110,7 @@ static void commit_on_vblank(void)
     cons32_devices_tick(state);
     assert(gfx2_frame_state(state) == 1 && gfx2_reg(state, 0x31c) == 0);
     assert(gfx2_commit_state(state) == 1);
-    free(state);
+    gfx2_free(state);
 
     /* A commit whose window ends on a vertical-blank edge is activated on that edge. */
     state = gfx2_machine();
@@ -122,7 +122,7 @@ static void commit_on_vblank(void)
     cons32_devices_tick(state);
     assert(gfx2_frame_state(state) == 1 && gfx2_reg(state, 0x31c) == 1);
     assert(gfx2_commit_state(state) == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 static void completion_on_vblank(void)
@@ -141,7 +141,7 @@ static void completion_on_vblank(void)
     cons32_devices_tick(state);
     assert(gfx2_reg(state, FRAME_PUBLISHED) == 1 && gfx2_reg(state, FRAME_STARTED) == 2);
     assert(gfx2_frame_state(state) == 1 && gfx2_reg(state, 0x32c) == ZERO_COST);
-    free(state);
+    gfx2_free(state);
 }
 
 static void once_and_stop(void)
@@ -160,7 +160,7 @@ static void once_and_stop(void)
     assert(gfx2_commit(state) == 0);
     to_vblank(state);
     assert(gfx2_commit_state(state) == 2 && gfx2_reg(state, FRAME_STARTED) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void release(void)
@@ -202,7 +202,7 @@ static void release(void)
     assert(gfx2_write(state, GFX2_PAGE + 0x0b0, 1) == CONS32_BUS_READY);
     assert(gfx2_commit_state(state) == 0 && gfx2_reg(state, 0x314) == 1);
     assert(cons32_devices_valid(state) == 1);
-    free(state);
+    gfx2_free(state);
 }
 
 /* Runs to the given tick count, skipping every quiet span the devices report. */
@@ -239,7 +239,7 @@ static void quiet_skip(void)
     assert(device_quiet_edges(state) == 0);
     quiet_run(state, 1);
     assert(gfx2_frame_state(state) == 2);
-    free(state);
+    gfx2_free(state);
 }
 
 static void peek(void)
@@ -259,7 +259,7 @@ static void peek(void)
     }
     assert(cons32_video_peek(state, 0x340, &value) == 1 && value == 0);
     assert(cons32_video_peek(state, 0x008, &value) == 1 && value == 0);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_frame(void)

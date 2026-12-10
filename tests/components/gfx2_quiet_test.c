@@ -64,7 +64,7 @@ static void bounds(void)
     push(state, 1);
     cons32_devices_tick(state);
     assert(word(state, 41) == 2 && device_quiet_edges(state) <= 1);
-    free(state);
+    gfx2_free(state);
 
     state = gfx2_machine();
     assert(gfx2_write(state, GFX2_PAGE + 0x30c, 1) == CONS32_BUS_READY);
@@ -72,7 +72,7 @@ static void bounds(void)
     assert(word(state, 16) == 5120 && device_quiet_edges(state) <= 5119);
     assert(gfx2_write(state, GFX2_PAGE + 0x30c, 0) != CONS32_BUS_READY || 1);
     assert(gfx2_next_event(state) == 5120);
-    free(state);
+    gfx2_free(state);
 
     state = gfx2_machine();
     assert(gfx2_write(state, GFX2_PAGE + 0x304, 0) == CONS32_BUS_READY);
@@ -81,7 +81,7 @@ static void bounds(void)
     uint32_t remaining = word(state, GFX2_FRAME_REMAINING);
     assert(remaining == ZERO_COST && gfx2_next_event(state) == remaining);
     assert(device_quiet_edges(state) <= remaining - 1);
-    free(state);
+    gfx2_free(state);
 }
 
 static void advance_equals_ticks(void)
@@ -103,7 +103,7 @@ static void advance_equals_ticks(void)
     }
     assert(gfx2_frame_state(state) == 2);
     free(ticked);
-    free(state);
+    gfx2_free(state);
 }
 
 void test_gfx2_quiet(void)

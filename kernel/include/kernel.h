@@ -118,6 +118,7 @@ int32_t PipeWait(int32_t id, bool reader);
 bool PipeInput(void);
 int32_t PipeToFile(int32_t input, const char *path, bool append, bool report_errors);
 int32_t PipeOutput(int32_t id);
+bool PipeOutputAttached(void);
 
 /* Console input: key and character events go to the foreground task, in one queue
  * (spec/abi/kernel-v1.md#console-input). GetChar takes the next character and skips key events,

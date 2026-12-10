@@ -18,9 +18,10 @@
  * SHELL. Without arguments it is the owner: it opens raster 1, paints a key-coloured area larger
  * than the pane, places the scene in the pane with the origin, the clip and the key, and leases
  * the scene engine to a second SCENEPANE, "game", which draws a backdrop and a sprite, submits,
- * checks what its session refuses, and traps. The lease comes back, and a third, "again", leases
- * it once more and returns it. The owner then waits for a key, so the test can read the composed
- * frame, which still shows the game's scene inside the pane only. Each step prints one line.
+ * checks what its session refuses, finds a SUBMIT that meets the Blitter refused as busy, and
+ * traps. The lease comes back, and a third, "again", leases it once more and returns it. The
+ * owner then waits for a key, so the test can read the composed frame, which still shows the
+ * game's scene inside the pane only. Each step prints one line.
  * With the argument pane it is a game for the GUI's scene pane (tests/integration/gui/pixels.sh):
  * it waits for the GUI's lease, draws the same scene and runs until it is ended. */
 
@@ -81,11 +82,24 @@ static Cons32DeviceStatus sprite(void)
     return gfx_scene_sprite(0, &s);
 }
 
+/* Submits the scene and waits for it to publish. SUBMIT is refused while the Blitter runs, which
+ * the graphics owner may start at any time, so a lessee tries again for up to 2 s. */
+static int32_t publish(void)
+{
+    uint32_t fence = 0;
+    Cons32DeviceStatus status = gfx_scene_submit(&fence);
+
+    for (int32_t polls = 0; polls < 200 && status == CONS32_DEVICE_BUSY; polls++) {
+        TaskSleep(10);
+        status = gfx_scene_submit(&fence);
+    }
+    return status == CONS32_DEVICE_OK && gfx_scene_wait(fence) == CONS32_DEVICE_OK;
+}
+
 /* The scene: twice the pane's size, so only the clip keeps it inside the pane. */
 static int32_t draw_scene(void)
 {
     Cons32GfxBackground off = {0};
-    uint32_t fence = 0;
     int32_t ok;
 
     ok = gfx_scene_size(2u * PANE_W, 2u * PANE_H, BACKDROP) == CONS32_DEVICE_OK &&
@@ -94,8 +108,7 @@ static int32_t draw_scene(void)
          gfx_scene_background(0, &off) == CONS32_DEVICE_OK &&
          gfx_scene_background(1, &off) == CONS32_DEVICE_OK &&
          gfx_sprites_disable(1, 127) == CONS32_DEVICE_OK && sprite() == CONS32_DEVICE_OK;
-    return ok && gfx_scene_submit(&fence) == CONS32_DEVICE_OK &&
-           gfx_scene_wait(fence) == CONS32_DEVICE_OK;
+    return ok && publish();
 }
 
 /* Waits up to 3 s for RASTER to read raster. */
@@ -116,7 +129,6 @@ static int32_t raster_reads(uint32_t raster)
  * the lower backdrop. Returns whether the select was kept and the scene published. */
 static int32_t copper_kept(void)
 {
-    uint32_t fence = 0;
     uint32_t select;
 
     if (gfx_scene_palette_set(LOWER, 0x0000FFu) != CONS32_DEVICE_OK ||
@@ -130,8 +142,34 @@ static int32_t copper_kept(void)
         return 0;
     }
     TaskSleep(50); /* the owner's open and composition */
-    return *CONS32_SCENE_COPPER == select && gfx_scene_submit(&fence) == CONS32_DEVICE_OK &&
-           gfx_scene_wait(fence) == CONS32_DEVICE_OK;
+    return *CONS32_SCENE_COPPER == select && publish();
+}
+
+/* SUBMIT meets the Blitter, which may run an owner's fill at any time: a fill of 256 KiB of
+ * graphics scratch, which nothing here uses, started through the registers, runs while the lessee
+ * submits. The hardware refuses that SUBMIT, so LIBGFX must report CONS32_DEVICE_BUSY and give no
+ * fence, and a SUBMIT after the fill is accepted. Returns whether both held. */
+static int32_t submit_meets_blitter(void)
+{
+    uint32_t fence = 0;
+    Cons32DeviceStatus refused;
+
+    *CONS32_BLIT_DST = (uint32_t)CONS32_BLIT_SCRATCH;
+    *CONS32_BLIT_DST_XY = 0;
+    *CONS32_BLIT_DST_STRIDE = 1024u;
+    *CONS32_BLIT_SIZE = CONS32_PACK_XY(1024, 256);
+    *CONS32_BLIT_COLOR = 0;
+    *CONS32_BLIT_MODE = 0;
+    *CONS32_BLIT_START = CONS32_BLIT_FILL;
+    refused = gfx_scene_submit(&fence);
+    if (refused != CONS32_DEVICE_BUSY || fence != 0 ||
+        (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) == 0) {
+        return 0;
+    }
+    while ((*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0) {
+        TaskYield();
+    }
+    return gfx_scene_submit(&fence) == CONS32_DEVICE_OK && gfx_scene_wait(fence) == CONS32_DEVICE_OK;
 }
 
 /* The lessee: the owner's calls are not its own, the Blitter stays with the owner, and the
@@ -140,7 +178,7 @@ static int32_t game(void)
 {
     Cons32GfxBlit blit = {CONS32_GFX_RASTER, CONS32_GFX_RASTER, 0, 0, 8, 8, 4, 4, 0};
     Cons32GfxComposition place = {1, 0, 0, {0, 0, 16, 16}, 0};
-    int32_t not_owner, opened, blitted, placed, moved, drawn, kept;
+    int32_t not_owner, opened, blitted, placed, met, moved, drawn, kept;
 
     if (!leased()) {
         cons32_print("SCENEPANE game no lease\n");
@@ -150,12 +188,14 @@ static int32_t game(void)
     opened = gfx_open(CONS32_GFX_DEFAULT, 0);
     blitted = gfx_blit(&blit);
     placed = gfx_scene_compose(&place);
+    met = submit_meets_blitter();
     moved = mover_tile();
     drawn = draw_scene();
     kept = copper_kept();
     cons32_print("SCENEPANE game lease %d open %d blit %d compose %d mover %d scene %d copper %d\n",
                  not_owner, opened, blitted == CONS32_GFX_REFUSED,
                  placed == CONS32_GFX_REFUSED, moved, drawn, kept);
+    cons32_print("SCENEPANE game busy blitter %d\n", met);
     return *(volatile int32_t *)0x01000000;
 }
 

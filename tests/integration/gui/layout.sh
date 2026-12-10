@@ -8,7 +8,7 @@
 # Frames, panes, focus and input routing (system/gui/layout.HC, route.HC, cmdline.HC and
 # commands.HC, GUI plan G2 Task 3) on the real kernel through MCP. Everything is typed into
 # console 1, the GUI's own (ruling R1), as the keyboard would deliver it:
-# - the first frame: ls /BIN reaches the MAIN pane's SHELL, console 3;
+# - the first frame: ls -1 /BIN reaches the MAIN pane's SHELL, console 3;
 # - focus: F10 then split opens pane 1 (console 4) and focuses it, typing reaches it, and F11 moves
 #   the focus back to pane 0;
 # - while /BIN/TST/FLOOD floods pane 0, keys typed into pane 1 reach it (ruling R6);
@@ -48,7 +48,7 @@ console_size() {
 
 # The first frame, focus, and typing into one pane while FLOOD floods the other.
 start focus
-type_gui "ls /BIN"
+type_gui "ls -1 /BIN"
 clocks "$STEP_CLOCKS"
 cells 3
 first=$n
@@ -66,17 +66,22 @@ call console_send '{"id":3,"text":"/BIN/TST/FLOOD 300\n"}'
 clocks "$STEP_CLOCKS"
 send 1 "$F11"
 type_gui "ls /DEMO"
-clocks 1000000
-cells 4
-typed=$n
+# The shell takes the typed line within about 1.3M clocks, the later the more it shares with FLOOD.
+# One snapshot of pane 1 per 500,000 clocks, up to 4M, and the first holding the line is `typed`.
+polls=
+for _ in 1 2 3 4 5 6 7 8; do
+    clocks 500000
+    cells 4
+    polls="$polls $n"
+done
 cells 3
 flooded=$n
 cells 1
 log=$n
 finish "$gui_img"
 
-result "$first" | jq -e '(.lines | index("/> ls /BIN") != null) and (.lines | index("GUI") != null)' \
-    >/dev/null || fail "ls /BIN typed into console 1 did not reach the MAIN pane: $(result "$first")"
+result "$first" | jq -e '(.lines | index("/> ls -1 /BIN") != null) and (.lines | index("GUI") != null)' \
+    >/dev/null || fail "ls -1 /BIN typed into console 1 did not reach the MAIN pane: $(result "$first")"
 has_line "$log" 'GUI open 0 3 /BIN/SHELL'
 has_line "$log" 'GUI open 1 4 /BIN/SHELL'
 result "$log" | jq -e '.lines | map(select(startswith("GUI focus"))) ==
@@ -86,6 +91,13 @@ has_line "$pane1" '/> ls /SYS'
 lacks_line "$pane1" '/> ls /HOME'
 has_line "$pane0" '/> ls /HOME'
 lacks_line "$pane0" '/> ls /SYS'
+typed=${polls##* }
+for poll in $polls; do
+    if result "$poll" | jq -e '.lines | index("/> ls /DEMO") != null' >/dev/null; then
+        typed=$poll
+        break
+    fi
+done
 has_line "$typed" '/> ls /DEMO'
 result "$flooded" | jq -e '(.lines | map(select(. != "")))[-1] | test("^[0-9]+$")' >/dev/null ||
     fail "FLOOD is not still flooding pane 0: $(result "$flooded" | jq -c '.lines[-3:]')"

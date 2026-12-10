@@ -132,7 +132,7 @@ cmd 'run HEXDUMP /S/CRLF.TXT'  # 58
 cmd 'run HEXDUMP /S/COPY.TXT'  # 59
 cmd 'run HEXDUMP /S/NEW.TXT'   # 60
 cmd 'run LS -l /S'             # 61
-cmd 'ls /'                     # 62
+cmd 'ls -1 /'                  # 62
 cmd 'run VI /S/HUGE.TXT' "$HUGE_CLOCKS" # 63
 key ':wq\n' 40                 # 64: joining and writing 100 KiB
 cmd 'run LS -l /S/HUGE.TXT'    # 65
@@ -227,14 +227,14 @@ for name in NOEOL.TXT EMPTY.TXT CRLF.TXT; do
     expect 61 '/> run LS -l /S' "any(.[]; split(\" \") | map(select(. != \"\")) |
         .[3] == \"$name\" and (.[2] | tonumber) > $before)"
 done
-expect 62 '/> ls /' 'all(.[]; . != "NOPE/")' # the failed :w made nothing
+expect 62 '/> ls -1 /' 'all(.[]; . != "NOPE/")' # the failed :w made nothing
 
 # :wq on 100 KiB writes it whole: the size, a new stamp and the bytes at each window are the same.
 view_file 63 'HUGE.TXT 1,1' 1 29 "$scratch/huge.txt"
 quit 64
 huge_before=$("$disk_tool" "$img" ls -l /S | awk -F '\t' '$1 == "HUGE.TXT" { print $3 }')
 expect 65 '/> run LS -l /S/HUGE.TXT' "(.[0] | split(\" \") | map(select(. != \"\"))) as \$f |
-    \$f[1] == \"$huge_size\" and (\$f[2] | tonumber) > $huge_before and \$f[3] == \"/S/HUGE.TXT\""
+    \$f[1] == \"$((huge_size / 1024))K\" and (\$f[2] | tonumber) > $huge_before and \$f[3] == \"/S/HUGE.TXT\""
 dump_step=66
 for offset in $huge_windows; do
     hexdump -C -s "$offset" -n 20 "$scratch/huge.txt" | grep -v '^[0-9a-f]*$' >"$scratch/dump"

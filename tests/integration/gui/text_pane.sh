@@ -8,7 +8,7 @@
 # Text panes and the cell renderer (system/gui/text_pane.HC, GUI plan G2 Task 2) on the real kernel
 # through MCP. At boot the GUI has one full-area MAIN pane running /BIN/SHELL (ruling R6): a title
 # strip on row 1 and a console of 128 x 43 cells on rows 2 to 44, which console_list finds as the
-# GUI's console 3. In Friendly, /BIN/LS /BIN typed into that console shows in the glyph map exactly
+# GUI's console 3. In Friendly, /BIN/LS -1 /BIN typed into that console shows in the glyph map exactly
 # as console_cells reads it, in the theme's textmap colours, with the cursor cell in the cursor
 # colour and the first cell's pixels the Font RAM bitmap of C, whose left column shows the pane's
 # border (Task 6), the title colour, through the clear pixels of the transparent edge cell. In
@@ -95,7 +95,7 @@ glyph_bits() {
 # Friendly: LS in the pane, the colours, the cursor and the first cell's pixels.
 start friendly
 call console_list
-call console_send "{\"id\":$PANE,\"text\":\"/BIN/LS /BIN\\n\"}"
+call console_send "{\"id\":$PANE,\"text\":\"/BIN/LS -1 /BIN\\n\"}"
 clocks "$STEP_CLOCKS"
 call console_cells "{\"id\":$PANE}"
 pane_reads
@@ -111,7 +111,7 @@ result 9 | jq -e '.lines == [" /BIN/SHELL"]' >/dev/null ||
     fail "pane title: $(result 9 | jq -c .lines)"
 same 3 "$(glyphs 4)"
 result 3 | jq -e '(.lines[0] | startswith("CONS-32 shell")) and
-    (.lines | index("/> /BIN/LS /BIN") != null) and (.lines | index("GUI") != null)' >/dev/null ||
+    (.lines | index("/> /BIN/LS -1 /BIN") != null) and (.lines | index("GUI") != null)' >/dev/null ||
     fail "the pane's console shows no listing: $(result 3 | jq -c .lines)"
 # Friendly's textmap gives attribute 07 foreground 6 on background 1; the cursor cell is background
 # 8, the cursor role, with the cell's background, 1, as its ink.

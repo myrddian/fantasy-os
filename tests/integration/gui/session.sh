@@ -34,7 +34,7 @@ call console_cells '{"id":1}'
 call frame_read '{"x":0,"y":0,"w":1,"h":1,"layer":"raster"}'
 call frame_read '{"x":0,"y":0,"w":1,"h":1}'
 call glyph_read '{"x":0,"y":47,"w":128,"h":1}'
-call console_send '{"id":2,"text":"ls /HOME/USER\n"}'
+call console_send '{"id":2,"text":"ls -1 /HOME/USER\n"}'
 clocks "$STEP_CLOCKS"
 call console_cells '{"id":2}'
 call glyph_read '{"x":0,"y":0,"w":128,"h":1}'

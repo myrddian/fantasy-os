@@ -13,7 +13,7 @@
 
 /* VCON, for tests/integration/kernel/vcon.sh: the console calls
  * (spec/abi/kernel-v5.md#the-console-calls), run from SHELL on the system console. Each step
- * prints one line there, which the test checks. It makes console A and runs LS /BIN onto it, makes B and ends a MORE there with a pushed
+ * prints one line there, which the test checks. It makes console A and runs LS -1 /BIN onto it, makes B and ends a MORE there with a pushed
  * q, reads a pointer event on B before and after ConPointer, scrolls a small console C that is
  * not shown, and frees console D while a task reads it. Last it shows A and waits for a key: the
  * test reads the screen, sends Ctrl+Alt+F1 and a key, and VCON compares text RAM with the system
@@ -74,7 +74,7 @@ static void check_errors(void)
     cons32_print("VCON errors %d\n", errors);
 }
 
-/* Console A, 80 x 30 by default, gets LS /BIN. */
+/* Console A, 80 x 30 by default, gets LS -1 /BIN, one name per line. */
 static void run_listing(void)
 {
     uint32_t before;
@@ -83,7 +83,7 @@ static void run_listing(void)
     console_a = ConCreate(0, 0);
     before = ConChanged(console_a);
     ConChildren(console_a);
-    TaskWait(TaskRunWith("/BIN/LS", "/BIN", TASK_INTERACTIVE, 0));
+    TaskWait(TaskRunWith("/BIN/LS", "-1 /BIN", TASK_INTERACTIVE, 0));
     ConChildren(0);
     size = ConCells(console_a, cells, GRID_BYTES);
     cons32_print("VCON A %d size %d listing %d changed %d\n", console_a, size,

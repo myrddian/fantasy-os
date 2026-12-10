@@ -36,7 +36,6 @@ static Bool ParseHex(U8 *text, U32 *out);
 static Bool ParseDecimal(U8 *text, I32 *out);
 
 // files.HC
-static U0 CmdLs(I32 argc, U8 **argv);
 static U0 CmdCd(I32 argc, U8 **argv);
 static U0 CmdCat(I32 argc, U8 **argv);
 static U0 CmdMkdir(I32 argc, U8 **argv);

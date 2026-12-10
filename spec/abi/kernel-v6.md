@@ -837,8 +837,9 @@ exports, up to `PipeOutput`, and then v7's `SeqStopStatus`. The GUI calls of thi
 after `SeqStopStatus`, so none of those shims moves either: `DiskFree`, `ConResize` and
 `ConCursor`, then `ConCreatePixels`, `ConSurface`, `ConDamage`, `ConDamageTake`, `PaletteSet`,
 `GraphicsLend`, `GraphicsResume`,
-`SceneLease`, `SceneReturn` and `SceneLessee`, in that order. `ConRows` is the last export,
-after v7's `SeqPrepareGraphics` and `SeqStartGraphics`. Their prototypes are in `<kernel.h>`.
+`SceneLease`, `SceneReturn` and `SceneLessee`, in that order. `ConRows` is the last v6 export,
+after v7's `SeqPrepareGraphics` and `SeqStartGraphics`, and [kernel v8](kernel-v8.md)'s
+`PipeOutputAttached` follows it. Their prototypes are in `<kernel.h>`.
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

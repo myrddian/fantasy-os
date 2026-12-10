@@ -87,6 +87,12 @@ void video_blit_logic_row(const VideoBlit *blit, uint8_t *destination, const uin
                           bool reverse);
 /* Expands one row of 1-bit source into destination bytes through the logic stage. */
 void video_blit_expand_row(const VideoBlit *blit, uint8_t *destination, const uint8_t *source);
+/* Runs a rectangle operation over raw memory: each pointer addresses its operand's first retained
+ * byte, and the record gives the strides, the size and the operation. The row and byte order are
+ * V1's: descending when the operands' intervals overlap and the destination offset is above the
+ * source's. The operands' surfaces and offsets are only compared, never resolved to memory, so
+ * the caller may run it on any array. A fill never reads its source. */
+void video_blit_rows(const VideoBlit *blit, uint8_t *destination, const uint8_t *source);
 /* The steps of a line whose pixel falls inside the extent, and those outside it. */
 typedef struct {
     uint32_t drawn;

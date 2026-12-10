@@ -4,7 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "gfx2_list_test.h"
+#include "gfx2_transfer_test.h"
 
 #include <string.h>
 
@@ -15,36 +15,8 @@
 #define COMMIT_RESULT 0x314
 #define COMMIT_COST 0x318
 #define RESULT(code, index) ((uint32_t)(code) | (uint32_t)(index) << 16)
-#define SIZE(width, height) ((uint32_t)(height) << 16 | (uint32_t)(width))
-#define XY(x, y) ((uint32_t)(y) << 16 | (uint32_t)(x))
-
 enum { ENCODING = 1, DESCRIPTOR = 5, TRANSFER = 7, COST = 8 };
-enum { LOAD = 0x30, STORE, MOVE, COPY, KEY, FILL, EXPAND, LINE };
 enum { VRAM_A = 1, VRAM_B, INPUT, MAP, OUTPUT, RASTER_FRONT, SCENE_FRONT, NARROW, UNSET };
-
-typedef struct {
-    uint32_t opcode, source, destination, src_xy, dst_xy, size, color, mode;
-} Transfer;
-
-static void put_surface(uint8_t *state, uint32_t slot, uint32_t base, uint32_t size,
-                        uint32_t stride, uint32_t word3)
-{
-    gfx2_put_slot(state, slot, 0, base);
-    gfx2_put_slot(state, slot, 1, size);
-    gfx2_put_slot(state, slot, 2, stride);
-    gfx2_put_slot(state, slot, 3, word3);
-}
-
-/* Both display pairs valid at the reset page addresses. */
-static void put_frame(uint8_t *state)
-{
-    static const uint32_t pages[4] = {0x00000000, 0x000C0000, 0x00180000, 0x001CB000};
-    for (uint32_t word = 0; word < 4; word++) {
-        gfx2_put_slot(state, 0, word, pages[word]);
-    }
-    gfx2_put_slot(state, 0, 4, SIZE(640, 480));
-    gfx2_put_slot(state, 0, 5, 3);
-}
 
 /* Slots 1 and 2 are 64 x 64 VRAM surfaces, 3 to 5 the same in input TRAM, map RAM and output
  * buffer 0, 6 and 7 the front pages, and 8 slot 1's bytes with STRIDE 32. Slot 9 is not valid. */
@@ -62,18 +34,6 @@ static uint8_t *transfer_machine(void)
     put_surface(state, NARROW, 0x00300000, SIZE(32, 64), 32, 0x80000003);
     put_surface(state, UNSET, 0x00320000, SIZE(64, 64), 64, 0x00000003);
     return state;
-}
-
-static void put_transfer(uint8_t *state, const Transfer *transfer)
-{
-    gfx2_put_slot(state, 32, 0, transfer->source);
-    gfx2_put_slot(state, 32, 1, transfer->destination);
-    gfx2_put_slot(state, 32, 2, transfer->src_xy);
-    gfx2_put_slot(state, 32, 3, transfer->dst_xy);
-    gfx2_put_slot(state, 32, 6, transfer->size);
-    gfx2_put_slot(state, 32, 7, transfer->color);
-    gfx2_put_slot(state, 32, 8, transfer->mode);
-    gfx2_put_list(state, 0, transfer->opcode << 24 | 32);
 }
 
 static uint32_t result_of(const Transfer *transfer)
@@ -298,6 +258,23 @@ static void transfer_encoding_codes(void)
     assert(patched(COPY, 16, 0, 0x37000020) == ENCODING);
 }
 
+/* A skipped command is checked for its opcode and LEN only (ruling T11), so a skipped EXPAND or
+ * LINE is accepted whatever its descriptor holds, and costs nothing: 64 + 4,096, SKIPZ and END. */
+static void skipped_transfer(void)
+{
+    for (uint32_t opcode = EXPAND; opcode <= LINE; opcode++) {
+        uint8_t *state = transfer_machine();
+        gfx2_put_list(state, 0, 0x06000021); /* SKIPZ on bit 0 of slot 33, word 3, which is 0. */
+        gfx2_put_list(state, 1, opcode << 24 | 32);
+        assert(gfx2_commit(state) == 0);
+        assert(gfx2_reg(state, COMMIT_COST) == 4163);
+        /* A wrong LEN is still refused, at the skipped command. */
+        gfx2_put_list(state, 1, opcode << 24 | 0x00010000 | 32);
+        assert(gfx2_commit(state) == RESULT(ENCODING, 1));
+        free(state);
+    }
+}
+
 /* LOOP n, the XOR fill, ENDL, END: 1 + n x (618,273 + 1) + 1 edges and n x 614,400 bytes. */
 static void transfer_cost_cap(void)
 {
@@ -364,6 +341,7 @@ void test_gfx2_transfer(void)
     transfer_overlap();
     transfer_descriptor_codes();
     transfer_encoding_codes();
+    skipped_transfer();
     transfer_cost_cap();
     validation_is_pure();
     transfer_frame_cost();

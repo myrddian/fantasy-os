@@ -151,6 +151,12 @@ static VideoBlitOperand operand(const Gfx2Surface *surface, uint32_t xy, Video_B
     uint32_t x = (uint32_t)(video_signed_halfword(xy) + box.left);
     uint32_t y = (uint32_t)(video_signed_halfword(xy >> 16) + box.top);
     uint64_t offset = surface->base + (uint64_t)y * surface->stride + x;
+    /* WARNING: the surface field holds a Graphics V2 space key, 0-8, not a V1 surface, and the
+     * keys alias real V1 surface ids. It exists only so that video_blit_overlap can compare
+     * operands. Never pass this record to video_surface_region, video_blit_operand_fits or any
+     * other V1 routine that resolves a surface to memory: that would apply a V1 offset to the V2
+     * device array. Effects go through gfx2_surface_memory and video_blit_rows, which take raw
+     * pointers (gfx2_transfer_run.c). */
     return (VideoBlitOperand){
         (enum video_surface)gfx2_surface_key(surface),
         (uint32_t)offset,
@@ -231,8 +237,8 @@ static uint64_t vram_bytes(const Gfx2Transfer *transfer)
     return bytes;
 }
 
-/* The transfer group: check, then charge 1 + BLIT_EDGES and the bytes. The effect of a
- * rectangle transfer, when cp->memory is attached, belongs to the frame run. */
+/* The transfer group: check, charge 1 + BLIT_EDGES and the bytes once, then the effect, only
+ * while a frame has the device array attached. */
 uint32_t gfx2_cp_transfer(Gfx2Cp *cp, const uint8_t *state, uint32_t header, const uint32_t *args)
 {
     (void)state;
@@ -246,6 +252,9 @@ uint32_t gfx2_cp_transfer(Gfx2Cp *cp, const uint8_t *state, uint32_t header, con
         return code;
     }
     gfx2_cp_charge(cp, 1 + video_blit_cost(&transfer.blit), vram_bytes(&transfer));
+    if (cp->memory != NULL) {
+        gfx2_transfer_run(cp, &transfer);
+    }
     return GFX2_VALID;
 }
 

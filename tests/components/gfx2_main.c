@@ -21,6 +21,9 @@ void test_gfx2_quiet(void);
 void test_gfx2_surface(void);
 void test_gfx2_cp_state(void);
 void test_gfx2_transfer(void);
+void test_gfx2_transfer_run(void);
+void test_gfx2_transfer_frame(void);
+void test_gfx2_transfer_oracle(void);
 
 int main(void)
 {
@@ -39,6 +42,9 @@ int main(void)
     test_gfx2_surface();
     test_gfx2_cp_state();
     test_gfx2_transfer();
+    test_gfx2_transfer_run();
+    test_gfx2_transfer_frame();
+    test_gfx2_transfer_oracle();
     puts("gfx2 tests passed");
     return 0;
 }

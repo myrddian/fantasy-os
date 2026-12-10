@@ -57,6 +57,13 @@ void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes)
     }
 }
 
+/* The rules that hold only between edges, which a restored snapshot must meet. A state inside
+ * an edge, between its bus transaction and its tick, may break them. */
+bool devices_between_edges_valid(const uint8_t *state)
+{
+    return !graphics_is_v2(state) || gfx2_between_edges_valid(state);
+}
+
 uint32_t cons32_devices_valid(const uint8_t *state)
 {
     if (reg_read(state, INPUT_HEAD) >= INPUT_CAPACITY ||

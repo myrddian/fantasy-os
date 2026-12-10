@@ -144,6 +144,7 @@ bool gfx2_valid(const uint8_t *state);
 
 /* The frame, commit and set invariants of format v19 (gfx2_state_valid.c). */
 bool gfx2_state_valid(const uint8_t *state);
+bool gfx2_between_edges_valid(const uint8_t *state);
 
 /* The register page and the kept V1 registers (gfx2_registers.c). */
 uint64_t gfx2_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data,

@@ -68,6 +68,14 @@ static bool commit_valid(const uint8_t *state)
     return true;
 }
 
+/* Between edges, as a snapshot is taken, a VALIDATING commit has a distance of 1 to 5,120
+ * (format v19). Distance 0 exists only between a COMMIT's bus transaction and its tick. */
+bool gfx2_between_edges_valid(const uint8_t *state)
+{
+    return gfx2_word(state, GFX2_COMMIT_STATE) != GFX2_COMMIT_VALIDATING ||
+           gfx2_word(state, GFX2_COPY_WINDOW) != 0;
+}
+
 bool gfx2_state_valid(const uint8_t *state)
 {
     uint32_t active_cost = 0;

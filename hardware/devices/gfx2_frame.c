@@ -80,20 +80,19 @@ static void frame_start(uint8_t *state)
     if (gfx2_word(state, GFX2_FRAME_STATE) != GFX2_FRAME_IDLE || (control & GFX2_CONTROL_STOP)) {
         return;
     }
+    /* S runs before a pending S is activated: the copies hold the same bytes. Fail closed: a set
+     * that does not validate is never run, and nothing changes. A valid machine never holds one
+     * (gfx2_state_valid). */
     bool pending = gfx2_word(state, GFX2_COMMIT_STATE) == GFX2_COMMIT_PENDING;
-    const uint8_t *set = gfx2_set(state, pending ? GFX2_PENDING : GFX2_ACTIVE);
     uint32_t cost = 0;
-    uint32_t index = 0;
-    /* Fail closed: a set that does not validate is never started, and nothing changes. A valid
-     * machine never holds one (gfx2_state_valid). */
-    if (gfx2_validate(set, state, &cost, &index) != GFX2_VALID) {
+    if (gfx2_execute(state, gfx2_set(state, pending ? GFX2_PENDING : GFX2_ACTIVE), &cost) !=
+        GFX2_VALID) {
         return;
     }
     gfx2_word_write(state, GFX2_DEFERRED, 0);
     if (pending) {
         activate_pending(state);
     }
-    (void)gfx2_execute(state, gfx2_set(state, GFX2_ACTIVE), &cost);
     gfx2_word_write(state, GFX2_FRAME_STATE, GFX2_FRAME_RUNNING);
     gfx2_word_write(state, GFX2_FRAME_COST, cost);
     gfx2_word_write(state, GFX2_FRAME_REMAINING, cost);
@@ -108,7 +107,12 @@ static void frame_start(uint8_t *state)
  * frame and the end of a copy window. Stage 2 adds the upload drain edges. */
 uint32_t gfx2_next_event(const uint8_t *state, uint32_t event)
 {
+    /* VALIDATING with distance 0 is a COMMIT whose edge has not ticked: the next tick opens the
+     * window, so it is an event too. A live run never meets it in a quiet span. */
     uint32_t window = gfx2_word(state, GFX2_COPY_WINDOW);
+    if (gfx2_word(state, GFX2_COMMIT_STATE) == GFX2_COMMIT_VALIDATING && window == 0) {
+        window = 1;
+    }
     if (window != 0 && window < event) {
         event = window;
     }

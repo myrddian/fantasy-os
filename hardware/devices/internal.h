@@ -114,6 +114,9 @@ uint64_t irq_register_access(uint8_t *state, uint32_t offset, bool write, uint32
 /* The mask of every source the machine has: 9 bits on a V1 machine, 10 on a V2 machine. */
 uint32_t irq_machine_mask(const uint8_t *state);
 
+/* The device rules that hold only between edges, as a snapshot is taken (devices.c). */
+bool devices_between_edges_valid(const uint8_t *state);
+
 /* RAM size register (ram_size.c). */
 bool ram_size_valid(uint32_t ram_bytes);
 uint64_t ram_size_register_access(const uint8_t *state, uint32_t offset, bool write);

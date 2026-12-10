@@ -32,7 +32,8 @@ uint32_t cons32_machine_state_valid(const void *state, const uint8_t *devices, u
     uint32_t pending = reg_read(devices, IRQ_PENDING);
     bool event_reasserted = !list_irq_pending(&cpu->list) || (pending & (1u << IRQ_SEQUENCER)) != 0;
     return ram_size_valid(ram_bytes) && reg_read(devices, RAM_SIZE) == ram_bytes &&
-           cons32_devices_valid(devices) && unused_device_words_clear(devices) && event_reasserted &&
+           cons32_devices_valid(devices) && devices_between_edges_valid(devices) &&
+           unused_device_words_clear(devices) && event_reasserted &&
            snapshot_list_devices_valid(cpu, devices, ram_bytes);
 }
 

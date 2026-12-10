@@ -51,6 +51,16 @@ through a per-selection layout table, so one implementation serves both devices.
 4. GRAPHICS_RELEASE during a copy window discards the commit without a result (test in Task 3).
 5. IRQ mask width: a V1 machine keeps `1FF`, a V2 machine takes `3FF` (test in Task 2).
 
+## Open design issues
+
+- **Framebuffer read-back inside bands (owner, 2026-12-11, under discussion).** The pixel
+  processors never read VRAM; `DST` reads only the band's output buffer. Blending with existing
+  framebuffer content needs a `LOAD` into TRAM first, but transfer descriptors are static, so a
+  `LOAD` in a `BANDS` body copies the same rectangle every band. Today's workaround is one `BANDS`
+  per hand-split strip. A candidate fix is a band-relative `LOAD` (or a band flag on transfer
+  descriptors) whose Y advances by `b × h`. Not decided; implementation continues on v1 as
+  specified.
+
 ---
 
 ## Stages

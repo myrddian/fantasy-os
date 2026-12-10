@@ -74,11 +74,7 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			explicit_ram = true
 			index += 1
 		case "--graphics", "--tram-input-kib", "--tram-map-kib", "--tram-output-kib", "--vram-mib":
-			message := fmt.tprintf("%s needs a value", arg)
-			if index < len(args) {
-				message = machine.config_option(&config_parse, arg, args[index])
-			}
-			if message != "" {
+			if message := config_argument(&config_parse, arg, args[index:]); message != "" {
 				return Options{message = message}, false
 			}
 			index += 1
@@ -104,6 +100,15 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 	                (options.disk != "" || options.disk_out == "" && !options.volatile_disk) &&
 	                !(options.volatile_disk && options.disk_out != "") &&
 	                !(options.once && (options.debug || options.listen != ""))
+}
+
+// Applies one --graphics or size option whose value, if any, opens rest. Returns "" or the
+// message naming the bad option.
+config_argument :: proc(parse: ^machine.Config_Parse, arg: string, rest: []string) -> string {
+	if len(rest) == 0 {
+		return fmt.tprintf("%s needs a value", arg)
+	}
+	return machine.config_option(parse, arg, rest[0])
 }
 
 parse_vblanks :: proc(arg: string) -> (u32, bool) {

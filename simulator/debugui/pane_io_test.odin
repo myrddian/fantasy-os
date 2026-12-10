@@ -195,6 +195,7 @@ pane_v2_lines :: proc(t: ^testing.T) {
 	for line in rows {
 		testing.expect(t, !strings.has_prefix(line, "BLITTER") && !strings.has_prefix(line, "RASTER"))
 		testing.expect(t, !strings.has_prefix(line, "COPPER scene"))
+		testing.expect(t, !strings.contains(line, "render ") && !strings.contains(line, "sprites "))
 	}
 	testing.expect(t, slice.equal(before, b.system.devices))
 }

@@ -55,7 +55,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-gfx-text bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
-        demo-synth demo-copper-blitter play-railball run-gui test-gui bench-gui test-railball test-robo-soccer test-emulator-performance bench-bus-idle
+        demo-synth demo-copper-blitter play-railball run-gui test-gui bench-gui test-railball test-robo-soccer test-emulator-performance bench-bus-idle bench-emulator-v2
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
      build/cons32-ld build/cons32-make
@@ -1747,6 +1747,11 @@ build/cons32-emulatorbench: $(MACHINE_SOURCES) $(wildcard tools/emulatorbench/*.
 
 test-emulator-performance: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
 	build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+
+# The same two workloads on a Graphics V2 machine with the oracle sizes. Not part of make test:
+# until LIBGFX has a V2 driver (Stage 7) it stops at its readiness check and says so.
+bench-emulator-v2: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+	CONS32_EMULATOR_GRAPHICS=v2 build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
 
 # The same workloads with 30 frames each traced edge by edge for the free-edge run lengths.
 bench-bus-idle: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img

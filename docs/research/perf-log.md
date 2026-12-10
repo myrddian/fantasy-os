@@ -2808,6 +2808,14 @@ Stages 1 and 2 add the display layout table, the V2 device beside V1, the CPU bu
 
 **Emulator** (`make test-emulator-performance`, host load average about 3): Robo-Soccer duel 89.12 MHz (3.27 ms p99), the panel 91.32 MHz (3.14 ms p99), against 88.52 and 92.28 MHz before the work. Within the host's few-percent variation, so no measurable cost.
 
+## 2026-12-11: Graphics V2 stage 6 host tools on V1 machines (branch claude/graphics-v2-impl)
+
+Stage 6 changes only host code: shared options, the monitor, MCP, desktop and debugger views, and the bench's `CONS32_EMULATOR_GRAPHICS` selection (V1 unless set). It adds no per-edge work.
+
+**Emulator** (`make test-emulator-performance`, host load average 4 to 6): Robo-Soccer duel 81.93 MHz (3.85 ms p99) on the first run after the build and 82.16, 87.31 and 86.98 MHz on three reruns; the panel 89.11 MHz (3.29 ms p99) and 87.20, 89.95 and 89.69 MHz. The figures before the stage (the stages 1 and 2 entry above) are 89.12 and 91.32 MHz. The slow runs came with other sessions' load and were not repeated on a quiet host; the first run after a build is the slowest, and the later runs are within about 2 % of the earlier figures.
+
+**V2** (`make bench-emulator-v2`): both machines are created with 53,603,200 device bytes and the kernel runs its 360 warm-up vblanks without a fault. Neither workload publishes a frame, as LIBGFX has no V2 driver, so the bench exits 1 with "V2 workloads need the LIBGFX V2 driver (Stage 7)". There is no V2 figure yet.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

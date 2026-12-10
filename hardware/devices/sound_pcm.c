@@ -4,6 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
+#include "graphics_layout.h"
 #include "sound_pcm.h"
 
 #include "sound_internal.h"
@@ -17,12 +18,12 @@ _Static_assert(SOUND_PCM_OFFSET + 4 * (PCM_DATA + SOUND_PCM_WORDS) <= CONS32_DEV
 
 static uint32_t pcm_read(const uint8_t *state, uint32_t word)
 {
-    return le_read(state + SOUND_PCM_OFFSET + 4 * word);
+    return le_read(state + graphics_layout(state)->seq_device + 4 * word);
 }
 
 static void pcm_write(uint8_t *state, uint32_t word, uint32_t value)
 {
-    le_write(state + SOUND_PCM_OFFSET + 4 * word, value);
+    le_write(state + graphics_layout(state)->seq_device + 4 * word, value);
 }
 
 uint32_t sound_pcm_sample(const uint8_t *state)
@@ -79,7 +80,8 @@ void sound_pcm_miss(uint8_t *state)
 
 void sound_pcm_clear(uint8_t *state)
 {
-    memset(state + SOUND_PCM_OFFSET + 4 * PCM_SLOT, 0, 4 * (PCM_DATA + SOUND_PCM_WORDS - PCM_SLOT));
+    uint8_t *words = state + graphics_layout(state)->seq_device;
+    memset(words + 4 * PCM_SLOT, 0, 4 * (PCM_DATA + SOUND_PCM_WORDS - PCM_SLOT));
 }
 
 void sound_pcm_advance(uint8_t *state)

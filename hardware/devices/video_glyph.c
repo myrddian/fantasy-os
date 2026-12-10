@@ -4,6 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
+#include "graphics_layout.h"
 #include "video_internal.h"
 
 #include <string.h>
@@ -61,9 +62,9 @@ void cons32_video_glyph_reset(uint8_t *state)
         video_write(state, (enum video_word)(VIDEO_GLYPH_CONTROL + i), 0);
         video_write(state, (enum video_word)(VIDEO_DISPLAY_GLYPH_CONTROL + i), 0);
     }
-    memset(state + CONS32_GLYPH_MAP_OFFSET, 0, CONS32_GLYPH_MAP_BYTES);
-    memset(state + CONS32_GLYPH_RAM_OFFSET, 0, CONS32_GLYPH_RAM_BYTES);
-    memcpy(state + CONS32_GLYPH_RAM_OFFSET, text_boot_font(), CONS32_FONT_BYTES);
+    memset(state + graphics_layout(state)->glyph_map, 0, CONS32_GLYPH_MAP_BYTES);
+    memset(state + graphics_layout(state)->glyph_ram, 0, CONS32_GLYPH_RAM_BYTES);
+    memcpy(state + graphics_layout(state)->glyph_ram, text_boot_font(), CONS32_FONT_BYTES);
 }
 
 bool video_glyph_frame_from(const uint8_t *state, const uint32_t words[3], VideoGlyphFrame *frame)
@@ -76,8 +77,8 @@ bool video_glyph_frame_from(const uint8_t *state, const uint32_t words[3], Video
     /* Size 0 is 8 x 16, 1 is 8 x 8 and 2 is 16 x 16. A 16-pixel row is two bytes. */
     uint32_t size = control >> 1;
     uint32_t origin = words[2];
-    frame->map = state + CONS32_GLYPH_MAP_OFFSET;
-    frame->glyphs = state + CONS32_GLYPH_RAM_OFFSET;
+    frame->map = state + graphics_layout(state)->glyph_map;
+    frame->glyphs = state + graphics_layout(state)->glyph_ram;
     frame->font = words[1];
     frame->cell_width = size == 2 ? 16 : 8;
     frame->cell_height = size == 1 ? 8 : 16;

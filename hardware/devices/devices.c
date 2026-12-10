@@ -29,6 +29,10 @@ void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes)
 {
     uint32_t disk_tag = reg_read(state, DISK_TAG);
     uint32_t disk_service = reg_read(state, DISK_SERVICE);
+    uint32_t config[5];
+    for (uint32_t i = 0; i < 5; i++) {
+        config[i] = reg_read(state, GRAPHICS_SELECT + i);
+    }
     for (uint32_t i = 0; i < CONS32_DISK_OFFSET; i++) {
         state[i] = 0;
     }
@@ -39,6 +43,9 @@ void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes)
     reg_write(state, DISK_TAG, disk_tag);
     reg_write(state, DISK_SERVICE, disk_service);
     reg_write(state, RAM_SIZE, ram_bytes);
+    for (uint32_t i = 0; i < 5; i++) {
+        reg_write(state, GRAPHICS_SELECT + i, config[i]);
+    }
     palette_reset(state + CONS32_PALETTE_OFFSET);
     text_reset(state);
     sound_reset(state);
@@ -54,7 +61,11 @@ uint32_t cons32_devices_valid(const uint8_t *state)
         reg_read(state, IRQ_ENABLE) > IRQ_MACHINE_MASK || !ram_size_valid(reg_read(state, RAM_SIZE))) {
         return 0;
     }
-    for (uint32_t index = RAM_SIZE + 1; index < INPUT_FIFO; index++) {
+    uint32_t config[5];
+    if (!cons32_devices_config(state, config)) {
+        return 0;
+    }
+    for (uint32_t index = VRAM_BYTES + 1; index < INPUT_FIFO; index++) {
         if (reg_read(state, index) != 0) {
             return 0;
         }

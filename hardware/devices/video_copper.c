@@ -4,6 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
+#include "graphics_layout.h"
 #include "video_copper.h"
 
 #include "video_internal.h"
@@ -27,7 +28,7 @@ static const enum video_word scene_words[COPPER_SCENE_TARGETS] = {
 static const uint8_t *copper_bank(const uint8_t *state, bool display, uint32_t select)
 {
     uint32_t bank = (display ? 2u : 0u) + ((select >> 1) & 1);
-    return state + CONS32_COPPER_BANK_OFFSET + bank * CONS32_COPPER_BANK_BYTES;
+    return state + graphics_layout(state)->copper_bank + bank * CONS32_COPPER_BANK_BYTES;
 }
 
 static uint32_t move_target(uint32_t code)
@@ -112,7 +113,7 @@ void video_copper_latch_display(uint8_t *state)
     VideoCopperScan scan =
         latch(state, true, select, VIDEO_DISPLAY_COPPER_EFFECTIVE, VIDEO_DISPLAY_COPPER_ERROR);
     if (scan.valid) {
-        memcpy(state + CONS32_COPPER_PALETTE_OFFSET, state + CONS32_PALETTE_OFFSET,
+        memcpy(state + graphics_layout(state)->copper_palette, state + CONS32_PALETTE_OFFSET,
                VIDEO_PALETTE_BYTES);
     }
 }

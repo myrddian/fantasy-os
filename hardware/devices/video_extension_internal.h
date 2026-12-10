@@ -7,6 +7,7 @@
 #ifndef CONS32_VIDEO_EXTENSION_INTERNAL_H
 #define CONS32_VIDEO_EXTENSION_INTERNAL_H
 
+#include "graphics_layout.h"
 #include "internal.h"
 
 enum video_extension_word {
@@ -90,13 +91,13 @@ typedef struct {
 
 static inline uint32_t video_extension_read(const uint8_t *state, enum video_extension_word word)
 {
-    return le_read(state + CONS32_VIDEO_EXTENSION_OFFSET + 4 * word);
+    return le_read(state + graphics_layout(state)->extension + 4 * word);
 }
 
 static inline void video_extension_write(uint8_t *state, enum video_extension_word word,
                                          uint32_t value)
 {
-    le_write(state + CONS32_VIDEO_EXTENSION_OFFSET + 4 * word, value);
+    le_write(state + graphics_layout(state)->extension + 4 * word, value);
 }
 
 VideoSurfaceRegion video_surface_region(enum video_surface surface);

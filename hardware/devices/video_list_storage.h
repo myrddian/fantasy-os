@@ -7,6 +7,7 @@
 #ifndef CONS32_VIDEO_LIST_STORAGE_H
 #define CONS32_VIDEO_LIST_STORAGE_H
 
+#include "graphics_layout.h"
 #include "internal.h"
 #include "sound_pcm.h"
 
@@ -36,12 +37,12 @@ typedef struct {
 
 static inline uint32_t video_list_read(const uint8_t *state, enum video_list_word word)
 {
-    return le_read(state + SOUND_PCM_OFFSET + 4 * word);
+    return le_read(state + graphics_layout(state)->seq_device + 4 * word);
 }
 
 static inline void video_list_write(uint8_t *state, enum video_list_word word, uint32_t value)
 {
-    le_write(state + SOUND_PCM_OFFSET + 4 * word, value);
+    le_write(state + graphics_layout(state)->seq_device + 4 * word, value);
 }
 
 static inline bool video_list_owner_matches(VideoListOwner first, VideoListOwner second)

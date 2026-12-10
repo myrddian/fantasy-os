@@ -4,6 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
+#include "graphics_layout.h"
 #include "video_internal.h"
 
 #include "video_extension_internal.h"
@@ -151,12 +152,13 @@ static void compose_planes(const uint8_t *state, const uint8_t *raster, uint8_t 
     display_begin(state, &display, width, height);
     VideoCopperCursor cursor = video_copper_begin(state, true);
     const uint8_t *raster_palette = state + CONS32_PALETTE_OFFSET;
-    const uint8_t *scene_palette = state + CONS32_SCENE_PALETTE_OFFSET + VIDEO_PALETTE_BYTES;
+    const GraphicsLayout *layout = graphics_layout(state);
+    const uint8_t *scene_palette = state + layout->scene_palette + VIDEO_PALETTE_BYTES;
     uint8_t raster_overrides[VIDEO_PALETTE_BYTES];
     uint8_t scene_overrides[VIDEO_PALETTE_BYTES];
     uint8_t region_row[CONS32_HIRES_WIDTH];
     if (cursor.bank != NULL) {
-        memcpy(raster_overrides, state + CONS32_COPPER_PALETTE_OFFSET, VIDEO_PALETTE_BYTES);
+        memcpy(raster_overrides, state + layout->copper_palette, VIDEO_PALETTE_BYTES);
         memcpy(scene_overrides, scene_palette, VIDEO_PALETTE_BYTES);
         raster_palette = raster_overrides;
         scene_palette = scene_overrides;

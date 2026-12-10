@@ -338,9 +338,15 @@ test-disk: build/cons32-disk
 	$(ODIN) test toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/disk-test
 	sh tests/integration/disk.sh build/cons32-disk
 
-test-devices: build/device-tests build/sound-tests build/video-tests build/cons32-monitor \
-              build/cons32-mcp build/devices-demo.c32n
+GFX2_TEST_SOURCES = $(wildcard tests/components/gfx2_*.c)
+
+build/gfx2-tests: $(GFX2_TEST_SOURCES) tests/components/gfx2_test.h build/libcons32.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(GFX2_TEST_SOURCES) build/libcons32.a -o $@
+
+test-devices: build/device-tests build/sound-tests build/video-tests build/gfx2-tests \
+              build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 	build/device-tests
+	build/gfx2-tests
 	build/sound-tests
 	build/video-tests
 	sh tests/integration/devices.sh build/cons32-monitor build/cons32-mcp build/devices-demo.c32n

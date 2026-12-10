@@ -33,6 +33,11 @@ enum register_index {
     IRQ_PENDING,
     IRQ_ENABLE,
     RAM_SIZE,
+    GRAPHICS_SELECT,
+    TRAM_INPUT_BYTES,
+    TRAM_MAP_BYTES,
+    TRAM_OUTPUT_BYTES,
+    VRAM_BYTES,
     INPUT_FIFO = 32,
     REGISTER_WORDS = 64
 };

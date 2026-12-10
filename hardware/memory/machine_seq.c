@@ -6,6 +6,7 @@
 
 #include "cons32_machine.h"
 
+#include "../devices/graphics_layout.h"
 #include "../devices/internal.h"
 #include "../devices/sound_pcm.h"
 #include "../devices/video_list_storage.h"
@@ -18,7 +19,7 @@ static bool unused_device_words_clear(const uint8_t *devices)
 {
     for (uint32_t i = 281; i < CONS32_SEQ_DEVICE_WORDS; i++) {
         if ((i < VIDEO_LIST_STAGE_VALUES || i >= VIDEO_LIST_STAGE_VALUES + VIDEO_LIST_STAGE_WORDS) &&
-            le_read(devices + CONS32_SEQ_DEVICE_OFFSET + 4 * i) != 0) {
+            le_read(devices + graphics_layout(devices)->seq_device + 4 * i) != 0) {
             return false;
         }
     }

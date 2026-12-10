@@ -4,6 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
+#include "graphics_layout.h"
 #include "video_regions.h"
 
 #include <string.h>
@@ -12,8 +13,6 @@
  * vertical blank copies it to the display table that composition reads. Every word value is
  * accepted: whether a region shows is decided from its words on each row (ruling B-R4). */
 
-#define REGION_DISPLAY_OFFSET (CONS32_REGION_OFFSET + 4 * VIDEO_REGION_WORDS)
-
 bool video_region_register(uint32_t offset)
 {
     return offset >= VIDEO_REGION_BASE && offset < VIDEO_REGION_END && (offset & 3) == 0;
@@ -21,12 +20,12 @@ bool video_region_register(uint32_t offset)
 
 uint32_t video_region_peek(const uint8_t *state, uint32_t offset)
 {
-    return le_read(state + CONS32_REGION_OFFSET + (offset - VIDEO_REGION_BASE));
+    return le_read(state + graphics_layout(state)->region + (offset - VIDEO_REGION_BASE));
 }
 
 uint64_t video_region_write(uint8_t *state, uint32_t offset, uint32_t value)
 {
-    le_write(state + CONS32_REGION_OFFSET + (offset - VIDEO_REGION_BASE), value);
+    le_write(state + graphics_layout(state)->region + (offset - VIDEO_REGION_BASE), value);
     return CONS32_BUS_READY;
 }
 
@@ -34,14 +33,15 @@ uint64_t video_region_write(uint8_t *state, uint32_t offset, uint32_t value)
 void video_region_reset(uint8_t *state)
 {
     const uint32_t identity_size = (CONS32_HIRES_HEIGHT << 16) | CONS32_HIRES_WIDTH;
-    memset(state + CONS32_REGION_OFFSET, 0, CONS32_REGION_BYTES);
-    le_write(state + CONS32_REGION_OFFSET + 4, identity_size);
-    le_write(state + REGION_DISPLAY_OFFSET + 4, identity_size);
+    memset(state + graphics_layout(state)->region, 0, CONS32_REGION_BYTES);
+    le_write(state + graphics_layout(state)->region + 4, identity_size);
+    le_write(state + graphics_layout(state)->region + 4 * VIDEO_REGION_WORDS + 4, identity_size);
 }
 
 void video_region_vblank(uint8_t *state)
 {
-    memcpy(state + REGION_DISPLAY_OFFSET, state + CONS32_REGION_OFFSET, 4 * VIDEO_REGION_WORDS);
+    uint8_t *working = state + graphics_layout(state)->region;
+    memcpy(working + 4 * VIDEO_REGION_WORDS, working, 4 * VIDEO_REGION_WORDS);
 }
 
 static VideoRasterRegion region_decode(const uint32_t *words)
@@ -90,7 +90,8 @@ void video_region_begin(const uint8_t *state, VideoRegionTable *table, uint32_t 
                         uint32_t height)
 {
     for (uint32_t i = 0; i < VIDEO_REGION_WORDS; i++) {
-        table->words[i] = le_read(state + REGION_DISPLAY_OFFSET + 4 * i);
+        const uint8_t *display = state + graphics_layout(state)->region + 4 * VIDEO_REGION_WORDS;
+        table->words[i] = le_read(display + 4 * i);
     }
     table->raster_width = width;
     table->raster_height = height;

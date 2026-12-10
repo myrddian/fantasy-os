@@ -69,6 +69,25 @@
 #define CONS32_SEQ_DEVICE_OFFSET (CONS32_REGION_OFFSET + CONS32_REGION_BYTES)
 #define CONS32_SEQ_DEVICE_WORDS UINT32_C(640)
 #define CONS32_DEVICE_BYTES (CONS32_SEQ_DEVICE_OFFSET + 4 * CONS32_SEQ_DEVICE_WORDS)
+/* Machine configuration (C/Odin ABI v22). A zero selection word is a V1 machine. */
+#define CONS32_GRAPHICS_V1 UINT32_C(1)
+#define CONS32_GRAPHICS_V2 UINT32_C(2)
+/* Payload v11 part 2, the Graphics V2 layout. TRAM and VRAM follow at size-dependent offsets. */
+#define CONS32_V2_VIDEO_OFFSET CONS32_VIDEO_OFFSET
+#define CONS32_V2_EXTENSION_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(256))
+#define CONS32_V2_SCENE_PALETTE_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(384))
+#define CONS32_V2_COPPER_PALETTE_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(2432))
+#define CONS32_V2_COPPER_BANK_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(3456))
+#define CONS32_V2_GLYPH_MAP_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(36224))
+#define CONS32_V2_GLYPH_RAM_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(85376))
+#define CONS32_V2_REGION_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(118144))
+#define CONS32_V2_SEQ_DEVICE_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(118656))
+#define CONS32_V2_GFX_WORDS_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(121216))
+#define CONS32_V2_GFX_WORDS UINT32_C(256)
+#define CONS32_V2_BANK_SETS_OFFSET (CONS32_V2_VIDEO_OFFSET + UINT32_C(122240))
+#define CONS32_V2_SET_BYTES UINT32_C(20480)
+#define CONS32_V2_LIST_BYTES UINT32_C(4096)
+#define CONS32_DEVICE_V2_BASE_BYTES (CONS32_V2_VIDEO_OFFSET + UINT32_C(183680))
 #define CONS32_GFX_BASE UINT32_C(0xf0100000)
 #define CONS32_GFX_END UINT32_C(0xf0300000)
 #define CONS32_VIDEO_BASE UINT32_C(0xf005c000)
@@ -79,6 +98,15 @@
 #define CONS32_COMPOSE_MAX_BYTES (UINT32_C(3) * CONS32_HIRES_BYTES)
 #define CONS32_SPRITE_BUDGET UINT32_C(393216)
 
+/* Configuration (C/Odin ABI v22). Bytes is 0 for an invalid configuration. Configure writes a
+ * configuration into zeroed storage once, before the first reset, and returns its size. */
+uint32_t cons32_devices_bytes(uint32_t graphics, uint32_t tram_input, uint32_t tram_map,
+                              uint32_t tram_output, uint32_t vram);
+uint32_t cons32_devices_configure(uint8_t *state, uint32_t capacity, uint32_t graphics,
+                                  uint32_t tram_input, uint32_t tram_map,
+                                  uint32_t tram_output, uint32_t vram);
+/* Writes the five configuration words, selection first, and returns 1, or returns 0. */
+uint32_t cons32_devices_config(const uint8_t *state, uint32_t *words);
 /* Device state is a canonical byte array of CONS32_DEVICE_BYTES bytes. */
 /* Zero-initialize storage at cold creation. Reset preserves the disk and sample RAM. */
 /* ram_bytes is the size RAM_SIZE reports, a valid RAM size of cons32.h. */

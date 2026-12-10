@@ -4,6 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
+#include "graphics_layout.h"
 #include "video_internal.h"
 
 #include "video_blit.h"
@@ -27,8 +28,8 @@ void video_reset(uint8_t *state)
     video_write(state, VIDEO_DISPLAY_CLIP_SIZE, clip_size);
     video_write(state, VIDEO_BACK_SIZE, scene_size);
     video_write(state, VIDEO_FRONT_SIZE, scene_size);
-    palette_reset(state + CONS32_SCENE_PALETTE_OFFSET);
-    palette_reset(state + CONS32_SCENE_PALETTE_OFFSET + VIDEO_PALETTE_BYTES);
+    palette_reset(state + graphics_layout(state)->scene_palette);
+    palette_reset(state + graphics_layout(state)->scene_palette + VIDEO_PALETTE_BYTES);
     cons32_video_glyph_reset(state);
     video_region_reset(state);
 }
@@ -89,7 +90,7 @@ static void vertical_blank(uint8_t *state, bool list_enabled, uint32_t draw_pins
     video_glyph_vblank(state);
     video_region_vblank(state);
 
-    uint8_t *palette = state + CONS32_SCENE_PALETTE_OFFSET;
+    uint8_t *palette = state + graphics_layout(state)->scene_palette;
     memcpy(palette + VIDEO_PALETTE_BYTES, palette, VIDEO_PALETTE_BYTES);
     video_copper_latch_display(state);
 

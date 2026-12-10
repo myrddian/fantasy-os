@@ -17,6 +17,14 @@ codes of [v6](memory-v6.md) carry forward. So do the edge phases, issue priority
 of [v8](memory-v8.md), except where this document changes them. The CPU remains the only bus master.
 [Peripherals v14](../devices/mmio-v14.md) specifies the devices behind the new ranges.
 
+## Applicability
+
+This version is the bus contract of a machine configured with the **V2 graphics device**. Until the
+cut-over in [ADR 0038 §7](../../docs/adr/0038-graphics-v2-contract.md#7-software-owner), a machine
+configured with the V1 device keeps [bus memory v8](memory-v8.md) unchanged. The selection is fixed
+per machine, as described in [peripherals v14](../devices/mmio-v14.md#device-selection). After the
+cut-over, this version is the only bus contract.
+
 ## Two memory pools
 
 The machine has two memory pools. No transaction crosses from one to the other.
@@ -200,6 +208,7 @@ access could meet a Blitter operand lock on CPU-mapped graphics memory. No such 
 | R5 | The upload window is a 64 KiB write-only range at `F0270000` whose address bits are ignored, so block-store instructions that advance their destination can fill it |
 | R6 | The certified graphics retry and LOCK_WAIT are retired, because no CPU-mapped surface can hold a Blitter lock |
 | R7 | `REFRESH_AGE` is architectural state. Refresh issued while the guest clock does not advance is physical and unmodelled |
+| R8 | The two-pool timing, including the refresh rule, applies only to V2-configured machines until the cut-over. V1 machines keep v8 timing |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

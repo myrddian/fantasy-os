@@ -25,6 +25,22 @@ All numbers are unsigned 32-bit little-endian words unless stated otherwise. Off
 hexadecimal. "The tick" is the video tick of an advancing edge, which runs after that edge's bus
 transaction and CPU step, as in every earlier version.
 
+## Device selection
+
+Until the cut-over in [ADR 0038 §7](../../docs/adr/0038-graphics-v2-contract.md#7-software-owner),
+a machine configuration selects exactly one graphics device:
+
+| Configuration | Bus | Peripherals | Graphics device |
+| --- | --- | --- | --- |
+| **V1** | [Bus memory v8](../bus/memory-v8.md) | [Peripherals v13](mmio-v13.md) | The V1 scene engine, Blitter and buffered rasters |
+| **V2** | [Bus memory v9](../bus/memory-v9.md) | Peripherals v14, this document | The Graphics V2 device |
+
+- **The selection is fixed for the life of a machine.** It is chosen when the machine is created and is recorded in snapshots. A snapshot is refused by a machine with the other selection.
+- **Both devices are never present together,** because their address maps overlap.
+- **Every device outside graphics** behaves identically under both selections.
+- **Detection.** Bit 3 of [SYSTEM_FEATURES](mmio-v12-system.md) is 1 on a V2 machine and 0 on a V1 machine (*ruling R10*). libgfx reads it when a session opens and binds its V1 or V2 driver.
+- **At the cut-over** the V1 selection is removed, and this document's contract becomes the only one.
+
 ## Machine parameters
 
 Four read-only registers report the sizes of the graphics memories, as `RAM_SIZE` reports RAM
@@ -323,8 +339,9 @@ Snapshot contents are left to snapshot format v19.
 | R5 | While a frame is RUNNING, the Display Copper selection is not latched, so the list that goes live is the one selected when the frame is published. Every other display latch stays on every vertical blank |
 | R6 | The start interrupt is source 9 and rises at every frame start, including a restart of the same list |
 | R7 | GFX_CONTROL has a ONCE bit beside STOP |
-| R8 | The V1 scene, Blitter, queue and buffered-raster registers are retired from the guest map. The V1 renderer survives only behind libgfx and as the differential oracle |
+| R8 | The V1 scene, Blitter, queue and buffered-raster registers are retired from the V2 guest map. Until the cut-over, the V1 device remains available as the other machine selection, behind libgfx's V1 driver, and serves as the differential oracle |
 | R9 | Reset display bindings and the zero-filled VRAM and TRAM are as stated under [Reset](#reset-and-device-state) |
+| R10 | SYSTEM_FEATURES bit 3 reports the V2 device. The machine selection is fixed per machine and recorded in snapshots |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

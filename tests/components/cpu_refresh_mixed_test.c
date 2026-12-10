@@ -15,8 +15,6 @@
  */
 
 #define EDGES UINT32_C(100000)
-#define OP_LOAD 0x0c
-#define DATA_WORD UINT32_C(0x40)
 #define STORE_WORD UINT32_C(0x200)
 
 static Microinstruction memory_word(uint32_t a, uint32_t m, uint32_t mem, uint32_t dest)
@@ -30,7 +28,7 @@ static void microcode_mix(Program *program)
 {
     program_init(program);
     emit(program, to(word(ALU_NOT, L_A, 255, M_ZERO), DEST_M_SPACE, 15));
-    emit_constant(program, 0, DATA_WORD);
+    emit_constant(program, 0, REFRESH_DATA_WORD);
     emit_constant(program, 2, CONS32_ROM_BASE);
     emit_constant(program, 3, STORE_WORD);
     uint32_t loop = emit(program, memory_word(0, M_ZERO, MEM_LOAD, 1));
@@ -39,26 +37,6 @@ static void microcode_mix(Program *program)
     emit(program, memory_word(2, M_ZERO, MEM_LOAD, 5));
     emit(program, to(word(ALU_PASS_L, L_A, 1, M_ZERO), DEST_A, 6));
     emit(program, (Microinstruction){.seq = SEQ_JUMP, .cond = COND_ALWAYS, .target = loop});
-}
-
-static void native_mix(Program *program)
-{
-    native_init(program, false, false);
-    lit_handler(program);
-    add_handler(program);
-    jmp_handler(program);
-    Microinstruction load = to(word(ALU_PASS_L, L_TOS, 0, M_ZERO), DEST_M_SPACE, DEST_TOS);
-    load.mem = MEM_LOAD;
-    handler(program, OP_LOAD, native(load));
-    halt_handler(program);
-}
-
-static void native_code(Bench *bench)
-{
-    const uint16_t code[] = {SHORT_SLOT(OP_LIT, 0), SHORT_SLOT(OP_LIT, DATA_WORD), OP_LOAD, OP_ADD,
-                             LONG_SLOTS(OP_JMP, 2)};
-    poke_slots(bench, 0, code, sizeof code / sizeof *code);
-    poke(bench, DATA_WORD, 3);
 }
 
 /* Steps EDGES edges and checks every refresh edge against the last one. Returns the count. */
@@ -98,8 +76,8 @@ static void mixed(const Program *program, bool with_native)
     refresh_bench(&step, program, 9);
     refresh_bench(&run, program, 9);
     if (with_native) {
-        native_code(&step);
-        native_code(&run);
+        refresh_native_code(&step);
+        refresh_native_code(&run);
     }
     uint32_t refreshes = spacing(&step);
     assert(refreshes >= EDGES / 115);
@@ -117,7 +95,7 @@ static void refresh_min_spacing(void)
     Program program;
     microcode_mix(&program);
     mixed(&program, false);
-    native_mix(&program);
+    refresh_native_mix(&program);
     mixed(&program, true);
 }
 

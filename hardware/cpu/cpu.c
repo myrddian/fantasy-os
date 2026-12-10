@@ -44,7 +44,12 @@ uint32_t cons32_cpu_configure(void *state, uint32_t bus_contract)
     if (bus_contract != 8 && bus_contract != 9) {
         return 0;
     }
-    cpu->bus_contract_9 = bus_contract == 9;
+    bool contract_9 = bus_contract == 9;
+    /* REFRESH_AGE is 0 under contract 8 and starts from 0 under a new contract 9. */
+    if (contract_9 != cpu->bus_contract_9) {
+        cpu->refresh_age = 0;
+    }
+    cpu->bus_contract_9 = contract_9;
     return 1;
 }
 

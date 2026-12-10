@@ -61,6 +61,31 @@ static inline uint32_t refresh_load_loop(Program *program, uint32_t address)
     return emit(program, load);
 }
 
+#define REFRESH_OP_LOAD 0x0c
+#define REFRESH_DATA_WORD UINT32_C(0x40)
+
+/* A native interpreter with LIT, ADD, JMP, a LOAD of TOS and HALT. */
+static inline void refresh_native_mix(Program *program)
+{
+    native_init(program, false, false);
+    lit_handler(program);
+    add_handler(program);
+    jmp_handler(program);
+    Microinstruction load = to(word(ALU_PASS_L, L_TOS, 0, M_ZERO), DEST_M_SPACE, DEST_TOS);
+    load.mem = MEM_LOAD;
+    handler(program, REFRESH_OP_LOAD, native(load));
+    halt_handler(program);
+}
+
+/* A native loop whose prefetch stream shares the bus with one RAM load per pass. */
+static inline void refresh_native_code(Bench *bench)
+{
+    const uint16_t code[] = {SHORT_SLOT(OP_LIT, 0), SHORT_SLOT(OP_LIT, REFRESH_DATA_WORD),
+                             REFRESH_OP_LOAD, OP_ADD, LONG_SLOTS(OP_JMP, 2)};
+    poke_slots(bench, 0, code, sizeof code / sizeof *code);
+    poke(bench, REFRESH_DATA_WORD, 3);
+}
+
 static inline void refresh_bench(Bench *bench, const Program *program, uint32_t contract)
 {
     bench_init(bench, program);

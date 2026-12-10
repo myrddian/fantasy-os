@@ -40,6 +40,7 @@ void test_cpu_gfx2_quiet(void);
 void test_cpu_contract(void);
 void test_cpu_refresh(void);
 void test_cpu_refresh_mixed(void);
+void test_cpu_refresh_list(void);
 void test_cpu_list_console(void);
 void test_bus(void);
 void test_stack(void);

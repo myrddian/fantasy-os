@@ -75,6 +75,26 @@ static void contract_8_snapshot_unchanged(void)
     bench_free(&bench);
 }
 
+/* REFRESH_AGE is always 0 under contract 8: a change of contract zeroes it, a repeat keeps it. */
+static void contract_change_zeroes_refresh_age(void)
+{
+    Bench bench;
+    video_list_bench(&bench);
+    Cpu *cpu = bench.cpu;
+    assert(cons32_cpu_configure(cpu, 9) == 1);
+    cpu->refresh_age = 50;
+    assert(cons32_cpu_configure(cpu, 9) == 1);
+    assert(cpu->refresh_age == 50);
+    assert(cons32_cpu_configure(cpu, 7) == 0);
+    assert(cpu->refresh_age == 50);
+    assert(cons32_cpu_configure(cpu, 8) == 1);
+    assert(cpu->refresh_age == 0);
+    cpu->refresh_age = 0;
+    assert(cons32_cpu_configure(cpu, 9) == 1);
+    assert(cpu->refresh_age == 0);
+    bench_free(&bench);
+}
+
 static void agreement_with_devices(void)
 {
     Bench bench;
@@ -100,5 +120,6 @@ void test_cpu_contract(void)
     rejects_other_values();
     reset_and_load_keep_it();
     contract_8_snapshot_unchanged();
+    contract_change_zeroes_refresh_age();
     agreement_with_devices();
 }

@@ -35,18 +35,21 @@ static inline bool refresh_gate(Cpu *cpu, bool latch_free)
 /*
  * After the step of an advancing edge. forced is refresh_gate's result and bus_free_edge says
  * nothing was presented on the edge and nothing was latched by it. A refresh edge zeroes the
- * age; any other advancing edge adds one. Stage 5 counts refresh and stall edges here.
+ * age; any other advancing edge adds one. Returns whether the edge is a refresh edge, on which
+ * the sequencer latches nothing. Stage 5 counts refresh and stall edges here.
  */
-static inline void refresh_settle(Cpu *cpu, bool forced, bool bus_free_edge)
+static inline bool refresh_settle(Cpu *cpu, bool forced, bool bus_free_edge)
 {
     if (!cpu->bus_contract_9) {
-        return;
+        return false;
     }
     if (forced) {
         cpu->list_bus.deny &= ~(uint32_t)REFRESH_DENY;
     }
     uint32_t age = cpu->refresh_age + 1;
-    cpu->refresh_age = forced || (bus_free_edge && age >= REFRESH_MIN) ? 0 : age;
+    bool refresh = forced || (bus_free_edge && age >= REFRESH_MIN);
+    cpu->refresh_age = refresh ? 0 : age;
+    return refresh;
 }
 
 /*

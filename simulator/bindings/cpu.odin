@@ -134,6 +134,8 @@ foreign cons32 {
 	cons32_cpu_abi_version   :: proc "c" () -> u32 ---
 	cons32_cpu_size          :: proc "c" () -> u32 ---
 	cons32_cpu_alignment     :: proc "c" () -> u32 ---
+	// Resets the architectural state and keeps the control store and the bus contract.
+	cons32_cpu_reset         :: proc "c" (state: rawptr) ---
 	// The bus contract, 8 or 9. Returns 0 for any other value and changes nothing.
 	cons32_cpu_configure     :: proc "c" (state: rawptr, bus_contract: u32) -> u32 ---
 	cons32_cpu_tick_bus      :: proc "c" (state: rawptr, response: u64) -> Event ---

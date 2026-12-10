@@ -121,7 +121,7 @@ legacy_files_restore :: proc(t: ^testing.T) {
 	}
 }
 
-@(private = "file")
+@(private)
 expect_refused :: proc(t: ^testing.T, fork: ^Machine, data: []byte, what: string) {
 	before := make([]byte, snapshot_size(fork))
 	defer delete(before)
@@ -134,7 +134,7 @@ expect_refused :: proc(t: ^testing.T, fork: ^Machine, data: []byte, what: string
 }
 
 // Sets one u32 of the image, expects the refusal and puts the old value back.
-@(private = "file")
+@(private)
 refuse_word :: proc(t: ^testing.T, fork: ^Machine, data: []byte, offset: int, value: u32, what: string) {
 	old, _ := endian.get_u32(data[offset:][:4], .Little)
 	endian.put_u32(data[offset:][:4], .Little, value)

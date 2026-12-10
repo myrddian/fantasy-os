@@ -9,39 +9,14 @@ package machine
 import "core:encoding/endian"
 import cpu "cons32:simulator/bindings"
 
-// The machine configuration of snapshot format v19 (spec/snapshots/format-v19.md, File layout):
-// the graphics selection G and the sizes I, M, O and V, five words after R in the header, and the
-// sizes they give.
+// The machine configuration (config.odin) in snapshot format v19 (spec/snapshots/format-v19.md,
+// File layout): the graphics selection G and the sizes I, M, O and V, five words after R in the
+// header, and general register words 25 to 29 of the device payload.
 
 // File offset of G. I, M, O and V follow it, and the CPU block follows V.
 SNAPSHOT_CONFIG_START :: 12
 @(private = "file")
 CONFIG_WORDS :: 5
-
-Machine_Config :: struct {
-	// cpu.GRAPHICS_V1 or cpu.GRAPHICS_V2.
-	graphics:    u32,
-	// Bytes of input TRAM, map RAM, each output band buffer and VRAM. All zero for V1.
-	tram_input:  u32,
-	tram_map:    u32,
-	tram_output: u32,
-	vram:        u32,
-}
-
-V1_CONFIG :: Machine_Config{graphics = cpu.GRAPHICS_V1}
-
-// The size of the device array for a configuration, or 0 when the configuration is not valid.
-config_device_bytes :: proc(config: Machine_Config) -> int {
-	return int(
-		cpu.cons32_devices_bytes(
-			config.graphics,
-			config.tram_input,
-			config.tram_map,
-			config.tram_output,
-			config.vram,
-		),
-	)
-}
 
 // The configuration a snapshot states, from its first bytes. A file older than v19 holds a V1
 // machine and has no configuration words. False when the data is too short or the configuration

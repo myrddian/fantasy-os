@@ -23,6 +23,8 @@ Machine :: struct {
 	allocator: runtime.Allocator,
 	// The RAM size in bytes, len(ram), fixed for the machine's life (ram_size.odin).
 	ram_bytes: u32,
+	// The graphics selection and sizes given to init (config.odin), fixed for the machine's life.
+	config:    Machine_Config,
 	// Debugger state (debug.odin). Not part of the machine: reset and snapshots leave it alone.
 	breakpoints: Breakpoints,
 	// Native dispatch observations for the current CPU run, outside saved machine state.
@@ -102,40 +104,73 @@ Run_Result :: struct {
 	state:   State,
 }
 
-// Creates a machine with ram_bytes of RAM, a size that ram_size_valid accepts.
-init :: proc(machine: ^Machine, allocator := context.allocator, ram_bytes: u32 = cpu.RAM_BYTES) -> bool {
+// Creates a machine with ram_bytes of RAM, a size that ram_size_valid accepts, and the given
+// configuration, V1 unless one is given. It follows the order of creation of ABI v22: the CPU is
+// reset and given the configuration's bus contract, and the device array is sized by the
+// configuration, zeroed, configured and reset. False, with nothing left allocated, on failure.
+init :: proc(
+	machine: ^Machine,
+	allocator := context.allocator,
+	ram_bytes: u32 = cpu.RAM_BYTES,
+	config := V1_CONFIG,
+) -> bool {
 	if cpu.cons32_cpu_abi_version() != cpu.ABI_VERSION || !ram_size_valid(ram_bytes) {
 		return false
 	}
+	device_bytes := config_device_bytes(config)
+	if device_bytes == 0 {
+		return false
+	}
+	machine^ = {allocator = allocator, ram_bytes = ram_bytes, config = config}
+	if !create_cpu(machine) || !create_devices(machine, device_bytes) || !reset(machine) {
+		destroy(machine)
+		return false
+	}
+	return true
+}
+
+// Allocates the CPU, RAM and ROM, then resets the CPU and sets its bus contract.
+@(private = "file")
+create_cpu :: proc(machine: ^Machine) -> bool {
+	allocator := machine.allocator
 	state, err := mem.alloc(int(cpu.cons32_cpu_size()), int(cpu.cons32_cpu_alignment()), allocator)
 	if err != nil {
 		return false
 	}
-	ram, ram_error := make([]byte, int(ram_bytes), allocator)
-	if ram_error != nil {
-		mem.free(state, allocator)
+	machine.cpu_state = state
+	ram_error, rom_error: runtime.Allocator_Error
+	machine.ram, ram_error = make([]byte, int(machine.ram_bytes), allocator)
+	machine.rom, rom_error = make([]byte, cpu.ROM_BYTES, allocator)
+	if ram_error != nil || rom_error != nil {
 		return false
 	}
-	rom, rom_error := make([]byte, cpu.ROM_BYTES, allocator)
-	if rom_error != nil {
-		delete(ram, allocator)
-		mem.free(state, allocator)
+	cpu.cons32_cpu_reset(state)
+	return cpu.cons32_cpu_configure(state, config_bus_contract(machine.config)) == 1
+}
+
+// Allocates zeroed device storage of the configuration's size, writes the configuration into it
+// once and resets it.
+@(private = "file")
+create_devices :: proc(machine: ^Machine, device_bytes: int) -> bool {
+	devices, err := make([]byte, device_bytes, machine.allocator)
+	if err != nil {
 		return false
 	}
-	devices, device_error := make([]byte, cpu.DEVICE_BYTES, allocator)
-	if device_error != nil {
-		delete(rom, allocator)
-		delete(ram, allocator)
-		mem.free(state, allocator)
+	machine.devices = devices
+	config := machine.config
+	configured := cpu.cons32_devices_configure(
+		&devices[0],
+		u32(device_bytes),
+		config.graphics,
+		config.tram_input,
+		config.tram_map,
+		config.tram_output,
+		config.vram,
+	)
+	if int(configured) != device_bytes {
 		return false
 	}
-	machine^ = {
-		cpu_state = state, ram = ram, rom = rom, devices = devices, allocator = allocator, ram_bytes = ram_bytes,
-	}
-	if !reset(machine) {
-		destroy(machine)
-		return false
-	}
+	cpu.cons32_devices_reset(&devices[0], machine.ram_bytes)
 	return true
 }
 
@@ -152,6 +187,7 @@ destroy :: proc(machine: ^Machine) {
 	machine^ = {}
 }
 
+// Resets the CPU and devices. The configuration and the bus contract are kept.
 reset :: proc(machine: ^Machine) -> bool {
 	machine.workspace_upload.active = false
 	program := boot_program()

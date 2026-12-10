@@ -275,8 +275,10 @@ interrupt_wait_snapshot_version_and_validation :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, save_snapshot(&system, snapshot))
 	before := inspect(&system)
-	delete(v12)
-	v12 = legacy_snapshot_fixture(snapshot, 12, 40_209_280)
+	// The boot-time v12 file with only its CPU block replaced by the waiting CPU's, so the refusal
+	// isolates the phase rule.
+	block := 8 * V15_CPU_WORDS
+	copy(v12[LEGACY_CPU_START:][:block], snapshot[SNAPSHOT_CPU_START:][:block])
 	testing.expect(t, !restore_snapshot(&system, v12), "v12 cannot encode an interrupt wait")
 	ie := SNAPSHOT_CPU_START + 8 * 37
 	endian.put_u64(snapshot[ie:][:8], .Little, 0)

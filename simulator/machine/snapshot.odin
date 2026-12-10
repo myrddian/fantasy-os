@@ -47,12 +47,12 @@ Snapshot_Layout :: struct {
 	version:                    u8,
 }
 
-// The snapshot size for this machine's RAM.
+// The snapshot size for this machine's RAM and configuration: 179,296 + R + the device bytes.
 snapshot_size :: proc(machine: ^Machine) -> int {
 	return SNAPSHOT_CPU_END + int(machine.ram_bytes) + cpu.ROM_BYTES + len(machine.devices)
 }
 
-// Writes a v19 image. Every machine is a V1 machine until the machine carries a configuration.
+// Writes a v19 image of the machine and its configuration.
 save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	if len(data) != snapshot_size(machine) {
 		return false
@@ -62,7 +62,7 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	cpu.cons32_cpu_save(machine.cpu_state, &words[0])
 	copy(data, string(SNAPSHOT_HEADER))
 	endian.put_u32(data[len(SNAPSHOT_HEADER):SNAPSHOT_CONFIG_START], .Little, machine.ram_bytes)
-	put_snapshot_config(data, V1_CONFIG)
+	put_snapshot_config(data, machine.config)
 	for word, index in words {
 		offset := SNAPSHOT_CPU_START + index * 8
 		endian.put_u64(data[offset:offset + 8], .Little, word)
@@ -74,12 +74,15 @@ save_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	return true
 }
 
-// Restores a v12 through v19 snapshot of a V1 machine with the machine's RAM size. A file older
-// than v19 is read as the v19 image of the same machine and is never rewritten. A rejected
-// snapshot leaves the machine unchanged.
+// Restores a v19 snapshot with the machine's RAM size and configuration, and on a V1 machine also
+// a v12 to v18 snapshot, which is read as the v19 image of the same machine and never rewritten.
+// A V2 machine refuses every file older than v19, since those hold V1 graphics. The order is that
+// of the plan: header and version, a configuration cons32_devices_bytes accepts, equality with
+// the machine's, the file length, the payload's configuration words, the staged CPU block, the
+// joint check and then the copy. A rejected snapshot leaves the machine unchanged.
 restore_snapshot :: proc(machine: ^Machine, data: []byte) -> bool {
 	layout, ok := snapshot_layout(data)
-	if !ok || layout.ram_bytes != machine.ram_bytes || layout.config != V1_CONFIG ||
+	if !ok || layout.ram_bytes != machine.ram_bytes || layout.config != machine.config ||
 	   len(data) != layout.size {
 		return false
 	}
@@ -162,15 +165,38 @@ snapshot_ram_mismatch :: proc(machine: ^Machine, data: []byte) -> string {
 	)
 }
 
-// R from the first twelve bytes of a snapshot of an accepted version, when it is a valid RAM size.
+// A message that names both configurations when the snapshot that starts with data is for a
+// machine of the other graphics selection or of other TRAM or VRAM sizes, or "" otherwise, also
+// when the file states no valid configuration. Allocated with context.temp_allocator.
+snapshot_config_mismatch :: proc(machine: ^Machine, data: []byte) -> string {
+	_, version_ok := snapshot_version(data)
+	config, config_ok := snapshot_config(data)
+	if !version_ok || !config_ok || config == machine.config {
+		return ""
+	}
+	return fmt.tprintf(
+		"snapshot graphics is %s but the machine is %s",
+		config_name(config),
+		config_name(machine.config),
+	)
+}
+
+// The version of a snapshot whose header is one the reader accepts.
 @(private = "file")
-snapshot_ram_bytes :: proc(data: []byte) -> (u32, bool) {
-	if len(data) < len(SNAPSHOT_HEADER) + 4 {
+snapshot_version :: proc(data: []byte) -> (u8, bool) {
+	if len(data) < len(SNAPSHOT_HEADER) {
 		return 0, false
 	}
 	version := data[4]
-	if string(data[:4]) != SNAPSHOT_HEADER[:4] || string(data[5:8]) != SNAPSHOT_HEADER[5:8] ||
-	   version < SNAPSHOT_OLDEST || version > SNAPSHOT_VERSION {
+	return version,
+		string(data[:4]) == SNAPSHOT_HEADER[:4] && string(data[5:8]) == SNAPSHOT_HEADER[5:8] &&
+		version >= SNAPSHOT_OLDEST && version <= SNAPSHOT_VERSION
+}
+
+// R from the first twelve bytes of a snapshot of an accepted version, when it is a valid RAM size.
+@(private = "file")
+snapshot_ram_bytes :: proc(data: []byte) -> (u32, bool) {
+	if _, ok := snapshot_version(data); !ok || len(data) < len(SNAPSHOT_HEADER) + 4 {
 		return 0, false
 	}
 	ram_bytes, _ := endian.get_u32(data[len(SNAPSHOT_HEADER):][:4], .Little)

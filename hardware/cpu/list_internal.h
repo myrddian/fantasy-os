@@ -52,6 +52,9 @@ bool list_config_conflicts(const ListConfig *config, const ListConfig *other);
 bool list_copy_valid(const ListConfig *config, const uint32_t *desc, bool graphics_v2);
 bool list_pair_valid(const ListChannel *channel, const uint32_t *words, uint32_t pc);
 bool list_move_valid(const ListConfig *config, uint32_t address, bool graphics_v2);
+/* list_request under an explicit selection, for validation that reads it from the devices. */
+bool list_request_for(const ListEngine *engine, uint32_t index, ListRequest *request,
+                      bool graphics_v2);
 void list_timing_arm(ListEngine *engine, uint32_t index, const ListDeviceView *now);
 void list_timing_tick(ListEngine *engine, uint64_t now);
 void list_next(ListChannel *channel, uint32_t pc);

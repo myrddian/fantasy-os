@@ -193,7 +193,7 @@ static bool request_matches(const ListRequest *saved, const ListRequest *made)
            saved->phase == made->phase && saved->generation == made->generation;
 }
 
-static bool latch_valid(const Cpu *cpu, uint32_t ram_bytes)
+static bool latch_valid(const Cpu *cpu, uint32_t ram_bytes, bool graphics_v2)
 {
     const ListRequest *request = &cpu->list_bus.request;
     if (request->command == CONS32_BUS_IDLE) {
@@ -218,16 +218,17 @@ static bool latch_valid(const Cpu *cpu, uint32_t ram_bytes)
         return request_matches(request, &made);
     }
     ListRequest made;
-    return list_request(&cpu->list, request->channel, &made) && request_matches(request, &made);
+    return list_request_for(&cpu->list, request->channel, &made, graphics_v2) &&
+           request_matches(request, &made);
 }
 
-static bool channels_valid(const Cpu *cpu, uint32_t ram_bytes)
+static bool channels_valid(const Cpu *cpu, uint32_t ram_bytes, bool graphics_v2)
 {
     const ListEngine *engine = &cpu->list;
     for (uint32_t i = 0; i < LIST_CHANNEL_COUNT; i++) {
         const ListChannel *job = &engine->channels[i];
         const ListRequest *request = &cpu->list_bus.request;
-        if (!channel_valid(job, ram_bytes, engine->graphics_v2) ||
+        if (!channel_valid(job, ram_bytes, graphics_v2) ||
             ((job->phase == LIST_PHASE_TIMED_MOVE) != (engine->timed_channel == i + 1)) ||
             ((job->phase == LIST_PHASE_PCM_READ) != (engine->stream_channel == i + 1)) ||
             (job->pcm_slot_reserved != (request->phase == LIST_PHASE_PCM_READ &&
@@ -244,12 +245,15 @@ static bool channels_valid(const Cpu *cpu, uint32_t ram_bytes)
             }
         }
     }
-    return latch_valid(cpu, ram_bytes);
+    return latch_valid(cpu, ram_bytes, graphics_v2);
 }
 
+/* Without the devices the selection is unknown, so this pre-check applies the V1 rules, which
+ * accept every V2 endpoint. snapshot_list_devices_valid then applies the machine's selection. */
 bool snapshot_list_cpu_valid(const Cpu *cpu)
 {
-    return channels_valid(cpu, CONS32_RAM_MAX_BYTES) && snapshot_list_timing_valid(cpu);
+    return channels_valid(cpu, CONS32_RAM_MAX_BYTES, false) &&
+           snapshot_list_timing_valid(cpu, false);
 }
 
 static bool pcm_devices_valid(const ListEngine *engine, const uint8_t *devices)
@@ -279,7 +283,9 @@ static bool pcm_devices_valid(const ListEngine *engine, const uint8_t *devices)
 bool snapshot_list_devices_valid(const Cpu *cpu, const uint8_t *devices, uint32_t ram_bytes)
 {
     const ListEngine *engine = &cpu->list;
-    return channels_valid(cpu, ram_bytes) && snapshot_list_timing_valid(cpu) &&
+    bool graphics_v2 = graphics_is_v2(devices);
+    return channels_valid(cpu, ram_bytes, graphics_v2) &&
+           snapshot_list_timing_valid(cpu, graphics_v2) &&
            snapshot_list_timing_devices_valid(cpu, devices) && pcm_devices_valid(engine, devices) &&
            list_video_state_valid(engine, devices) && list_disk_state_valid(engine, devices, ram_bytes) &&
            list_console_state_valid(engine, devices, ram_bytes);

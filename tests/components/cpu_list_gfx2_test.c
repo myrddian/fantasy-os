@@ -135,8 +135,41 @@ static void scratch_claim_refused(void)
     bench_free(&bench);
 }
 
+/* Restore validation takes the selection from the device array, not from the engine's cached
+ * flag, which a restored CPU state has not set. */
+static void restore_checks_selection(void)
+{
+    Bench bench;
+    video_list_bench(&bench);
+    uint8_t *v2 = calloc(V2_BYTES, 1);
+    assert(v2 != NULL);
+    assert(cons32_devices_configure(v2, V2_BYTES, CONS32_GRAPHICS_V2, 65536, 16384, 32768,
+                                    16777216) == V2_BYTES);
+    cons32_devices_reset(v2, CONS32_RAM_BYTES);
+    assert(cons32_machine_state_valid(bench.cpu, v2, CONS32_RAM_BYTES) == 1);
+
+    /* A V1 channel holding a scratch claim, waiting for a vertical blank. */
+    uint32_t words[] = {UINT32_C(0x20000002), 0, 0, 0};
+    video_list_program(&bench, 0, words, 4,
+                       (ListConfig){.graphics_base = CONS32_BLIT_SCRATCH_BASE,
+                                    .graphics_bytes = 64});
+    video_list_wait(&bench, 0, LIST_WAITING, 64);
+    Cpu *cpu = bench.cpu;
+    assert(!cpu->list.graphics_v2);
+    assert(cons32_machine_state_valid(cpu, bench.devices, CONS32_RAM_BYTES) == 1);
+    assert(cons32_machine_state_valid(cpu, v2, CONS32_RAM_BYTES) == 0);
+
+    /* The same channel without the claim is valid on V2. */
+    cpu->list.channels[0].config.graphics_base = 0;
+    cpu->list.channels[0].config.graphics_bytes = 0;
+    assert(cons32_machine_state_valid(cpu, v2, CONS32_RAM_BYTES) == 1);
+    free(v2);
+    bench_free(&bench);
+}
+
 void test_cpu_list_gfx2(void)
 {
+    restore_checks_selection();
     retired_moves_fail();
     retired_copies_fail();
     kept_copies_succeed();

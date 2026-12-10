@@ -88,7 +88,8 @@ static bool transfer_request(const ListChannel *channel, ListRequest *request, b
     return false;
 }
 
-static bool timed_request(const ListEngine *engine, const ListChannel *channel, ListRequest *request)
+static bool timed_request(const ListEngine *engine, const ListChannel *channel, ListRequest *request,
+                          bool graphics_v2)
 {
     if (request->phase != LIST_PHASE_TIMED_MOVE || engine->timed_channel != request->channel + 1 ||
         engine->timed_generation != request->generation ||
@@ -96,7 +97,7 @@ static bool timed_request(const ListEngine *engine, const ListChannel *channel, 
         return false;
     }
     uint32_t address = list_move_address(channel->adjacent[0]);
-    if (!list_move_valid(&channel->config, address, engine->graphics_v2)) {
+    if (!list_move_valid(&channel->config, address, graphics_v2)) {
         return false;
     }
     request->priority = LIST_TIMED;
@@ -106,7 +107,8 @@ static bool timed_request(const ListEngine *engine, const ListChannel *channel, 
     return true;
 }
 
-bool list_request(const ListEngine *engine, uint32_t index, ListRequest *request)
+bool list_request_for(const ListEngine *engine, uint32_t index, ListRequest *request,
+                      bool graphics_v2)
 {
     if (index >= LIST_CHANNEL_COUNT || !list_channel_active(&engine->channels[index])) {
         return false;
@@ -116,15 +118,19 @@ bool list_request(const ListEngine *engine, uint32_t index, ListRequest *request
         .channel = index, .generation = channel->generation, .phase = channel->phase,
         .command = CONS32_BUS_READ, .lanes = 15,
     };
-    bool graphics_v2 = engine->graphics_v2;
     if (!command_request(channel, &candidate, graphics_v2) &&
         !transfer_request(channel, &candidate, graphics_v2) &&
         !list_sample_request(channel, &candidate) &&
-        !timed_request(engine, channel, &candidate)) {
+        !timed_request(engine, channel, &candidate, graphics_v2)) {
         return false;
     }
     *request = candidate;
     return true;
+}
+
+bool list_request(const ListEngine *engine, uint32_t index, ListRequest *request)
+{
+    return list_request_for(engine, index, request, engine->graphics_v2);
 }
 
 static void bind_stream(ListEngine *engine, uint32_t index)

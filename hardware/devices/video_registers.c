@@ -56,14 +56,12 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 {
     /* A V2 machine answers its register page and the V1 registers peripherals v14 keeps. A
      * retired V1 offset reads as unmapped and never reaches the V1 word it once named. */
-    if (graphics_is_v2(state)) {
-        if (offset >= GFX2_PAGE_BASE) {
-            return offset < GFX2_PAGE_END && gfx2_register_peek(state, offset, value);
-        }
-        if (!gfx2_v1_register_kept(offset)) {
-            return 0;
-        }
-    }
+    return graphics_is_v2(state) ? gfx2_peek(state, offset, value)
+                                 : video_peek_v1(state, offset, value);
+}
+
+uint32_t video_peek_v1(const uint8_t *state, uint32_t offset, uint32_t *value)
+{
     if (video_region_register(offset)) {
         *value = video_region_peek(state, offset);
         return 1;

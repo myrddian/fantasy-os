@@ -273,6 +273,53 @@ static void refresh_reset(void)
     bench_free(&bench);
 }
 
+/* ABI v22 signals: the contract, REFRESH_AGE and the host-only refresh counts. */
+static void refresh_observe(void)
+{
+    Program program;
+    park_program(&program);
+    Bench bench;
+    bench_init(&bench, &program);
+    assert(bench_observe(&bench, CONS32_BUS_CONTRACT) == 8);
+    assert(bench_observe(&bench, CONS32_REFRESH_AGE) == 0);
+    assert(cons32_cpu_configure(bench.cpu, 9) == 1);
+    assert(bench_observe(&bench, CONS32_BUS_CONTRACT) == 9);
+    refresh_cpu(&bench)->exec.ie = 1;
+    refresh_cpu(&bench)->fetch.native_mode = 1;
+    for (uint32_t i = 0; i < 200; i++) {
+        refresh_edge(&bench, i % 2 == 0);
+    }
+    assert(bench_observe(&bench, CONS32_REFRESH_AGE) == 8);
+    assert(bench_observe(&bench, CONS32_REFRESH_EDGES) == 3);
+    assert(bench_observe(&bench, CONS32_REFRESH_STALL_EDGES) == 0);
+    run_batched(&bench, 200);
+    assert(bench_observe(&bench, CONS32_REFRESH_EDGES) == 6);
+    cons32_cpu_reset(bench.cpu);
+    assert(bench_observe(&bench, CONS32_REFRESH_EDGES) == 0);
+    assert(bench_observe(&bench, CONS32_REFRESH_STALL_EDGES) == 0);
+    assert(bench_observe(&bench, CONS32_BUS_CONTRACT) == 9);
+    bench_free(&bench);
+
+    /* The Stage 2 stall scene: one forced edge denies the next load. complete_on_forced and
+     * the ROM wait scene deny nothing. */
+    for (int machine = 0; machine < 2; machine++) {
+        Bench stalled = forced_bench(machine, 1);
+        refresh_edge(&stalled, machine);
+        assert(bench_observe(&stalled, CONS32_REFRESH_STALL_EDGES) == 0);
+        refresh_edge(&stalled, machine);
+        assert(bench_observe(&stalled, CONS32_REFRESH_STALL_EDGES) == 1);
+        assert(bench_observe(&stalled, CONS32_REFRESH_EDGES) >= 1);
+        cons32_cpu_reset(stalled.cpu);
+        assert(bench_observe(&stalled, CONS32_REFRESH_STALL_EDGES) == 0);
+        bench_free(&stalled);
+        Bench completing = forced_bench(machine, 0);
+        refresh_edge(&completing, machine);
+        refresh_edge(&completing, machine);
+        assert(bench_observe(&completing, CONS32_REFRESH_STALL_EDGES) == 0);
+        bench_free(&completing);
+    }
+}
+
 void test_cpu_refresh(void)
 {
     refresh_contract_8();
@@ -282,6 +329,7 @@ void test_cpu_refresh(void)
     refresh_forced_stall();
     refresh_forced_waits_for_latch();
     refresh_reset();
+    refresh_observe();
     test_cpu_refresh_mixed();
 }
 

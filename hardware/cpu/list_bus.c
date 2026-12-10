@@ -141,6 +141,9 @@ uint32_t list_bus_edge(Cpu *cpu, uint64_t reply, uint32_t ram_bytes, bool presen
     }
     /* A forced refresh adds its denial to the list's own, after it is assigned. */
     bool forced = refresh_gate(cpu, latch_free(cpu, reply));
+    if (found) {
+        refresh_note_ready(cpu);
+    }
     uint32_t event = cons32_sequencer_edge(cpu, reply);
     cpu->list_bus.deny = 0;
     *armed = list_step(&cpu->list);

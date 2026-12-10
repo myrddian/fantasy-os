@@ -138,6 +138,13 @@ uint64_t cons32_video_bus(uint8_t *state, uint32_t command, uint32_t address, ui
                           uint32_t lanes, uint32_t waited);
 /* Reads a video register without modifying state. Returns 0 for an unreadable offset. */
 uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+/* Graphics V2 only; each returns 0 on a V1 array and changes nothing. cons32_gfx_read copies count
+ * bytes from byte address of a graphics memory (space 0 VRAM, 1 input TRAM, 2 map RAM, 3 and 4
+ * band buffers, 8-13 the working, pending and active list and descriptor banks) and returns count,
+ * or 0 when the range leaves the space. cons32_gfx_frame writes sixteen words of frame state. */
+uint32_t cons32_gfx_read(const uint8_t *state, uint32_t space, uint32_t address, uint8_t *bytes,
+                         uint32_t count);
+uint32_t cons32_gfx_frame(const uint8_t *state, uint32_t *words);
 /* Resets the glyph plane: zero registers and map, and the boot font in glyphs 0-255. */
 void cons32_video_glyph_reset(uint8_t *state);
 /* Writes row-major RGB and dimensions. On insufficient capacity, writes nothing. */

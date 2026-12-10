@@ -160,6 +160,8 @@ void video_display_latch(uint8_t *state);
 bool video_page2_register(uint32_t offset);
 bool video_page2_mapped(uint32_t offset);
 bool video_page2_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+/* The V1 register read behind cons32_video_peek; a V2 machine reaches it for the kept offsets. */
+uint32_t video_peek_v1(const uint8_t *state, uint32_t offset, uint32_t *value);
 uint64_t video_page2_write(uint8_t *state, uint32_t offset, uint32_t value);
 
 bool video_glyph_register(uint32_t offset);

@@ -39,6 +39,7 @@ void test_gfx2_pp_numerator(void);
 void test_gfx2_pp_tile(void);
 void test_gfx2_pp_sprite(void);
 void test_gfx2_v1_scene(void);
+void test_gfx2_inspect(void);
 
 int main(void)
 {
@@ -75,6 +76,7 @@ int main(void)
     test_gfx2_pp_tile();
     test_gfx2_pp_sprite();
     test_gfx2_v1_scene();
+    test_gfx2_inspect();
     puts("gfx2 tests passed");
     return 0;
 }

@@ -105,7 +105,12 @@ enum cons32_signal {
     /* Host observation only (ABI v18): not architectural, not in snapshots, zeroed by reset. */
     CONS32_IDLE_EDGES,
     CONS32_IDLE_PREFETCH_EDGES,
-    CONS32_IDLE_EMPTY_EDGES
+    CONS32_IDLE_EMPTY_EDGES,
+    /* ABI v22. The first two are architectural; the counts are host-only and zeroed by reset. */
+    CONS32_BUS_CONTRACT,
+    CONS32_REFRESH_AGE,
+    CONS32_REFRESH_EDGES,
+    CONS32_REFRESH_STALL_EDGES
 };
 
 enum cons32_event { CONS32_IDLE, CONS32_ADVANCED, CONS32_RETIRED, CONS32_TRAPPED };

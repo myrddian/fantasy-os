@@ -112,6 +112,11 @@ typedef struct {
     /* REFRESH_AGE of bus memory v9 (hardware/cpu/refresh.h): 0 to 114 under contract 9, always
      * 0 under contract 8. Reset zeroes it. Stage 5 snapshots it. */
     uint32_t refresh_age;
+    /* Host-only (ABI v22, ruling H4): refresh edges and forced ones that denied a ready issue
+     * since reset. Not architectural, not snapshotted. forcing and denied carry one edge's
+     * forced refresh and whether an issue (CPU or list) was eligible on it, for refresh_settle. */
+    uint64_t refresh_edges, refresh_stall_edges;
+    bool refresh_forcing, refresh_denied;
 } Cpu;
 
 #endif

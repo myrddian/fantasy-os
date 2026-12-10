@@ -169,6 +169,9 @@ bool gfx2_v1_register_kept(uint32_t offset);
 uint64_t gfx2_graphics_release(uint8_t *state, uint32_t value);
 bool gfx2_register_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
 
+/* The V2 half of cons32_video_peek (gfx2_inspect.c): the register page and the kept V1 offsets. */
+bool gfx2_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+
 /* The upload registers 340-354, OPEN and ABORT (gfx2_upload.c). */
 uint64_t gfx2_upload_register(uint8_t *state, uint32_t offset, bool write, uint32_t data,
                               uint32_t lanes);

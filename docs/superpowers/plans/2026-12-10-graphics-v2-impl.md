@@ -61,6 +61,17 @@ through a per-selection layout table, so one implementation serves both devices.
   descriptors) whose Y advances by `b × h`. Not decided; implementation continues on v1 as
   specified.
 
+- **PP dispatch model (owner, 2026-12-11, under discussion).** The owner pictured the CP feeding
+  programs to pixel processors as each finishes, so PPs chain and run independently. v1 has one
+  4-lane SIMD array that runs `DRAW`s in list order, with overlap allowed only by the scoreboard
+  and no cost credit for it (ruling C6). Several PPs running different draws at once is compatible
+  with sequential equivalence, but it would need the cost model and the scoreboard rules revisited.
+- **A row-synchronous VRAM engine (owner, 2026-12-11, under discussion).** The owner sees value in
+  keeping a scene-Copper-like unit that works on target buffers in VRAM, built for the pool's
+  bursts (a Copper/PP hybrid), so raster effects on VRAM need no small-chunk copy-back. It is
+  related to the band read-back issue above: a band-relative streaming `LOAD`/`STORE` plus
+  `ROWTAB` covers part of it.
+
 ---
 
 ## Stages

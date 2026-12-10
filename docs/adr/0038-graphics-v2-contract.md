@@ -1,0 +1,222 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
+# 0038 · Graphics V2 contract: two memory pools, an upload window and free-running command lists
+
+**Status:** Proposed. The owner decided the direction on 2026-12-10, after an architecture exploration and an independent review. Items marked *ruling* were decided by the writer and are open to the owner's correction.
+
+## Context
+
+Graphics V1 ([ADR 0013](0013-graphics-device.md), [0017](0017-copper-blitter.md), [0030](0030-glyph-plane.md), [0031](0031-blitter-v2.md)) guarantees pixel throughput:
+
+- fixed budgets that always fit in a frame;
+- a fixed render duration `D`;
+- composition while the screen is drawn;
+- graphics memory mapped into the CPU's address space with fixed wait edges.
+
+On the MiSTer reference board, the C17 model is the authority, but several of these contracts cannot be honoured:
+
+- **The CPU's memory window.** A RAM access is "issue and latch, one wait, ready" ([processor v1](../../spec/microarchitecture/processor-v1.md)), so data is due 125 ns after issue. A device access, including the legacy 640 × 480 framebuffer, allows 62.5 ns.
+- **The board's two memories.**
+  - **The SDRAM add-on** is wired to FPGA pins and can give fixed latency under a suitable controller. MiSTer's own SNES and Genesis cores keep exact console timing on it this way: a clock that is an integer multiple of the system clock, closed-page accesses, fixed slots, and refresh at times the machine decides.
+  - **The DDR3** belongs to the ARM side and is shared with Linux and the video scaler. A community measurement puts its mean latency at 25–31 port clocks, roughly 190–310 ns. No tail figure is published.
+- **What follows.** CPU-mapped graphics memory in DDR3 cannot meet even the mean. A render with a fixed `D` against DDR3 cannot be guaranteed.
+- **MiSTer practice.** The PSX and Minimig cores keep exact-timing memory on SDRAM and put latency-tolerant memory on DDR3, hiding latency with bursts, FIFOs and line RAM.
+
+No third-party software exists yet. Every program that touches graphics is in this repository, and most use libgfx. So this is the cheapest time to change the guest contract.
+
+[ADR 0035 (asynchronous disk)](0035-asynchronous-disk.md) already moved one device to a completion-based contract. [ADR 0025](0025-emulator-realtime.md) already treats the guest clock as decoupled from wall time.
+
+## Decision
+
+### 1. The trade (owner)
+
+V2 gives up V1's throughput guarantee in exchange for flexibility and software management, and stays deterministic:
+
+- There are no fixed budgets. Software decides how much work a frame holds.
+- The frame rate is the work's cost, rounded up to whole frames.
+- The same work always finishes on the same VBlank.
+- Nothing promises that a frame fits in one VBlank interval.
+
+### 2. Two memory pools (owner)
+
+**The CPU pool is the SDRAM add-on.** It holds main RAM and the sound device's private sample RAM. Its controller is deterministic:
+
+- **Clock.** An integer multiple of the 16 MHz guest clock, from the same PLL. 96 MHz with CAS latency 2, or 128 MHz with CAS latency 3, is chosen by board measurement (*ruling*).
+- **Closed page.** Every access auto-precharges, so every access costs the same.
+- **Fixed slots.** The CPU transaction latch, which the sequencer channels share, has priority. Sample-RAM reads use their own bank pair.
+- **Only guest-synchronous requesters.** No pixel-clock or graphics-engine traffic.
+- **Refresh** is issued only on bus-free edges, which the C17 model already tracks (ADR 0032). If none occurs before a deadline, one stall edge is inserted (*ruling*). The rule is architectural and modelled exactly. RAM access timing stays "issue and latch, one wait, ready".
+
+**The VRAM pool is the DDR3.** It holds every framebuffer, raster page, scene buffer, surface, tileset, map and Blitter scratch. Only the graphics engines and scanout reach it, through bursts.
+
+### 3. No CPU-mapped VRAM (owner)
+
+No CPU address reaches VRAM.
+
+**Removed from the CPU map:**
+
+| Range | Contents |
+| --- | --- |
+| `F0000000–F004AFFF` | The legacy 640 × 480 framebuffer |
+| `F0100000–F01BFFFF` | The 1024 × 768 framebuffer and its private pages |
+| `F0200000–F024FFFF` | Tile RAM and both maps |
+| `F0260000–F029FFFF` | Graphics scratch |
+
+**Kept CPU-mapped, because they are block RAM with fixed timing:**
+
+- video and Copper registers;
+- the Copper banks;
+- palettes;
+- text and font RAM;
+- the glyph map and glyph RAM;
+- the new command-list and descriptor banks;
+- the new upload window.
+
+The sprite table at `F0250000` becomes part of the descriptor bank. The exact map is assigned in a new bus memory version.
+
+**What replaces CPU access to VRAM:**
+
+- **Logic-mode drawing** moves to the Blitter's logic modes.
+- **`gfx_raster_copy`** becomes an upload.
+- **Reading pixels back** becomes an asynchronous download, specified later. It is not needed for the first version.
+
+### 4. The upload window keeps the single bus master (owner)
+
+ADRs 0017, 0030 and 0031 stand: the CPU is the only master on the CPU pool. Data reaches VRAM only by being pushed into the upload window, a block-RAM FIFO in the graphics device, which drains it into DDR3 through its own port. The rules (*ruling*):
+
+1. **Open.** The CPU opens an upload with a destination VRAM region and a length.
+2. **Refusal.** A destination referenced by the active or pending command lists is refused with a status, never waited on. Software streams assets into a spare region and switches descriptors at the next commit.
+3. **Drain rate.** The FIFO drains at a fixed architectural rate, so FIFO-full waits are deterministic. The physical buffer is deeper, to absorb DDR3 stalls. An overflow is covered by rule 8.6.
+4. **Visibility.** Uploaded data is visible to frames that start after its architectural drain-completion edge and a `COMMIT` that references it.
+
+Block stores reach about 6.25 MB/s ([ADR 0029](0029-fast-block-operations.md)). Uploads are therefore for assets and damaged rectangles, not whole frames, and work that can stay in VRAM uses Blitter VRAM-to-VRAM operations.
+
+Making the window a sequencer `COPY` destination is a separate amendment to ADR 0032's destination ruling. It is not part of this decision.
+
+### 5. Graphics engines on VRAM (owner)
+
+- **The Blitter** keeps every V1 operation and covers every pairing:
+
+  | Operation | Direction |
+  | --- | --- |
+  | `LOAD` | VRAM → TRAM |
+  | `STORE` | TRAM → VRAM |
+  | `MOVE` | TRAM → TRAM |
+  | `COPY`, `KEY`, `FILL`, `EXPAND`, `LINE` | VRAM → VRAM, through a burst buffer |
+
+  V1's overlap rules carry over.
+- **TRAM** is explicitly managed local memory in block RAM, modelled on the PS2 Graphics Synthesizer's local memory. It is banked to feed every pixel-processor lane every clock. It has separate input, map and output regions, with output rendered in bands. It has no CPU mapping and no transparent caches. Its contents and residency are architectural state.
+
+  **Size (owner).** TRAM is a machine parameter that the hardware reports, as RAM size is reported under [ADR 0016](0016-memory-layout.md). The architecture guarantees at least:
+
+  | Region | Guaranteed minimum |
+  | --- | --- |
+  | Input | 64 KiB, in 4 banks |
+  | Map RAM | 16 KiB |
+  | Output | 2 × 32 KiB band buffers |
+
+  That is about 147 M10K blocks, which fits beside every other block-RAM user even with a heavy MiSTer framework. Read-only registers report each region's size.
+
+  - libgfx reads them and uses whatever is present.
+  - Programs written for the minimum run on every machine.
+  - The C17 model is configured with the same sizes as the machine it models, so replays and snapshots stay exact for a given configuration. A snapshot records the sizes and is refused by a machine with different ones.
+  - An FPGA build may provide more, for example 96 or 128 KiB of input, once the framework's real block-RAM use is measured.
+- **Pixel processors** are four SIMD lanes, **programmable from the first version.** A fused sampling slot (tilemap, sprite and affine fetches with V1's exact arithmetic) issues alongside a general ALU slot. Programs are straight-line with predication, so each program's cost is static.
+- **The command processor** runs a bounded list ISA: forward jumps, bounded loops and calls, and a per-list command cap. A scoreboard makes overlapped execution equal to execution in list order. It generalises the ADR 0031 Blitter queue.
+
+### 6. Frame model (owner)
+
+1. **Free-running.** The command processor re-runs the persistent list every frame. A frame starts at a VBlank. The first VBlank after it completes publishes it and starts the next frame, so a 2.5-interval frame restarts at VBlank 3. No VBlank is a completion deadline. A VBlank that falls while a frame runs publishes and starts nothing.
+2. **Atomic commit** (*ruling*). There are three copies each of the list bank and the descriptor bank: working, pending and active.
+   - The CPU edits the working copy.
+   - A `COMMIT` write makes it pending.
+   - The starting VBlank activates the pending copy if a commit happened; otherwise it re-runs the active one.
+   - A background copy refreshes the working copy. CPU writes during it wait a fixed, modelled number of edges.
+
+   A half-edited list is never latched.
+3. **Publication** swaps front and back atomically and latches the Display Copper. Partial frames are never visible.
+4. **Signals.** A start interrupt tells software its commit was latched. A stop bit ends restarts, for exit, mode changes and screen lending.
+5. **Exact timing.** Every guest-visible event is a pure function of guest state, the latched lists and the edge count. This covers frame start, publication, upload waits and refusals, and lock refusals. Each frame's completion edge is `e_vb + C`, where C comes from an architectural cost model. Its memory term has a rate-latency form, `L_frame + bytes / R_min`, with measured and versioned constants.
+6. **The guest clock-enable stall is the designed mechanism.** If physical work is not finished at its architectural edge, the guest clock stops until it is. The architecture stays exact under any DDR3 behaviour. Stalls cost wall-clock time, not guest-visible behaviour.
+7. **Physical counters are not guest-visible.** Stall count and total, DDR3 latency and scanout underflow are exposed on the host debug path only.
+8. **The first version exposes only frame start and publication.** Mid-frame `SIGNAL` interrupts come later.
+
+### 7. Software (owner)
+
+- **libgfx is the graphics interface.** Every direct graphics access in the system moves behind it: the kernel graphics files and about eight user files, including Robo Maze's `button.c` and `title-art.c`, `system/gui/look.HC` and `system/graphics/copper.c`.
+- **The V1 renderer stays behind the new contract** as its first implementation. It satisfies the weaker contract, and it becomes the differential oracle for the V2 engine.
+
+### 8. Output path (owner)
+
+**The architecture defines the composed picture, not how it reaches the screen.** The pixels `cons32_video_compose` produces stay the reference:
+
+- the raster;
+- the scene window and key;
+- per-row Display Copper effects;
+- raster regions;
+- the glyph plane.
+
+These are the two implementations:
+
+- **The FPGA targets MiSTer's scaler.** At each publication, and whenever display state changes, a composition pass writes the finished picture to a DDR3 framebuffer, and the scaler scans it out.
+  - Per-row palette effects need an RGB format there (24 or 32 bits), not the scaler's single-palette 8-bit mode.
+  - The framebuffer base is committed in one step, as Minimig's `rtg.v` does.
+  - Which HDMI frame first shows a publication may vary. Nothing guest-visible depends on it.
+- **The software implementation does not model the scaler.** The C17 model and the emulator keep composing with `cons32_video_compose` and presenting through SDL and the headless export, as today. The composition pass is a hardware detail, checked against that function's output.
+
+## Not decided here
+
+- **The CPU pool clock:** 96 MHz or 128 MHz.
+- **The TRAM size of the first FPGA build** above the guaranteed minimum.
+- **The constants:** the cost-model constants, the upload drain rate and the refresh deadline.
+- **The specifications:** the pixel-processor and command-list encodings.
+- **The download window.**
+
+## Consequences
+
+**Specification versions.** New versions of these, each written with its implementation:
+
+- bus memory (the new map and the CPU pool timing, including the refresh rule);
+- peripherals (the upload window, command banks, `COMMIT` and frame controls);
+- snapshot format (TRAM, the bank sets, upload state);
+- the C/Odin ABI;
+- libgfx.
+
+**Breaking changes.** Every program and image that touches graphics memory directly breaks. The owner's policy is that new native ISA versions need not run old images, and no third-party code exists.
+
+**Kernel.**
+
+- Graphics save, lend and resume (ADR 0028) move pages with Blitter VRAM-to-VRAM copies instead of CPU copies.
+- The Blitter queue's descriptors move from scratch to the command banks.
+
+**Capacity and speed.**
+
+- The guaranteed TRAM (64 KiB, about 2,048 4bpp tiles) holds far less than V1's 256 KiB of tile RAM. Large games stream from VRAM, and libgfx manages that and makes use of larger TRAM when the hardware reports it.
+- CPU-drawn full-screen content is slow to upload. The GUI composes panes with uploads of damaged rectangles plus VRAM copies.
+
+**Measurement before the engine.** The V2 engine replaces the V1 renderer only after these are measured on a MiSTer:
+
+1. the CPU pool's window margin;
+2. the DDR3 latency tail under Linux and scaler load;
+3. whether the TRAM fits in block RAM;
+4. the pixel processors' timing closure.
+
+The engine must also reproduce V1 scenes byte for byte through libgfx, using the differential oracle.
+
+**Research and sources.**
+
+- [MiSTer SDRAM controllers](https://github.com/MiSTer-devel/SNES_MiSTer/blob/master/rtl/sdram.sv)
+- [PSX DDR3 use](https://github.com/MiSTer-devel/PSX_MiSTer)
+- [Minimig RTG](https://github.com/MiSTer-devel/Minimig-AGA_MiSTer)
+- [DDR3 latency counters](https://github.com/alphanu1/SegaModel3_MiSTer/issues/2)
+- [FPGA verification](../fpga-and-verification.md)
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

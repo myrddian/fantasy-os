@@ -114,9 +114,14 @@ batch_vblanks :: proc(machine: ^Machine, count: u32) -> (Run_Result, bool) {
 // direct page, or the front page while page flipping is active (spec/devices/mmio-v5.md), as
 // video_raster_surface selects it. In lores text mode compose shows no raster, but this still
 // gives the 640 x 480 page. The slice aliases device state and is row-major, width bytes a row.
+// A Graphics V2 machine has no raster pages at these offsets (they alias V2 state): the slice is
+// nil there, and callers report that the layer is not available.
 front_raster :: proc(machine: ^Machine) -> (pixels: []byte, width: int) {
 	height: int
 	width, height = frame_size(machine)
+	if machine.config.graphics == cpu.GRAPHICS_V2 {
+		return nil, width
+	}
 	hires := width == cpu.HIRES_WIDTH
 	bit := u32(1) << (1 if hires else 0)
 	status, _ := video_peek(machine, VIDEO_PAGE_STATUS_OFFSET)

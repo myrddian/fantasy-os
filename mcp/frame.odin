@@ -75,6 +75,9 @@ frame_read :: proc(system: ^machine.Machine, call: Reply, arguments: json.Object
 	width, bytes := 0, 1
 	if rectangle.raster {
 		pixels, width = machine.front_raster(system)
+		if pixels == nil {
+			return tool_error(call, "The raster layer is not available on a Graphics V2 machine")
+		}
 	} else {
 		pixels = make([]byte, machine.MAX_RGB_BYTES)
 		if !machine.frame_rgb(system, pixels) {

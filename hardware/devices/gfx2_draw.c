@@ -18,16 +18,11 @@
 #define DRAW_ROW_EDGES UINT32_C(2)
 #define PP_CYCLES_PER_EDGE UINT32_C(4)
 #define GROUP_PIXELS 4
-#define TILE_PIXELS 8
 
 /* Sprite descriptor words (V1 sprite layout). */
 #define SPRITE_POSITION 0
-#define SPRITE_PIVOT 1
-#define SPRITE_SOURCE 2
 #define SPRITE_CONTROL 3
 #define SPRITE_MATRIX 4
-#define SPRITE_OFFSET 8
-#define SPRITE_EXTENT 9
 #define SPRITE_ENABLE UINT32_C(1)
 #define SPRITE_AFFINE UINT32_C(2)
 #define UNIFORM_MATRIX 18
@@ -78,31 +73,20 @@ uint32_t gfx2_draw_rect(Gfx2Cp *cp, const uint32_t *args, Gfx2Rect *rect)
     return GFX2_VALID;
 }
 
-/* The V1 destination box. Plain: [X - PX, X - PX + 8W) x [Y - PY, Y - PY + 8H), W and H from w2
- * bits 21:16 and 29:24 plus one. Affine: [X + ox, X + ox + w) x [Y + oy, Y + oy + h), ox and oy
- * the signed halves of w8, w and h from w9 bits 10:0 and 26:16 plus one. */
-static Video_Box sprite_box(const uint8_t *set, uint32_t slot, uint32_t control)
+/* The V1 destination box, from V1's own video_sprite_box. Its viewport is [0, width) x
+ * [0, top + rows), which holds the band, so clipping its result to the band gives the box clipped
+ * to the band. The width is at most 1,024 and top + rows at most 4,096, so both fit 16 bits.
+ * A box outside the viewport comes back as the zero box, which the band clip leaves empty. Slot
+ * words are contiguous little-endian words, the V1 descriptor layout. */
+static Video_Box sprite_box(const Gfx2Cp *cp, uint32_t slot)
 {
-    uint32_t position = gfx2_slot_word(set, slot, SPRITE_POSITION);
-    int32_t left = video_signed_halfword(position);
-    int32_t top = video_signed_halfword(position >> 16);
-    int32_t width, height;
-    if (control & SPRITE_AFFINE) {
-        uint32_t offset = gfx2_slot_word(set, slot, SPRITE_OFFSET);
-        uint32_t extent = gfx2_slot_word(set, slot, SPRITE_EXTENT);
-        left += video_signed_halfword(offset);
-        top += video_signed_halfword(offset >> 16);
-        width = 1 + (int32_t)(extent & 0x7ffu);
-        height = 1 + (int32_t)((extent >> 16) & 0x7ffu);
-    } else {
-        uint32_t pivot = gfx2_slot_word(set, slot, SPRITE_PIVOT);
-        uint32_t source = gfx2_slot_word(set, slot, SPRITE_SOURCE);
-        left -= video_signed_halfword(pivot);
-        top -= video_signed_halfword(pivot >> 16);
-        width = TILE_PIXELS * (1 + (int32_t)((source >> 16) & 0x3fu));
-        height = TILE_PIXELS * (1 + (int32_t)((source >> 24) & 0x3fu));
-    }
-    return (Video_Box){left, top, left + width, top + height};
+    Gfx2Surface target = {0};
+    (void)gfx2_surface_read(cp->set, cp->band.target, &target);
+    uint32_t bottom = gfx2_band_top(cp) + gfx2_band_rows(cp);
+    const uint8_t *descriptor = cp->set + CONS32_V2_LIST_BYTES + 4 * GFX2_SLOT_WORDS * slot;
+    Video_Box box;
+    (void)video_sprite_box(descriptor, bottom << 16 | target.width, &box);
+    return box;
 }
 
 /* A disabled sprite still needs a band and a bound program, and covers nothing (ruling D7). */
@@ -120,7 +104,7 @@ uint32_t gfx2_draw_sprite(Gfx2Cp *cp, uint32_t slot, Gfx2Rect *rect, bool *enabl
     uint32_t control = gfx2_slot_word(cp->set, slot, SPRITE_CONTROL);
     if (control & SPRITE_ENABLE) {
         *enabled = true;
-        draw_clip(cp, sprite_box(cp->set, slot, control), rect);
+        draw_clip(cp, sprite_box(cp, slot), rect);
     }
     return GFX2_VALID;
 }
@@ -145,7 +129,8 @@ void gfx2_draw_sprite_load(Gfx2Cp *cp, uint32_t slot)
 
 /* DRAW_BASE + R x (ROW_EDGES + t) + ceil(N x r x G x R / PP_CYCLES_PER_EDGE). A clipped
  * rectangle starts at x0 >= 0, so the group floors are plain divisions. R is at most a band's
- * 1,024 rows and G at most 1,024, so the 64-bit product cannot wrap and the sum fits 32 bits. */
+ * 1,024 rows and G at most 256 for a 1,024-pixel target, so the 64-bit product cannot wrap and
+ * the sum fits 32 bits. */
 uint32_t gfx2_draw_cost(const Gfx2Cp *cp, const Gfx2Rect *rect)
 {
     if (rect->x0 >= rect->x1 || rect->y0 >= rect->y1) {

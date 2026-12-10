@@ -94,7 +94,7 @@ uint32_t gfx2_program_bound(const Gfx2Cp *cp);
  * then STATE outside a band or without a bound program. *enabled is the sprite's enable bit; a
  * disabled sprite covers nothing (ruling D7). gfx2_draw_sprite_load loads an enabled sprite's
  * uniforms. gfx2_draw_cost is the draw's c. gfx2_pp_draw runs the program over a nonempty
- * rectangle while memory is attached (Task 5). */
+ * rectangle while memory is attached. */
 typedef struct {
     int32_t x0, y0, x1, y1;
 } Gfx2Rect;

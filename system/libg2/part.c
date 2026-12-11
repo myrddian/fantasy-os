@@ -16,10 +16,15 @@
 G2Part g2_part;
 
 /* BUSY in raw mode, whose list bank is the program's, or while the scene is leased: the library
- * has no scene lessee (design ruling V14), and only the session's own task can lease it. */
+ * has no scene lessee (design ruling V14), and only the session's own task can lease it. A
+ * lessee owns slots 32 to 191, so a lease seen voids the shadow. */
 static bool part_refused(void)
 {
-    return g2_state.raw || SceneLessee() != 0;
+    if (SceneLessee() != 0) {
+        g2_shadow_invalidate();
+        return true;
+    }
+    return g2_state.raw;
 }
 
 /* A refused part writes nothing. */

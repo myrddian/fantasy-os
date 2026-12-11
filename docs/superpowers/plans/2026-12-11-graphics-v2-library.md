@@ -293,7 +293,10 @@ depend on them. These are the plan's own.
 - Incremental writes are design ruling V13: every submit emits every command, and only bank words that differ from the shadow are written. There is no per-command revision and no touch macro.
 - Bank writes are counted by `bank_words` in `g2_frame_status` and checked against the working set as MCP `gfx_timeline` (`"set": "working"`) or a saved snapshot shows it. No bus-write counter is added to the simulator.
 
-- [ ] Test `whole_or_nothing`: a list of 300 fills takes 2 passes (`g2_list_measure` gives 2, 300, 300); COMMIT_SEQ advances by 2; the raster front index changes once, at the second publication; a host sample between the two publications shows the old picture.
+- [ ] Test `whole_or_nothing`: a list of 300 fills takes 2 passes (`g2_list_measure` gives 2, 300, 300); COMMIT_SEQ advances by 2; the raster front index changes once, at the second publication; a host sample between the two publications shows the old picture. *(Deviation, Task 7B: the
+  probe samples the raster front index, GFX_STATUS bit 12, in the guest while only the first
+  publication has happened, instead of a host pixel sample; the index is what selects the
+  picture shown.)*
 - [ ] Test `pass_limits`: 224 fills take 2 passes and 223 take 1; 14 distinct asset sources take 2 passes; a command whose cost passes 8,000,000 edges with what is before it starts a new pass; a list of 1,785 fills returns NO_SPACE and commits nothing.
 - [ ] Test `incremental`: the second submit of an unchanged 100-command list reports `bank_words` 0 and the working set is unchanged; moving one `FILL` writes only the words of its descriptor that changed; a `FILL` moved outside the clip and a `COPY` switched to a fourteenth asset each write the shifted words after it and no others; after a `CONS32_G2_REBUILD` submit every word is written.
 - [ ] Test `history_free`: for 200 random edits (moves, relinks, removals, colour and mode changes, hidden bits) applied between submits, the working set after each incremental submit equals the working set after a `CONS32_G2_REBUILD` submit of the same list.

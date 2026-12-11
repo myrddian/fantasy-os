@@ -477,7 +477,8 @@ typedef struct { Cons32G2Cmd *first; uint32_t lib[4]; } Cons32G2List;
   walked again pass by pass, each walk bounded by what the first counted for that pass, and a
   pass that is not exactly what was counted (its nodes, commands and transfers, and the node
   after it) is INVALID and is not committed. Passes already committed stay committed, without
-  the flip, so the picture on screen does not change.
+  the flip, so the picture on screen does not change (a ruling of plan Task 7B, accepted by the
+  owner 2026-12-12).
 - **Clipping, exactly.** `CLIP` keeps what of its rectangle lies on the page. A `FILL` is its
   rectangle cut by the clip. A `COPY` or `KEY` is cut as LIBGFX's `gfx_blit` cuts one: by the
   clip and by the source surface placed at `(x − sx, y − sy)`, the source point following the
@@ -549,9 +550,11 @@ One rule, with nothing for the program to remember (*ruling V13*): **every submi
 command into its transfers again, and writes to the bank only the words that differ from what
 the library last wrote there.**
 
-- **The shadow.** The library keeps in RAM what the owner part holds: the 510 list words, the
-  nine used words of each of the 223 transfer descriptors and the four of each of the 13
-  surfaces, about 10.5 KiB of static storage. A COMMIT leaves the working copy as it was, so
+- **The shadow.** The library keeps in RAM what the owner part holds: list words 1 to 224 (223
+  transfers and the closing `JUMP 512`), words 0 to 9 of each of the 223 transfer descriptors
+  (words 4 and 5 always zero, 10 to 15 zero and written only with the whole slot) and the four
+  of each of the 13 surfaces, about 10 KiB. The pass being built takes about as much again in
+  RAM, so the two are about 20 KiB of static storage. A COMMIT leaves the working copy as it was, so
   the shadow stays true from one submit to the next.
 - **A submit** walks the list, clips and emits each command into a pass in RAM, and compares
   word by word. An unchanged list writes no bank word. A moved sprite writes the words of its
@@ -559,7 +562,9 @@ the library last wrote there.**
   clip, text switched to a logic mode), or that needs a new surface, shifts the list words and
   slots after it, and those differ and are written. Nothing is special-cased.
 - **The shadow is invalid**, so that every word is written, after every `gfx2_set_init`
-  (`g2_open`, `g2_raw_end`, `g2_restore`), after a submit of more than one pass, whose
+  (`g2_open`, `g2_raw_end`, `g2_restore`), at `g2_raw_begin`, whose spans zero the list
+  words, whenever a submit or a part sees a scene lessee (who owns slots 32 to 191), after a
+  submit of more than one pass, whose
   later passes overwrote the part, after any failed guarded span, and after a submit that
   returns anything but OK once it has written a bank word. The library keeps a generation for
   this and checks it first: a part is compared with the shadow as it is built, so nothing

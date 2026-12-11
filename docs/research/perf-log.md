@@ -2880,6 +2880,17 @@ the commit span (the copy window is 5,120) and the tests. The emit itself (`g2_e
 charge, the clip) is the next lever for long static lists; the design's later "unchanged run"
 mark would remove it.
 
+**Task 7B fix: a FILL fast path.** `g2_emit` emits a valid FILL wholly inside the clip
+directly, without the boxes (`fill_inside`, list_emit.c). Same program, same cases:
+
+| List | `REBUILD` before | after | unchanged before | after |
+| --- | ---: | ---: | ---: | ---: |
+| 20 fills | 124,150 | 114,518 | 77,163 | 65,942 |
+| 223 fills | 1,255,777 | 1,148,860 | 731,143 | 622,851 |
+| 10 fills and 213 hidden commands | 108,749 | 103,892 | 85,210 | 78,779 |
+
+The walk falls to 38,116 edges for 20 fills and 399,611 for 223 (about 1,790 a fill).
+
 **Passes.** A list of k passes walks once and then once more for each pass after the first,
 and writes each pass after the previous one has started; the shadow is invalid after it.
 

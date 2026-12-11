@@ -205,34 +205,105 @@ static void edit(Cons32G2Cmd **order, bool *in)
     *link_to = NULL;
 }
 
-/* history_free: after random edits the working set of an incremental submit equals that of a
- * REBUILD of the same list. Every other edit is checked, so the shadow carries histories of
- * one and two submits into the checks. */
-int32_t history_free(void)
+/* A checksum of what the last submit's part holds: the surface slots (only word 3 of one
+ * withdrawn), its transfer slots and its list words with JUMP 512. Words the part does not use
+ * are left out: they hold whatever earlier tests left. */
+static uint32_t part_sum(void)
+{
+    Cons32G2Frame frame;
+    uint32_t sum = 2166136261u;
+
+    if (g2_frame_status(&frame) != CONS32_DEVICE_OK) {
+        return 0;
+    }
+    for (uint32_t s = 0; s < 13u; s++) {
+        bool live = SLOT(3u + s)[3] != 0;
+        for (uint32_t i = live ? 0 : 3u; i < (live ? 16u : 4u); i++) {
+            sum = (sum ^ SLOT(3u + s)[i]) * 16777619u;
+        }
+    }
+    for (uint32_t n = 0; n < frame.transfers; n++) {
+        for (uint32_t i = 0; i < 16u; i++) {
+            sum = (sum ^ SLOT(transfer_slot(n))[i]) * 16777619u;
+        }
+    }
+    for (uint32_t i = 1u; i <= frame.transfers + 1u; i++) {
+        sum = (sum ^ LIST[i]) * 16777619u;
+    }
+    return sum;
+}
+
+/* Surface slots whose word 3 went from a surface to zero and back since `live` was last read:
+ * a withdrawal and a later name in the same slot. */
+static uint32_t renamed(uint8_t *state)
+{
+    uint32_t count = 0;
+
+    for (uint32_t s = 0; s < 13u; s++) {
+        bool live = SLOT(3u + s)[3] != 0;
+        if (!live && state[s] == 1u) {
+            state[s] = 2u;
+        } else if (live) {
+            count += state[s] == 2u ? 1u : 0u;
+            state[s] = 1u;
+        }
+    }
+    return count;
+}
+
+/* One run of EDITS edits from a fixed seed, a submit after each with `flags`, recording the
+ * checksum of each submit's part in `sums` and the withdraw-then-rename events in `*renames`. */
+static int32_t history_run(uint32_t flags, uint32_t *sums, uint32_t *renames)
 {
     static Cons32G2Cmd *order[HISTORY];
     static bool in[HISTORY];
-    Diff d;
+    uint8_t state[13] = {0};
 
-    for (uint32_t i = 0; i < HISTORY_ASSETS; i++) {
-        OK(g2_asset_alloc(256u, 0, &assets[i]));
-        OK(g2_asset_surface(assets[i], 16u, 16u, 16u, CONS32_G2_8BPP));
-    }
+    seed = 12345u;
     history_pool();
     for (uint32_t i = 0; i < HISTORY; i++) {
         order[i] = &pool[i];
         in[i] = true;
     }
+    *renames = 0;
     for (uint32_t e = 0; e < EDITS; e++) {
         edit(order, in);
-        OK(g2_submit(&list, CONS32_G2_FLIP, &last_fence));
-        if (e % 2u == 1u) {
-            CHECK(submitted(CONS32_G2_REBUILD, &d) == 0);
-            if (d.count != 0) {
-                Print("history_free: edit %u differs in %u words\n", e, d.count);
-                return __LINE__;
-            }
+        Cons32DeviceStatus status = g2_submit(&list, flags | CONS32_G2_FLIP, &last_fence);
+        if (status != CONS32_DEVICE_OK) {
+            /* a part the device refused shows here, as a discarded commit */
+            Print("history_free: flags %u, edit %u: submit %d\n", flags, e, status);
+            return __LINE__;
         }
+        sums[e] = part_sum();
+        *renames += renamed(state);
+    }
+    return 0;
+}
+
+/* history_free: run A applies EDITS random edits with an incremental submit after each, so the
+ * shadow carries the whole history; run B replays the same edits with REBUILD on every submit.
+ * After each submit the two parts are the same, and run A withdrew a surface and named it again
+ * at least once. */
+int32_t history_free(void)
+{
+    static uint32_t incremental_sums[EDITS], rebuilt_sums[EDITS];
+    uint32_t renames, rebuilt_renames;
+
+    for (uint32_t i = 0; i < HISTORY_ASSETS; i++) {
+        OK(g2_asset_alloc(256u, 0, &assets[i]));
+        OK(g2_asset_surface(assets[i], 16u, 16u, 16u, CONS32_G2_8BPP));
+    }
+    CHECK(history_run(0, incremental_sums, &renames) == 0);
+    CHECK(history_run(CONS32_G2_REBUILD, rebuilt_sums, &rebuilt_renames) == 0);
+    for (uint32_t e = 0; e < EDITS; e++) {
+        if (incremental_sums[e] != rebuilt_sums[e]) {
+            Print("history_free: the part after edit %u differs\n", e);
+            return __LINE__;
+        }
+    }
+    if (renames == 0) {
+        Print("history_free: no surface was withdrawn and named again\n");
+        return __LINE__;
     }
     return assets_free(HISTORY_ASSETS);
 }

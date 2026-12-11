@@ -60,6 +60,7 @@ Cons32DeviceStatus g2_raw_begin(void)
         return CONS32_DEVICE_BUSY;
     }
     status = g2_wait_published(gfx2_state.issued);
+    g2_shadow_invalidate(); /* the list words go to zero, and a failed span may stop midway */
     for (uint32_t first = 0; first < LIST_WORDS && status == CONS32_DEVICE_OK;
          first += RUN_WORDS) {
         status = g2_copy_words(CONS32_GFX2_LIST + first, zero, RUN_WORDS);

@@ -250,6 +250,29 @@ static void clip_set(const Cons32G2Cmd *cmd, G2Clip *clip)
     box_clip(&clip->clip, &clip->page);
 }
 
+/* The most common command, a valid FILL wholly inside the clip, as fill() would emit it but
+ * without the boxes: the operands need only their slot and word 3. */
+static bool fill_inside(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
+{
+    const GfxBox *c = &clip->clip;
+    int32_t x = cmd->x, y = cmd->y, w = cmd->w, h = cmd->h;
+
+    if (cmd->op != CONS32_G2_OP_FILL || (cmd->mode & ~LOGIC_MASK) != 0 || cmd->reserved != 0 ||
+        cmd->color > COLOR_MAX || w <= 0 || h <= 0 || x < c->left || y < c->top ||
+        x + w > c->right || y + h > c->bottom) {
+        return false;
+    }
+    Gfx2Transfer *t = next(out, GFX2_OP_FILL, cmd->color, cmd->mode);
+    t->dst_xy = CONS32_PACK_XY(x, y);
+    t->size = CONS32_PACK_XY(w, h);
+    out->source[0].slot = 0;
+    out->source[0].word3 = 0;
+    out->destination[0].slot = GFX2_SLOT_RASTER;
+    out->destination[0].word3 = 0;
+    done(out);
+    return true;
+}
+
 /* OK with the command's transfers in `out`, none for a hidden command; INVALID for a command
  * that breaks the rules of the draw list; NO_SPACE for TEXT until the atlas exists (plan
  * Task 8). */
@@ -259,7 +282,7 @@ Cons32DeviceStatus g2_emit(const Cons32G2Cmd *cmd, G2Clip *clip, G2Emit *out)
     bool valid = true;
 
     out->count = 0;
-    if ((cmd->mode & CONS32_G2_HIDE) != 0) {
+    if ((cmd->mode & CONS32_G2_HIDE) != 0 || fill_inside(cmd, clip, out)) {
         return CONS32_DEVICE_OK;
     }
     if ((cmd->mode & ~LOGIC_MASK) != 0 || cmd->reserved != 0 ||

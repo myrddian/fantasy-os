@@ -25,7 +25,11 @@ static Cons32DeviceStatus admitted(uint32_t flags, uint32_t *fence, bool sleeps)
     if (status == CONS32_DEVICE_OK && ((flags & ~FLAGS) != 0 || !g2_word_buffer(fence, 4u))) {
         status = CONS32_DEVICE_INVALID;
     }
-    if (status == CONS32_DEVICE_OK && (g2_state.raw || SceneLessee() != 0)) {
+    if (status == CONS32_DEVICE_OK && SceneLessee() != 0) {
+        g2_shadow_invalidate(); /* a lessee owns slots 32 to 191 */
+        status = CONS32_DEVICE_BUSY;
+    }
+    if (status == CONS32_DEVICE_OK && g2_state.raw) {
         status = CONS32_DEVICE_BUSY;
     }
     if (status == CONS32_DEVICE_OK && (flags & CONS32_G2_WAIT) != 0 && !sleeps) {

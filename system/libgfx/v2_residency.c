@@ -30,6 +30,7 @@ typedef struct {
     uint32_t fresh[EXTENTS / 32u]; /* the entries whose loads are not committed yet */
     Need needs[NEEDS];
     uint32_t top; /* no entry from here on is in use */
+    uint32_t layout; /* counts the changes of what is resident */
     uint32_t count; /* needs listed */
     uint32_t recent; /* the need that the last lookup found */
     uint32_t clock; /* counts the plans */
@@ -41,7 +42,15 @@ static Residency table;
 
 void gfx2_residency_reset(void)
 {
+    uint32_t layout = table.layout + 1u;
+
     memset(&table, 0, sizeof(table));
+    table.layout = layout;
+}
+
+uint32_t gfx2_residency_layout(void)
+{
+    return table.layout;
 }
 
 void gfx2_needs_begin(void)
@@ -207,10 +216,15 @@ static uint32_t place(Need *need, Gfx2Plan *plan)
     if (spare == EXTENTS || !allocate(need, &offset)) {
         return NO_ROOM;
     }
-    if (plan->loads == GFX2_SCENE_TRANSFERS) {
+    /* A range that wraps past the store's end is loaded as two pieces. */
+    uint32_t pieces = need->space == GFX2_SPACE_INPUT && need->source + need->bytes > TILE_STORE_END
+                          ? 2u : 1u;
+    if (plan->transfers + pieces > GFX2_SCENE_TRANSFERS) {
         return TOO_MANY;
     }
     Gfx2Extent extent = {need->space, need->source, need->bytes, offset, table.clock};
+    plan->transfers += pieces;
+    table.layout++;
     table.extents[spare] = extent;
     table.top = spare == table.top ? spare + 1u : table.top;
     table.fresh[spare / 32u] |= 1u << (spare & 31u);
@@ -236,8 +250,10 @@ static void release(bool unused)
 {
     for (uint32_t i = 0; i < table.top; i++) {
         bool fresh = (table.fresh[i / 32u] >> (i & 31u)) & 1u;
-        if (fresh || (unused && table.extents[i].used != table.clock)) {
+        if ((fresh || (unused && table.extents[i].used != table.clock)) &&
+            table.extents[i].bytes != 0) {
             table.extents[i].bytes = 0;
+            table.layout++;
         }
     }
     memset(table.fresh, 0, sizeof(table.fresh));
@@ -247,18 +263,24 @@ static void release(bool unused)
  * need, then with TRAM laid out anew, which loads every need. */
 uint32_t gfx2_plan(Gfx2Plan *plan)
 {
+    uint32_t taken = plan->transfers;
+
     table.clock++;
+    plan->crowded = false;
     for (uint32_t attempt = 0; attempt < 3u; attempt++) {
+        plan->transfers = taken;
         uint32_t result = place_all(plan);
         if (result == PLACED) {
             return GFX2_PLAN_RESIDENT;
         }
         release(attempt == 0 && result == NO_ROOM);
         if (result == TOO_MANY) {
+            plan->crowded = true;
             break;
         }
         if (attempt == 1u) {
             table.top = 0;
+            table.layout++;
         }
     }
     return GFX2_PLAN_REFUSED;
@@ -310,6 +332,7 @@ void gfx2_residency_touch(uint32_t source, uint32_t bytes)
             ((source < end && extent->source < source + bytes) ||
              (wraps && source < end - GFX2_TILE_STORE_BYTES))) {
             extent->bytes = 0;
+            table.layout++;
         }
     }
 }

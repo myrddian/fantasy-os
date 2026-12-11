@@ -282,11 +282,14 @@ kernel's graphics claim taken by `GraphicsAcquire`. `/SYS/LIB/LIBGFX.O` never ex
 - Produces:
   `Cons32DeviceStatus gfx2_scene_submit(uint32_t *fence);`
   `Cons32DeviceStatus gfx2_scene_poll(uint32_t fence);`
-  `uint32_t gfx2_budget(const uint32_t sprites[128][16], uint32_t scene_size, uint8_t accepted[16], uint32_t *samples);` (returns the count drawn; the bitmap marks accepted sprites);
+  `uint32_t gfx2_budget(const Gfx2Scene *scene, Gfx2Painter *painter, uint32_t *samples, uint32_t *dropped);` (as built: it returns the count drawn and, in the same walk over the record, lists the accepted sprites by priority in `painter`, sums their samples and rows and lists their tile runs as needs. The first form, over a `[128][16]` array with an accepted bitmap, cost four walks a submit);
   `typedef struct { uint32_t space, source, bytes, offset, used; } Gfx2Extent;`
+  `typedef struct { uint32_t transfers, loads; bool crowded; Gfx2Extent load[26]; } Gfx2Plan;` (as built: `transfers` is the scene transfers taken, the staged map entries on entry and the loads' added on return, two for a run that wraps; `crowded` marks a refusal for want of transfers);
   `enum { GFX2_PLAN_RESIDENT, GFX2_PLAN_STREAMED, GFX2_PLAN_REFUSED };`
-  `uint32_t gfx2_plan(Gfx2Plan *plan);` (Task 9 adds the streamed result; here anything that does not fit is `GFX2_PLAN_REFUSED`);
+  `uint32_t gfx2_plan(Gfx2Plan *plan);` over the needs that `gfx2_needs_begin` and `gfx2_need` listed (Task 9 adds the streamed result; here anything that does not fit is `GFX2_PLAN_REFUSED`);
   `void gfx2_residency_reset(void);`
+  The owner accepted the Task 8 rulings on 2026-12-11: LIBGFX v3 G18 to G21, frame builder F14 to F16, the interim residency and the decoded-command cap as a `CONS32_DEVICE_NO_SPACE` case.
+  As built, in `system/libgfx/v2_scene.h`: `Gfx2Scene` (the record, with each sprite's cost, rows, tile range, kind and dirty bit), `gfx2_need_run`, `gfx2_plan_done`, `gfx2_residency_touch`, `gfx2_residency_layout`, `Gfx2Part` and `GFX2_PART_BOTH`.
 - The band height is the largest h with `Wp × h ≤ TRAM_OUTPUT_SIZE`, at most the scene height and at most 1,024: 51 rows for a 640-wide scene on a 32,768-byte buffer, ten bands at 480 rows.
 - Painter's order: the backdrop, then for priority 3 down to 0, BG1 if it has that priority, BG0, then that priority's accepted sprites from the highest index to the lowest.
 - A map upload that starts or ends on an odd entry sends that entry to scene staging; a `COPY` at the head of the next scene part places its two bytes.

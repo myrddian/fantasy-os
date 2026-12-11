@@ -115,6 +115,38 @@ static int32_t odd_entries(void)
     return 0;
 }
 
+/* Sixteen staged entries and a scene of eleven loads, a tile block, a map and nine sprite runs
+ * that were never loaded: 27 transfers, one more than the scene part has. The submit places the
+ * entries by a frame of their own and then commits the scene. With interrupts off it cannot
+ * wait for that frame: it is busy and commits nothing. */
+static int32_t crowded_part(void)
+{
+    Cons32GfxSprite sprite = {0, 60, 0, 0, 0, 2, 2, CONS32_GFX_SPRITE_ENABLE, 0, 1,
+                              {65536, 0, 0, 65536}, {0, 0, 0, 0}};
+    uint32_t fence = 0, seq;
+
+    OK(gfx_tile_upload(6, (const uint8_t *)tiles, 32));
+    for (uint32_t i = 0; i < 9u; i++) {
+        sprite.x = 30 * (int32_t)i;
+        sprite.tile = 4000u + 100u * i;
+        OK(gfx_tile_upload(sprite.tile, (const uint8_t *)tiles, 4u * 32u));
+        OK(gfx_scene_sprite(i, &sprite));
+    }
+    for (uint32_t i = 0; i < 16u; i++) {
+        OK(gfx_map_upload(0, 1u + 2u * i, entries + i, 2));
+    }
+    seq = *COMMIT_SEQ;
+    __builtin_di();
+    Cons32DeviceStatus status = gfx_scene_submit(&fence);
+    __builtin_ei();
+    CHECK(status == CONS32_DEVICE_BUSY && *COMMIT_SEQ == seq);
+    OK(gfx_scene_submit(&fence));
+    CHECK(*COMMIT_SEQ == seq + 2u);
+    OK(gfx_scene_wait(fence));
+    OK(gfx_sprites_disable(0, 128));
+    return 0;
+}
+
 /* tile_upload_prepare_v2: the sequencer has no tile endpoint, so the prepared upload is
  * unavailable, and it takes no job and commits nothing. */
 static int32_t no_tile_endpoint(void)
@@ -134,6 +166,7 @@ int32_t scene_v2(void)
     PART(resident_reuse());
     PART(shared_frames());
     PART(odd_entries());
+    PART(crowded_part());
     PART(no_tile_endpoint());
     CHECK(*COMMIT_REFUSALS == refusals);
     return 0;

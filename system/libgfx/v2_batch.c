@@ -126,6 +126,8 @@ static void append(const Gfx2Transfer *t, bool drawing)
     gfx2_slot_write(slot, words);
     if (slot >= GFX2_SLOT_PROGRAMS && slot <= GFX2_SLOT_UNIFORMS) {
         gfx2_state.programs_stale = true;
+    } else if (slot == GFX2_SLOT_SPRITES) {
+        gfx2_state.sprites_stale = true;
     }
     CONS32_GFX2_LIST[GFX2_OWNER_FIRST + batch.count] = (t->op << 24) | slot;
     batch.count++;

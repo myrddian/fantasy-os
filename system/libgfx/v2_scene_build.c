@@ -37,11 +37,10 @@
 #define DRAW_EDGES 5u /* DRAW_BASE, and the rounding of a band's share of the pixel cycles */
 
 typedef struct {
-    const Gfx2Scene *scene;
+    Gfx2Scene *scene;
     Gfx2Part part;
+    Gfx2Run run; /* the resident range that the last sprite's slot was written from */
     uint32_t program; /* the program the body selected last */
-    /* The samples and the rows of the sprites drawn so far, plain and affine. */
-    uint32_t samples[2], rows[2];
 } Build;
 
 static uint32_t rows_of(uint32_t bytes)
@@ -141,29 +140,54 @@ static void background(Build *build, uint32_t layer)
     draw_scene(build, affine);
 }
 
-/* The accepted sprites of one priority, from the highest index down: a PROG where the kind
- * changes and a DRAWD each. The walk writes the list itself, since a scene may have 128 of them
- * in every frame. */
-static void sprites(Build *build, const Gfx2Painter *painter, uint32_t priority)
+/* A sprite's words in its slot, with the tile base rewritten to where its run is resident: the
+ * four that DRAWD reads of a plain sprite, and all ten of an affine one. */
+static void sprite_slot(Build *build, uint32_t index)
 {
     const Gfx2Scene *scene = build->scene;
-    volatile uint32_t *list = CONS32_GFX2_LIST;
-    uint32_t word = build->part.word, programs = 0;
-    uint32_t n = painter->first[3u - priority], end = painter->first[4u - priority];
+    const uint32_t *words = scene->sprites[index];
+    volatile uint32_t *slot = CONS32_GFX2_SLOT(GFX2_SLOT_SPRITES + index);
+    uint32_t source = scene->source[index];
 
-    for (; n < end && word < GFX2_PART_LAST; n++) {
-        uint32_t index = painter->order[n];
-        uint32_t affine = (scene->sprites[index][3] & SPRITE_AFFINE) != 0 ? 1u : 0u;
-        if (build->program != GFX2_PROGRAM_SPRITE + affine) {
-            build->program = GFX2_PROGRAM_SPRITE + affine;
-            list[word++] = OP_PROG | PROGRAM_WORDS | build->program;
+    if (source < build->run.source || scene->end[index] > build->run.end) {
+        gfx2_need_run(GFX2_SPACE_INPUT, source, scene->end[index] - source, &build->run);
+    }
+    slot[0] = words[0];
+    slot[1] = words[1];
+    slot[2] = (words[2] & ~0x1fffu) |
+              (build->run.offset + (source - build->run.source)) / GFX_TILE_BYTES;
+    slot[3] = words[3];
+    for (uint32_t word = 4; (words[3] & SPRITE_AFFINE) != 0 && word < GFX2_SPRITE_WORDS; word++) {
+        slot[word] = words[word];
+    }
+}
+
+/* The accepted sprites of one priority, from the highest index down: a PROG where the kind
+ * changes and a DRAWD each, and the slot of a sprite that is dirty. The walk writes the list
+ * itself, since a scene may have 128 of them in every frame. */
+static void sprites(Build *build, const Gfx2Painter *painter, uint32_t priority)
+{
+    Gfx2Scene *scene = build->scene;
+    const uint8_t *order = painter->list[priority];
+    volatile uint32_t *list = CONS32_GFX2_LIST;
+    uint32_t word = build->part.word, programs = 0, n = painter->count[priority];
+
+    for (; n > 0 && word < GFX2_PART_LAST; n--) {
+        uint32_t index = order[n - 1u];
+        uint32_t program = GFX2_PROGRAM_SPRITE + (scene->kind[index] >> 2);
+        uint32_t bit = 1u << (index & 31u);
+        if ((scene->dirty[index / 32u] & bit) != 0) {
+            sprite_slot(build, index);
+            scene->dirty[index / 32u] &= ~bit;
+        }
+        if (build->program != program) {
+            build->program = program;
+            list[word++] = OP_PROG | PROGRAM_WORDS | program;
             programs++;
         }
         list[word++] = OP_DRAWD | (GFX2_SLOT_SPRITES + index);
-        build->samples[affine] += scene->cost[index];
-        build->rows[affine] += scene->rows[index];
     }
-    build->part.full = build->part.full || n < end;
+    build->part.full = build->part.full || n != 0;
     build->part.body += word - build->part.word;
     build->part.band_cost += programs + DRAW_EDGES * (word - build->part.word - programs);
     build->part.word = word;
@@ -171,12 +195,12 @@ static void sprites(Build *build, const Gfx2Painter *painter, uint32_t priority)
 
 /* What the sprites add to the frame over all their bands, as draw_cost has it: a box of c
  * columns and r rows has at most c r / 4 + 2 r groups. */
-static void sprites_cost(Build *build)
+static void sprites_cost(Build *build, const Gfx2Painter *painter)
 {
-    uint32_t plain = build->samples[0] / 4u + 2u * build->rows[0];
-    uint32_t affine = build->samples[1] / 4u + 2u * build->rows[1];
+    uint32_t plain = painter->samples[0] / 4u + 2u * painter->rows[0];
+    uint32_t affine = painter->samples[1] / 4u + 2u * painter->rows[1];
 
-    build->part.cost += 2u * (build->rows[0] + build->rows[1]) + (plain + 1u) / 2u + affine;
+    build->part.cost += 2u * (painter->rows[0] + painter->rows[1]) + (plain + 1u) / 2u + affine;
 }
 
 /* The band body. It is replayed, so it assumes nothing of the state a band starts with: the
@@ -212,7 +236,7 @@ static void bands(Build *build, const Gfx2Painter *painter)
      * target's bytes in the frame's memory term. */
     gfx2_part_command(&build->part, OP_ENDB, 1u + 32u);
     build->part.cost += 8u * height + (width * height + 7u) / 8u;
-    sprites_cost(build);
+    sprites_cost(build, painter);
 }
 
 /* The surfaces the programs sample, and slot 165: each enabled layer's map and tile block where
@@ -250,41 +274,30 @@ static void layers(Build *build)
     gfx2_slot_write(GFX2_SLOT_UNIFORMS, uniforms);
 }
 
-/* Each accepted sprite's words in its slot, with the tile base rewritten to where its run is
- * resident: the four that DRAWD reads of a plain sprite, and all ten of an affine one. */
-static void sprite_slots(const Gfx2Scene *scene, const Gfx2Painter *painter)
+/* Every sprite's slot is out of date once a batch has used the slots for transfers, or what is
+ * resident has moved since the slots were written. */
+static void slots_check(Gfx2Scene *scene)
 {
-    Gfx2Run run = {0, 0, 0};
+    uint32_t layout = gfx2_residency_layout();
 
-    for (uint32_t n = 0; n < painter->first[4]; n++) {
-        uint32_t index = painter->order[n];
-        const uint32_t *words = scene->sprites[index];
-        volatile uint32_t *slot = CONS32_GFX2_SLOT(GFX2_SLOT_SPRITES + index);
-        uint32_t source = GFX2_TILE_STORE + GFX_TILE_BYTES * (words[2] & 0x1fffu);
-        uint32_t end = source + GFX_TILE_BYTES * scene->tiles[index];
-        if (source < run.source || end > run.end) {
-            gfx2_need_run(GFX2_SPACE_INPUT, source, end - source, &run);
+    if (gfx2_state.sprites_stale || scene->layout != layout) {
+        for (uint32_t word = 0; word < GFX2_SPRITES / 32u; word++) {
+            scene->dirty[word] = 0xffffffffu;
         }
-        slot[0] = words[0];
-        slot[1] = words[1];
-        slot[2] = (words[2] & ~0x1fffu) | (run.offset + (source - run.source)) / GFX_TILE_BYTES;
-        slot[3] = words[3];
-        for (uint32_t word = 4; (words[3] & SPRITE_AFFINE) != 0 && word < GFX2_SPRITE_WORDS; word++) {
-            slot[word] = words[word];
-        }
+        gfx2_state.sprites_stale = false;
+        scene->layout = layout;
     }
 }
 
-bool gfx2_scene_build(const Gfx2Scene *scene, const Gfx2Painter *painter, const Gfx2Plan *plan)
+bool gfx2_scene_build(Gfx2Scene *scene, const Gfx2Painter *painter, const Gfx2Plan *plan)
 {
     Build build;
     uint32_t input = *CONS32_GFX2_TRAM_INPUT_SIZE;
 
     build.scene = scene;
-    build.samples[0] = 0;
-    build.samples[1] = 0;
-    build.rows[0] = 0;
-    build.rows[1] = 0;
+    build.run.source = 0;
+    build.run.end = 0;
+    build.run.offset = 0;
     gfx2_part_begin(&build.part);
     if (gfx2_state.programs_stale) {
         gfx2_programs_write();
@@ -293,8 +306,8 @@ bool gfx2_scene_build(const Gfx2Scene *scene, const Gfx2Painter *painter, const 
     loads(&build, plan);
     gfx2_scene_surface(&build.part, GFX2_SCENE_TARGET, 0, scene->size, SCENE_STRIDE, WORD3_TARGET);
     layers(&build);
-    if (painter->first[4] != 0) {
-        sprite_slots(scene, painter);
+    if ((painter->count[0] | painter->count[1] | painter->count[2] | painter->count[3]) != 0) {
+        slots_check(scene);
         input = input > SPRITE_AREA ? SPRITE_AREA : input;
         gfx2_scene_surface(&build.part, GFX2_SCENE_SPRITE_TILES, 0, 128u | (input / 64u) << 16, 64,
                            WORD3_TILES);

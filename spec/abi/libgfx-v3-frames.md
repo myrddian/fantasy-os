@@ -183,7 +183,9 @@ drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling 
   scene staging (*ruling F16*). An entry written again takes the place of its earlier value, and
   one that a later upload covers with whole words is dropped. With no place left, the driver
   commits a frame whose scene part holds only the `COPY`s, without the scene flip, and waits for
-  its publication. An upload to a store forgets what TRAM holds of the range, so the next scene
+  its publication. The `COPY`s take scene transfer descriptors, as the loads do: the plan counts
+  both, and a submit whose loads do not fit beside the staged entries commits that frame first.
+  `gfx_close` commits it for the entries that still wait. An upload to a store forgets what TRAM holds of the range, so the next scene
   loads it again.
 - **Before a commit** the driver waits for its own uploads to drain, so the device never defers
   one of its frames: a commit span that finds an upload open or draining is left, as one that
@@ -235,11 +237,14 @@ of these that works.
 1. **Resident.** Everything fits in TRAM together. The driver evicts the least recently used
    extents the scene does not need, and issues a `LOAD` for each missing extent before `BANDS`.
    If the loads need more transfer descriptors than slots 166 to 191 give, the driver first runs
-   frames that only load. As built by Stage 7 Task 8, before the streamed plan: when a need has
+   frames that only load. As built by Stage 7 Task 8, before the streamed plan, and accepted by
+   the owner on 2026-12-11 as the interim rule: when a need has
    no room beside what is resident, the driver evicts every extent that the scene does not need,
    and when that leaves no room either, it lays TRAM out anew and loads every need. A scene of
    more than 48 separate needs, or one that needs more than 26 transfers before its bands, is
-   refused.
+   refused. A load is one transfer, and two for a run that wraps past tile 8,191. The staged map
+   entries are not counted against a scene: the driver places them first when they are in the
+   way.
 2. **Streamed.** The driver cuts painter's order into the fewest consecutive groups that each
    fit. The band body then holds, for each group, its `LOAD`s and its draws. Every band reloads
    every group, and the output buffer carries the picture from one group to the next.
@@ -273,7 +278,9 @@ The scene part renders the scene record into the scene back page and sets the sc
   LAYER in words 0 and 1 and BG1's eight uniforms, U16 to U23, in words 2 to 9.
 - **Sprites.** The driver writes each accepted sprite's words to its slot with the rewritten
   tile base and issues one `DRAWD`. It writes the words that `DRAWD` reads: 0 to 3 of a plain
-  sprite and 0 to 9 of an affine one. It selects the plain or affine program with `PROG` only when
+  sprite and 0 to 9 of an affine one. A slot is written only when it is out of date: after a
+  call that set the sprite, after a batch that used slots 32 to 159 for transfers, and after a
+  change of what is resident, which may move the sprite's tiles. It selects the plain or affine program with `PROG` only when
   the kind changes. Dropped and disabled sprites are not emitted, so the list holds no `SKIPZ`.
 - **The sprite budget** is applied first, by the
   [rule](libgfx-v3.md#the-sprite-budget) of LIBGFX v3.
@@ -386,9 +393,9 @@ the lease inside its commit span, as v2 tests it inside every scene call.
 | F11 | A lost display is ONCE clear in GFX_CONTROL, or a RASTER or MODE that is not the session's |
 | F12 | Raster staging is taken in runs, one a batch, beside the pages of the run whose frame is still in flight |
 | F13 | A batch clears VALID in the surface slots of the batch before it, so a frame locks only what its own batch names |
-| F14 | The scene surfaces have fixed slots, 16 to 29. The three in VRAM are valid only in a set whose scene part copies from them. Task 8 ruling, pending the owner's acknowledgement |
-| F15 | A resident extent is whole rows of 256 bytes, so a sprite's run is rounded out by at most seven tiles at each end. Task 8 ruling, pending the owner's acknowledgement |
-| F16 | At most sixteen odd map entries are staged. One more commits a frame that only places them. Task 8 ruling, pending the owner's acknowledgement |
+| F14 | The scene surfaces have fixed slots, 16 to 29. The three in VRAM are valid only in a set whose scene part copies from them. Task 8 ruling, accepted by the owner 2026-12-11 |
+| F15 | A resident extent is whole rows of 256 bytes, so a sprite's run is rounded out by at most seven tiles at each end. Task 8 ruling, accepted by the owner 2026-12-11 |
+| F16 | At most sixteen odd map entries are staged. One more commits a frame that only places them, and so do a submit that needs their transfer descriptors for its loads and the close of the session. Task 8 ruling, accepted by the owner 2026-12-11 |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

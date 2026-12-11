@@ -99,6 +99,8 @@ typedef struct {
     /* An owner batch has used slots 160 to 165 for transfers, so the programs and the uniform
      * block must be written again before the next scene. */
     bool programs_stale;
+    /* And slots 32 to 159, so every sprite's descriptor must be written again. */
+    bool sprites_stale;
 } Gfx2State;
 
 extern Gfx2State gfx2_state;
@@ -147,8 +149,8 @@ Cons32DeviceStatus gfx2_present(uint32_t *fence);
 Cons32DeviceStatus gfx2_frame_begin(void);
 Cons32DeviceStatus gfx2_session_step(void);
 bool gfx2_route_current(void);
-/* The direct session's page sync (ruling F6): what the batch drew on the raster, the box its
- * next owner part copies from the front page first, and a flush's effect on both. */
+/* v2_sync.c: the direct session's page sync (ruling F6): what the batch drew on the raster, the
+ * box its next owner part copies from the front page first, and a flush's effect on both. */
 void gfx2_sync_reset(void);
 void gfx2_sync_drawn(const GfxBox *box);
 bool gfx2_sync_pending(GfxBox *box);

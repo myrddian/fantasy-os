@@ -35,6 +35,16 @@ void gfx2_stores_placed(void)
     gfx2_stores_reset();
 }
 
+uint32_t gfx2_stores_staged(void)
+{
+    uint32_t count = 0;
+
+    for (uint32_t i = 0; i < STAGED; i++) {
+        count += staged[i] != 0 ? 1u : 0u;
+    }
+    return count;
+}
+
 /* The COPYs of the staged entries, two bytes each from scene staging to the map store. */
 void gfx2_stores_head(Gfx2Part *part)
 {
@@ -87,29 +97,35 @@ static Cons32DeviceStatus stage(uint32_t vram, const uint8_t *entry)
     return status;
 }
 
-/* A map upload: the whole words go to the store, and an odd first or last entry to staging. A
- * staged entry that the range covers is older than what the range holds, and is dropped. */
+/* A map upload: the whole words go to the store first, and then an odd first or last entry to
+ * staging. A staged entry that the whole words cover is older than they are, and is dropped. A
+ * call that fails keeps nothing staged of its own, so with interrupts off a busy call leaves at
+ * most whole words written, as any upload does. */
 static Cons32DeviceStatus map_upload(uint32_t vram, const uint8_t *bytes, uint32_t length)
 {
     Cons32DeviceStatus status = CONS32_DEVICE_OK;
+    uint32_t first = vram + (vram & 2u);
     uint32_t end = vram + length;
+    uint32_t last = end - ((end - first) & 2u);
 
-    for (uint32_t i = 0; i < STAGED; i++) {
-        if (staged[i] >= vram && staged[i] < end) {
+    if (last != first) {
+        status = gfx2_upload(first, bytes + (first - vram), last - first, NULL);
+    }
+    for (uint32_t i = 0; status == CONS32_DEVICE_OK && i < STAGED; i++) {
+        if (staged[i] >= first && staged[i] < last) {
             staged[i] = 0;
         }
     }
-    if ((vram & 2u) != 0 && length != 0) {
+    if (status == CONS32_DEVICE_OK && first != vram) {
         status = stage(vram, bytes);
-        vram += 2u;
-        bytes += 2;
     }
-    if (status == CONS32_DEVICE_OK && ((end - vram) & 2u) != 0) {
-        end -= 2u;
-        status = stage(end, bytes + (end - vram));
+    if (status == CONS32_DEVICE_OK && last != end) {
+        status = stage(last, bytes + (last - vram));
     }
-    if (status == CONS32_DEVICE_OK && end != vram) {
-        status = gfx2_upload(vram, bytes, end - vram, NULL);
+    for (uint32_t i = 0; status != CONS32_DEVICE_OK && i < STAGED; i++) {
+        if ((first != vram && staged[i] == vram) || (last != end && staged[i] == last)) {
+            staged[i] = 0;
+        }
     }
     return status;
 }

@@ -81,6 +81,16 @@ through a per-selection layout table, so one implementation serves both devices.
   frame. Typed text is one text command whose glyph count grows, and each frame rasters it whole
   or not at all, which is consistent with LIBGFX ruling G16. It is likely a builder library over
   list mode (Stage 7 Task 12) or over the batch. It needs a brainstorm and an ADR, after Stage 7.
+- **(e) The decoded-command cap refuses scenes that V1 draws (Stage 7 Task 8 review, 2026-12-11;
+  the owner accepted it as a `CONS32_DEVICE_NO_SPACE` case the same day; a remedy is not
+  scheduled).** A band body is decoded once for every band, and LIBGFX keeps each part of the
+  working set within 2,048 of the 4,096 decoded commands. A 640 × 480 scene on 32,768 bytes of
+  output TRAM has ten bands, so 128 sprites that go from plain to affine or back about 62 times
+  or more in painter's order pass the cap, and `gfx_scene_submit` returns
+  `CONS32_DEVICE_NO_SPACE` (LIBGFX v3, item 9 of "What callers observe"). The streamed plan only
+  adds commands. Options: one sprite program for both kinds, since `DRAWD` gives a plain sprite
+  the identity matrix, at the affine fetch charge; or a larger share of the command cap for the
+  scene part when no owner batch shares the frame. Both need an equivalence and a cost study.
 
 ---
 

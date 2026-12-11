@@ -10,16 +10,9 @@
 #include <string.h>
 
 /* Sessions under the V2 driver (spec/abi/libgfx-v3.md#the-calls-under-the-v2-driver): open,
- * close, present and wait_frame as operations that gfx_step advances without sleeping, and the
- * direct session's page sync. session.c takes the kernel claim and saves the presentation
- * controls before gfx2_open, as it does for the V1 driver. */
-
-typedef struct {
-    GfxBox drawn; /* what the batch, and frames since the last flip, drew on the raster */
-    GfxBox sync; /* what the front page holds that the back page lacks */
-} DirectPages;
-
-static DirectPages pages;
+ * close, present and wait_frame as operations that gfx_step advances without sleeping. session.c
+ * takes the kernel claim and saves the presentation controls before gfx2_open, as it does for
+ * the V1 driver. */
 
 static bool direct(void)
 {
@@ -32,50 +25,6 @@ bool gfx2_route_current(void)
 {
     return (*CONS32_GFX2_CONTROL & CONS32_GFX2_ONCE) != 0 &&
            *CONS32_VIDEO_RASTER == gfx_state.raster && *CONS32_MODE == gfx_state.mode;
-}
-
-void gfx2_sync_reset(void)
-{
-    GfxBox none = {0, 0, 0, 0};
-
-    /* The two pages hold unrelated pictures when a direct session opens, so its first frame
-     * copies the whole front page: one logical raster from then on (ruling G3). */
-    pages.drawn = none;
-    pages.sync = direct() ? gfx_box(0, 0, gfx_state.width, gfx_state.height) : none;
-}
-
-void gfx2_sync_drawn(const GfxBox *box)
-{
-    GfxBox *drawn = &pages.drawn;
-
-    if (gfx_empty(drawn)) {
-        *drawn = *box;
-        return;
-    }
-    drawn->left = box->left < drawn->left ? box->left : drawn->left;
-    drawn->top = box->top < drawn->top ? box->top : drawn->top;
-    drawn->right = box->right > drawn->right ? box->right : drawn->right;
-    drawn->bottom = box->bottom > drawn->bottom ? box->bottom : drawn->bottom;
-}
-
-bool gfx2_sync_pending(GfxBox *box)
-{
-    *box = pages.sync;
-    return direct() && !gfx_empty(box);
-}
-
-/* A committed part has applied the pending copy. A frame that flips leaves its drawing on the
- * new front page only. One that does not (ruling F8) keeps drawing the same back page, so its
- * boxes stay for the frame that does flip. */
-void gfx2_sync_flushed(bool flipped)
-{
-    GfxBox none = {0, 0, 0, 0};
-
-    pages.sync = none;
-    if (flipped) {
-        pages.sync = pages.drawn;
-        pages.drawn = none;
-    }
 }
 
 static Cons32DeviceStatus waiting(void)
@@ -211,20 +160,36 @@ Cons32DeviceStatus gfx2_close(void)
 }
 
 /* Phase 0 flushes what the batch holds, and phase 1 waits for the last frame's publication, so
- * the release finds the device idle. A lost display or a refused list still closes. */
+ * the release finds the device idle. Map entries that still wait in scene staging are then
+ * placed by a frame of their own, in phases 2 and 3, since the map store keeps its contents
+ * between sessions as V1's maps do. A lost display or a refused list still closes. */
 static Cons32DeviceStatus close_step(GfxJob *job)
 {
+    Cons32DeviceStatus status;
+
     if (job->phase == 0) {
-        Cons32DeviceStatus status = gfx2_flush_step(0, &job->index);
+        status = gfx2_flush_step(0, &job->index);
         if (status == CONS32_DEVICE_BUSY) {
             return waiting();
         }
-        job->phase = status == CONS32_DEVICE_OK ? 1u : 2u;
+        job->phase = status == CONS32_DEVICE_OK ? 1u : 4u;
         job->admitted = true;
     }
-    if (job->phase == 1 &&
-        await(job->index, CONS32_GFX_FRAME_PUBLISHED) == CONS32_DEVICE_PENDING) {
-        return CONS32_DEVICE_PENDING;
+    while (job->phase < 4u) {
+        if ((job->phase & 1u) != 0) {
+            status = await(job->index, CONS32_GFX_FRAME_PUBLISHED);
+            if (status == CONS32_DEVICE_PENDING) {
+                return status;
+            }
+            job->phase = status == CONS32_DEVICE_OK ? job->phase + 1u : 4u;
+        } else {
+            status = gfx2_stores_staged() != 0 ? gfx2_scene_place_step(&job->index)
+                                               : CONS32_DEVICE_INVALID;
+            if (status == CONS32_DEVICE_BUSY) {
+                return waiting();
+            }
+            job->phase = status == CONS32_DEVICE_OK ? 3u : 4u;
+        }
     }
 
     release();

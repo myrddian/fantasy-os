@@ -115,7 +115,7 @@ echo "libgfx identity: v2_identity passed on the oracle and the minimum sizes"
 # identity_scene: scenes that fit the oracle sizes. The minimum machine cannot hold them
 # resident, and its run waits for the streamed plan.
 identity_disk scene
-identical scene "$kernel" "$scratch/scene.img" 13
+identical scene "$kernel" "$scratch/scene.img" 17
 echo "libgfx identity: identity_scene passed on the oracle sizes"
 
 # no_blitwait: no program that runs on the V2 machine calls the kernel's BlitWait, which has no

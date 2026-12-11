@@ -8,7 +8,7 @@
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule) and the tests of its
 # harness, cons32-gfxdiff. GFXID-DIR holds the programs built from libgfx-identity/: shared, its
 # variants skew, fail, blank, early, uniform and range, drawing, batch, transfers, lines,
-# raster_copy, text, queue, scene and scene_small.
+# raster_copy, text, queue, scene, scene_small and copper.
 # PANE is the pane suite's program.
 set -eu
 
@@ -123,6 +123,14 @@ identity_disk scene_small
 identical scene_small "$kernel" "$scratch/scene_small.img" 25
 identical scene_small-minimum --minimum "$kernel" "$scratch/scene_small.img" 25
 echo "libgfx identity: identity_scene_small passed on the oracle and the minimum sizes"
+
+# identity_scene_copper, display_copper_shared and display_copper_during_frame: the scene Copper
+# as the V2 driver's row tables, resident on the oracle sizes and streamed on the minimum ones,
+# and the Display Copper, which is the same hardware on both machines.
+identity_disk copper
+identical copper "$kernel" "$scratch/copper.img" 16
+identical copper-minimum --minimum "$kernel" "$scratch/copper.img" 16
+echo "libgfx identity: identity_scene_copper and the Display Copper passed on both sizes"
 
 # no_blitwait: no program that runs on the V2 machine calls the kernel's BlitWait, which has no
 # event to wait for there (spec/abi/libgfx-v3.md, The queue): the identity programs, the V2

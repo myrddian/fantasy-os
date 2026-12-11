@@ -739,7 +739,8 @@ GFXID_HEADERS = tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $
 
 GFXID_HEADERS += tests/integration/kernel/libgfx-identity/identity.h
 GFXID_HEADERS += tests/integration/kernel/libgfx-identity/scene_assets.h
-GFXID_SESSIONS = shared drawing batch transfers lines raster_copy text queue scene scene_small
+GFXID_SESSIONS = shared drawing batch transfers lines raster_copy text queue scene scene_small \
+                 copper
 
 $(GFXID_SESSIONS:%=build/gfxid/%.o): build/gfxid/%.o: \
         tests/integration/kernel/libgfx-identity/%.c $(GFXID_HEADERS) build/cons32cc

@@ -8,7 +8,9 @@
 
 /* The probe build's switch. Only build/libg2-core.o links this file: it installs a hook on the
  * test of every guarded span, so a probe can make the session lose the device at a chosen span
- * (plan Task 3, guard_refuses) without a second task. build/libg2.o has no way to set the hook. */
+ * (plan Task 3, guard_refuses) without a second task, and a call at the start of each slot wait,
+ * so a probe can change a list while g2_submit waits (plan Task 7A, list_changed). build/libg2.o
+ * has no way to set either. */
 
 static uint32_t fail_from; /* the first span that fails, counted from 1; 0 for none */
 static uint32_t spans; /* the spans begun since the switch was set */
@@ -27,6 +29,11 @@ void g2_probe_fail_from(uint32_t span)
     fail_from = span;
     spans = 0;
     g2_state.probe = hook;
+}
+
+void g2_probe_on_wait(void (*call)(void))
+{
+    g2_state.probe_wait = call;
 }
 
 uint32_t g2_probe_spans(void)

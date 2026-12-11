@@ -58,6 +58,8 @@ Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence);
 void g2_probe_fail_from(uint32_t span);
 uint32_t g2_probe_spans(void);
 bool g2_probe_settling(void);
+/* g2_probe_on_wait: `call` runs at the start of each slot wait, NULL for none. */
+void g2_probe_on_wait(void (*call)(void));
 
 /* session.c: MODE, RASTER and the five presentation registers, and whether they read as given
  * with the device stopped and idle. */

@@ -16,10 +16,6 @@
 #define RUN_WORDS 16u
 
 typedef struct {
-    uint32_t base, size, stride, word3;
-} SurfaceKey;
-
-typedef struct {
     Cons32DeviceStatus status; /* OK until a span fails or the scene is leased */
     uint32_t count; /* transfers appended */
     uint32_t cost; /* an upper bound of the frame's edges */
@@ -28,7 +24,7 @@ typedef struct {
     uint32_t run_first; /* the list index of run[0] */
     uint32_t run_count;
     uint32_t run[RUN_WORDS];
-    SurfaceKey keys[GFX2_OWNER_SURFACES];
+    G2SurfaceKey keys[GFX2_OWNER_SURFACES];
 } Part;
 
 static Part part;
@@ -135,6 +131,16 @@ static uint32_t transfer_slot(uint32_t n)
 /* As append in system/libgfx/v2_batch.c, with the list word in a run. */
 void g2_part_add(const Gfx2Transfer *t)
 {
+    g2_part_append(t, gfx2_charge(t));
+}
+
+/* g2_part_add with the transfer's charge already known. */
+void g2_part_append(const Gfx2Transfer *t, uint32_t charge)
+{
+    if (part.count == G2_PASS_TRANSFERS) {
+        part.status = part.status == CONS32_DEVICE_OK ? CONS32_DEVICE_INVALID : part.status;
+        return;
+    }
     uint32_t words[CONS32_GFX2_SLOT_WORDS] = {t->source, t->destination, t->src_xy, t->dst_xy, 0,
                                               0, t->size, t->color, t->mode, t->end_xy};
     uint32_t slot = transfer_slot(part.count);
@@ -142,14 +148,14 @@ void g2_part_add(const Gfx2Transfer *t)
     slot_write(slot, words);
     run_add((t->op << 24) | slot);
     part.count++;
-    part.cost += gfx2_charge(t);
+    part.cost += charge;
 }
 
 /* A surface the part already names keeps its slot (gfx2_surface in system/libgfx/v2_batch.c). */
 uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_t stride,
                          uint32_t word3)
 {
-    SurfaceKey key = {base, width | height << 16, stride, word3};
+    G2SurfaceKey key = {base, width | height << 16, stride, word3};
     uint32_t words[CONS32_GFX2_SLOT_WORDS] = {key.base, key.size, key.stride, key.word3};
 
     for (uint32_t i = 0; i < part.surfaces; i++) {

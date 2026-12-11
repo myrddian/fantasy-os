@@ -29,6 +29,9 @@ typedef uint32_t (*G2EpochFn)(void);
 typedef int32_t (*G2OwnedFn)(void);
 /* A probe build's hook on each guarded span's test (system/libg2/probe/hook.c); NULL in LIBG2. */
 typedef Cons32DeviceStatus (*G2ProbeFn)(Cons32DeviceStatus status);
+/* A probe build's call at the start of each slot wait, so a probe can act while g2_submit waits
+ * between its measure and its emit; NULL in LIBG2. */
+typedef void (*G2ProbeWaitFn)(void);
 
 /* The last submit, as g2_frame_status reports it. bank_words counts the words its owner parts
  * wrote to the working banks: slots, list words and withdrawn surfaces. */
@@ -52,8 +55,10 @@ typedef struct {
     G2EpochFn graphics_epoch;
     G2OwnedFn graphics_owned;
     G2ProbeFn probe;
+    G2ProbeWaitFn probe_wait;
     G2Submit submit;
     bool submitting; /* inside g2_submit, whose parts add to `submit` */
+    bool task_known; /* inside g2_submit after its first test: the caller is the owner */
     /* What the session last wrote to the presentation registers (control, origin, clip origin,
      * clip size, key) and the glyph registers (control, font, origin), for g2_restore (design
      * ruling V11). */
@@ -115,10 +120,16 @@ Cons32DeviceStatus g2_slot_wait(bool sleeps);
  * every run of at most 16 list words is written in a guarded span. Once a span fails, or while
  * the scene is leased, the part writes nothing more and g2_part_commit returns that status
  * (CONFLICT, LOST or BUSY); otherwise it closes the part with JUMP 512 and commits it with
- * g2_commit. */
+ * g2_commit. g2_part_append is g2_part_add with the transfer's charge given. A transfer past the
+ * part's G2_PASS_TRANSFERS is not written and makes the commit INVALID. */
+typedef struct {
+    uint32_t base, size, stride, word3;
+} G2SurfaceKey; /* a surface as the part and the list's measure tell surfaces apart */
+
 void g2_part_open(void);
 bool g2_part_fits(uint32_t transfers, uint32_t surfaces, uint32_t cost);
 void g2_part_add(const Gfx2Transfer *t);
+void g2_part_append(const Gfx2Transfer *t, uint32_t charge);
 uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_t stride,
                          uint32_t word3);
 Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence);
@@ -139,9 +150,11 @@ typedef struct {
     uint32_t slot, base, width, height, stride, word3;
 } G2Operand;
 
+/* `charge` is gfx2_charge of each transfer, computed once. */
 typedef struct {
     Gfx2Transfer transfer[G2_CMD_TRANSFERS];
     G2Operand source[G2_CMD_TRANSFERS], destination[G2_CMD_TRANSFERS];
+    uint32_t charge[G2_CMD_TRANSFERS];
     uint32_t count;
 } G2Emit;
 
@@ -153,10 +166,11 @@ void g2_emit_begin(G2Clip *clip);
 Cons32DeviceStatus g2_emit(const Cons32G2Cmd *cmd, G2Clip *clip, G2Emit *out);
 
 /* list.c: the walk of a draw list. It counts every node, hidden ones and CLIP included, and a
- * list of more than G2_WALK_LIMIT nodes, or a node outside RAM, is INVALID before any command is
- * emitted, so a cyclic list ends. g2_list_fit measures what a list takes and gives OK when it
- * fits one pass, NO_SPACE when it does not; g2_list_emit appends its transfers to the open part
- * and gives the commands drawn. */
+ * list of more than G2_WALK_LIMIT nodes, or a node that is not a whole word-aligned command in
+ * RAM, is INVALID, so a cyclic list ends. g2_list_fit measures what a list takes and gives OK when it
+ * fits one pass, NO_SPACE when it does not; g2_list_emit appends its transfers to the open part.
+ * The emit's walk is bounded too, and it returns OK only when it appended exactly what `fit`
+ * counted: a list changed during the submit is INVALID and its part must not be committed. */
 #define G2_WALK_LIMIT 16384u
 
 typedef struct {
@@ -164,7 +178,7 @@ typedef struct {
 } G2Fit;
 
 Cons32DeviceStatus g2_list_fit(const Cons32G2List *list, G2Fit *out);
-uint32_t g2_list_emit(const Cons32G2List *list);
+Cons32DeviceStatus g2_list_emit(const Cons32G2List *list, const G2Fit *fit);
 
 /* asset.c: the asset heap (spec/abi/libg2-v1.md#assets, Stage 7 ruling L17), first fit over
  * G2_ASSET_BASE to VRAM_SIZE - 1 with G2_ASSET_LIMIT handles. A handle is a generation above

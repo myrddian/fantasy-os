@@ -2829,22 +2829,29 @@ Means differ by 0.5 % (duel) and 0.3 % (panel), inside the 82 to 87 MHz spread o
 ## LIBG2 draw list, single-pass submit (Graphics V2 library Task 7A, 2026-12-12)
 
 The CPU cost of one `g2_submit`, read as the FRAME_REMAINING edges that pass while a long frame
-runs (V2 machine, oracle sizes, 1024 mode). Every submit measures the list, then emits every
-command into the owner part, writing each descriptor slot whole in its own guarded span.
+runs (V2 machine, oracle sizes, 1024 mode; the first four fills cover the page, the rest are 16
+by 16). Every submit measures the list (`g2_list_fit`), then emits every command again into the
+owner part, writing each descriptor slot whole in its own guarded span.
 
-| List | Edges a submit |
-| --- | ---: |
-| 5 fills | 53,919 |
-| 20 fills | 178,116 |
-| 100 fills | 841,568 |
-| 223 fills | 1,859,715 |
-| 10 fills and 213 hidden commands | 173,296 |
+| List | 6afc6c04 | Task 7A fix | of which the measure, after |
+| --- | ---: | ---: | ---: |
+| 20 fills | 178,116 | 129,776 | 37,371 |
+| 223 fills | 1,859,715 | 1,315,738 | 409,072 |
+| 10 fills and 213 hidden commands | 173,296 | 108,493 | 41,921 |
 
-About 8,300 edges a drawn command and about 370 a hidden one. A device word read costs about 40
-edges and a `TaskId` call about 80, so the 16 slot words and the per-slot span test are a large
-share. A 20-command list still runs at 60 Hz, since the CPU work overlaps the frame before it,
-but its submit takes two thirds of an interval. Task 7B's shadow writes only changed words and
-is the first lever; the per-span `TaskId` in `g2_owned` is the next.
+**Where it goes (profile of 6afc6c04).** For 20 fills the measure walk alone took 66,454 edges
+(37 %) and the emit walk with the part and the commit the rest. The device side of a drawn
+fill (one slot span with its ownership test, 17 device stores at about 40 edges, a sixteenth of a
+list-run span) is about 1,000 to 1,100 edges, roughly 13 %; about 85 % was CPU work in the list
+path: two full emits, structures passed and returned by value, `gfx2_charge` three times a
+transfer and a `GraphicsEpoch` call for each asset source in each walk.
+
+**The fix** reads asset sources from the heap entry without the epoch, computes each
+transfer's charge once and hands it to the part, fills the emit's structures in place, tests a
+surface's `word3` before keying it, reads RAM_SIZE once a walk, skips hidden nodes in the walk
+without a call, and tests `TaskId` once a submit. The two emits remain, as does the whole-slot
+write: Task 7B's single emit into the pass buffer and its shadow (only changed words, spans only
+around them) are the next levers.
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

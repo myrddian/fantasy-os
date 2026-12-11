@@ -466,6 +466,9 @@ typedef struct { Cons32G2Cmd *first; uint32_t lib[4]; } Cons32G2List;
   live asset with a 1 bpp surface; a line coordinate outside −16,384 to 16,383; a node that is
   not a whole word-aligned command in RAM; a `list` or `fence` pointer that is not a word in RAM;
   submit flags outside the four. A hidden command is not checked. A size of 0 draws nothing.
+  A list that a program changes while its `g2_submit` runs (which it must not) is INVALID when
+  the change is seen: the emit's walk is bounded as the measure's is and must append exactly
+  what the measure counted, or nothing is committed.
 - **Clipping, exactly.** `CLIP` keeps what of its rectangle lies on the page. A `FILL` is its
   rectangle cut by the clip. A `COPY` or `KEY` is cut as LIBGFX's `gfx_blit` cuts one: by the
   clip and by the source surface placed at `(x − sx, y − sy)`, the source point following the

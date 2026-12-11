@@ -36,6 +36,9 @@ static Cons32DeviceStatus poll(uint32_t fence, uint32_t event)
  * most and polls once after the last. */
 Cons32DeviceStatus g2_slot_wait(bool sleeps)
 {
+    if (g2_state.probe_wait != NULL) {
+        g2_state.probe_wait();
+    }
     sleeps = sleeps && __builtin_rdctx(7) != 0;
     for (uint32_t blanks = 0;; blanks++) {
         Cons32DeviceStatus status = g2_access();

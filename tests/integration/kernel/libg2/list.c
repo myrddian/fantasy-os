@@ -9,7 +9,7 @@
 #include <string.h>
 
 /* LIBG2's draw list and g2_submit (spec/abi/libg2-v1.md#the-draw-list), run as the boot session:
- * list_rules, walk_bound, sixty_hertz and front_source. front_source draws last, so the
+ * list_rules, list_changed, walk_bound, sixty_hertz and front_source. front_source draws last, so the
  * monitor's last frame is its picture, which the suite samples. A COPY's destination is always
  * the raster back page: a command has no destination field, so the front page cannot be named
  * as one. */
@@ -61,6 +61,78 @@ static int32_t refused(uint32_t flags, Cons32DeviceStatus status)
     return 0;
 }
 
+/* An EXPAND colour with bits above 16, from an asset with a 1 bpp surface. */
+static int32_t expand_colour(void)
+{
+    uint32_t asset, fence;
+
+    OK(g2_asset_alloc(64u, 0, &asset));
+    OK(g2_asset_surface(asset, 32u, 16u, 4u, CONS32_G2_1BPP));
+    cmds[3] = fill_cmd(40, 40, 32, 16, 0x20000u);
+    cmds[3].op = CONS32_G2_OP_EXPAND;
+    cmds[3].source = asset;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3].color = 0x1FFFFu;
+    OK(g2_submit(&list, 0, &fence));
+    OK(g2_frame_wait(fence, CONS32_G2_PUBLISHED, FOREVER));
+    OK(g2_asset_free(asset));
+    cmds[3] = fill_cmd(40, 40, 8, 8, 2u);
+    return 0;
+}
+
+/* A node that is not word-aligned, and one outside RAM. */
+static int32_t bad_nodes(void)
+{
+    cmds[2].next = (Cons32G2Cmd *)((uint32_t)&cmds[3] + 2u);
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[2].next = (Cons32G2Cmd *)0xF0000000u;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[2].next = &cmds[3];
+    return 0;
+}
+
+/* Text waits for the atlas; a bad op, mode, reserved word, size, colour, source, line point or
+ * flag is INVALID. cmds[3] is the last of the list. */
+static int32_t bad_commands(void)
+{
+    cmds[3].op = CONS32_G2_OP_TEXT;
+    CHECK(refused(0, CONS32_DEVICE_NO_SPACE) == 0);
+    cmds[3].op = 8u;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3] = fill_cmd(40, 40, 8, 8, 256u);
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3] = fill_cmd(40, 40, -1, 8, 2u);
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3] = fill_cmd(40, 40, 8, 8, 2u);
+    cmds[3].mode = 4u;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3] = fill_cmd(40, 40, 8, 8, 2u);
+    cmds[3].op = CONS32_G2_OP_COPY;
+    cmds[3].source = 12345u;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3].op = CONS32_G2_OP_EXPAND;
+    cmds[3].source = CONS32_G2_FRONT;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3] = fill_cmd(40, 40, 8, 8, 2u);
+    cmds[3].reserved = 1u;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3] = fill_cmd(40, 40, 8, 8, 256u);
+    cmds[3].op = CONS32_G2_OP_KEY;
+    cmds[3].source = CONS32_G2_FRONT;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3] = fill_cmd(16384, 40, 8, 8, 2u);
+    cmds[3].op = CONS32_G2_OP_LINE;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3] = fill_cmd(40, 40, -1, 8, 0);
+    cmds[3].op = CONS32_G2_OP_CLIP;
+    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
+    cmds[3] = fill_cmd(40, 40, 8, 8, 2u);
+    CHECK(refused(16u, CONS32_DEVICE_INVALID) == 0);
+    CHECK(g2_submit(&list, 0, NULL) == CONS32_DEVICE_INVALID);
+    cmds[3] = fill_cmd(40, 40, 8, 8, 2u);
+    return 0;
+}
+
 /* list_rules: what a list may hold, the one-pass limit of plan Task 7A and the counts. */
 static int32_t list_rules(void)
 {
@@ -92,35 +164,58 @@ static int32_t list_rules(void)
     OK(g2_frame_status(&frame));
     CHECK(frame.transfers == 1u && frame.commands == 1u && frame.passes == 1u);
 
-    /* Text waits for the atlas; a bad op, mode, colour, source or flag is INVALID. */
-    cmds[3].op = CONS32_G2_OP_TEXT;
-    CHECK(refused(0, CONS32_DEVICE_NO_SPACE) == 0);
-    cmds[3].op = 8u;
-    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
-    cmds[3] = fill_cmd(40, 40, 8, 8, 256u);
-    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
-    cmds[3] = fill_cmd(40, 40, -1, 8, 2u);
-    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
-    cmds[3] = fill_cmd(40, 40, 8, 8, 2u);
-    cmds[3].mode = 4u;
-    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
-    cmds[3] = fill_cmd(40, 40, 8, 8, 2u);
-    cmds[3].op = CONS32_G2_OP_COPY;
-    cmds[3].source = 12345u;
-    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
-    cmds[3].op = CONS32_G2_OP_EXPAND;
-    cmds[3].source = CONS32_G2_FRONT;
-    CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);
-    cmds[3] = fill_cmd(40, 40, 8, 8, 2u);
-    CHECK(refused(16u, CONS32_DEVICE_INVALID) == 0);
-    fence = 0;
-    CHECK(g2_submit(&list, 0, NULL) == CONS32_DEVICE_INVALID);
+    CHECK(bad_commands() == 0 && expand_colour() == 0 && bad_nodes() == 0);
 
     /* Raw mode owns the list bank: BUSY before any wait (Task 6's raw gate). */
     OK(g2_raw_begin());
     CHECK(refused(CONS32_G2_FLIP, CONS32_DEVICE_BUSY) == 0);
     OK(g2_raw_end());
     OK(g2_submit(&list, CONS32_G2_FLIP, &fence));
+    return 0;
+}
+
+/* list_changed: a list relinked into a cycle, grown, cut short or given a bad command while
+ * g2_submit waits for the slot, between its measure and its emit, is INVALID and commits
+ * nothing; the walk ends. The next submit of a good list draws. */
+static void to_cycle(void)
+{
+    cmds[2].next = &cmds[0];
+}
+
+static void grown(void)
+{
+    cmds[3].next = &cmds[4];
+}
+
+static void cut(void)
+{
+    cmds[1].next = NULL;
+}
+
+static void spoiled(void)
+{
+    cmds[2].op = 9u;
+}
+
+static int32_t list_changed(void)
+{
+    static void (*const changes[4])(void) = {to_cycle, grown, cut, spoiled};
+    uint32_t fence;
+
+    for (uint32_t c = 0; c < 4u; c++) {
+        for (uint32_t i = 0; i < 6u; i++) {
+            cmds[i] = fill_cmd((int16_t)(20u * i), 300, 16, 16, 5u);
+        }
+        link(4u);
+        g2_probe_on_wait(changes[c]);
+        int32_t result = refused(CONS32_G2_FLIP, CONS32_DEVICE_INVALID);
+        g2_probe_on_wait(NULL);
+        CHECK(result == 0);
+    }
+    cmds[2].op = CONS32_G2_OP_FILL;
+    link(6u);
+    OK(g2_submit(&list, CONS32_G2_FLIP, &fence));
+    OK(g2_frame_wait(fence, CONS32_G2_PUBLISHED, FOREVER));
     return 0;
 }
 
@@ -205,7 +300,8 @@ static int32_t front_source(void)
 
 int32_t main(void)
 {
-    static int32_t (*const tests[])(void) = {list_rules, walk_bound, sixty_hertz, front_source};
+    static int32_t (*const tests[])(void) = {list_rules, list_changed, walk_bound,
+                                             sixty_hertz, front_source};
     int32_t result = 0;
     uint32_t test = 0;
 

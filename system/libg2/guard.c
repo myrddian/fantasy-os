@@ -35,9 +35,10 @@ uint32_t g2_epoch_now(void)
     return g2_state.graphics_epoch != NULL ? g2_state.graphics_epoch() : 0u;
 }
 
+/* A call's task cannot change during the call, so g2_submit tests it once (`task_known`). */
 Cons32DeviceStatus g2_owned(void)
 {
-    if (!g2_state.open || g2_state.owner != TaskId()) {
+    if (!g2_state.open || (!g2_state.task_known && g2_state.owner != TaskId())) {
         return CONS32_DEVICE_INVALID;
     }
     return owned_now() ? CONS32_DEVICE_OK : CONS32_DEVICE_CONFLICT;

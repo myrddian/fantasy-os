@@ -68,13 +68,17 @@ static const TwinOp twin_copies[] = {
     {TWIN_KEY, 0, TWIN_SPRITE, 120, 120, 64, 48, 5u, 16, 8},
 };
 
-/* Expands clipped on the left by 3 pixels, opaque and transparent, and one unclipped; the eight
- * octants of a line about (450, 300) and a line the clip cuts. */
+/* Expands clipped on the left by 3 pixels, opaque and transparent, one clipped from above and one
+ * unclipped; the eight octants of a line about (450, 300), a line the clip cuts and one wholly
+ * outside the clip. */
 static const TwinOp twin_expands_lines[] = {
     {TWIN_EXPAND, 0, TWIN_BITS, 20, 20, 32, 16, 0x0Fu | 0x77u << 8 | TWIN_OPAQUE, 0, 0},
     {TWIN_CLIP, 0, 0, 103, 50, 200, 100, 0, 0, 0},
     {TWIN_EXPAND, 0, TWIN_BITS, 100, 60, 32, 16, 0x0Fu | 0x77u << 8 | TWIN_OPAQUE, 0, 0},
     {TWIN_EXPAND, 0, TWIN_BITS, 100, 90, 32, 16, 0xF0u, 0, 0},
+    {TWIN_CLIP, 0, 0, 0, 200, 300, 100, 0, 0, 0},
+    {TWIN_EXPAND, 0, TWIN_BITS, 20, 195, 32, 16, 0x3Cu | 0x11u << 8 | TWIN_OPAQUE, 0, 0},
+    {TWIN_LINE, 0, 0, 10, 10, 100, 20, 0x3Cu, 0, 0},
     {TWIN_CLIP, 0, 0, 0, 0, TWIN_PAGE, TWIN_PAGE, 0, 0, 0},
     {TWIN_LINE, 0, 0, 450, 300, 550, 330, 1u, 0, 0},
     {TWIN_LINE, 0, 0, 450, 300, 480, 400, 2u, 0, 0},

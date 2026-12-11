@@ -20,18 +20,23 @@
 #define COLOR_MAX 255u
 #define EXPAND_COLOR_BITS 0x1FFFFu
 
-static GfxBox box_of(int32_t x, int32_t y, int32_t w, int32_t h)
+/* The helpers fill the caller's storage in place: the emit runs twice for every command of every
+ * submit, and the compiler copies a returned or passed structure word by word. */
+static void box_set(GfxBox *box, int32_t x, int32_t y, int32_t w, int32_t h)
 {
-    GfxBox box = {x, y, x + w, y + h};
-    return box;
+    box->left = x;
+    box->top = y;
+    box->right = x + w;
+    box->bottom = y + h;
 }
 
-static GfxBox intersect(const GfxBox *a, const GfxBox *b)
+/* Keeps what of `box` lies inside `by`. */
+static void box_clip(GfxBox *box, const GfxBox *by)
 {
-    GfxBox box = {a->left > b->left ? a->left : b->left, a->top > b->top ? a->top : b->top,
-                  a->right < b->right ? a->right : b->right,
-                  a->bottom < b->bottom ? a->bottom : b->bottom};
-    return box;
+    box->left = box->left > by->left ? box->left : by->left;
+    box->top = box->top > by->top ? box->top : by->top;
+    box->right = box->right < by->right ? box->right : by->right;
+    box->bottom = box->bottom < by->bottom ? box->bottom : by->bottom;
 }
 
 static bool empty(const GfxBox *box)
@@ -43,100 +48,130 @@ void g2_emit_begin(G2Clip *clip)
 {
     bool high = g2_state.mode == CONS32_G2_1024;
 
-    clip->page = box_of(0, 0, high ? 1024 : 640, high ? 768 : 480);
+    box_set(&clip->page, 0, 0, high ? 1024 : 640, high ? 768 : 480);
     clip->clip = clip->page;
 }
 
-static G2Operand fixed(uint32_t slot)
+static void fixed(G2Operand *operand, uint32_t slot)
 {
-    G2Operand operand = {slot, 0, 0, 0, 0, 0};
-    return operand;
+    operand->slot = slot;
+    operand->base = 0;
+    operand->width = 0;
+    operand->height = 0;
+    operand->stride = 0;
+    operand->word3 = 0;
 }
 
 /* The destination of a LINE or an EXPAND: the whole page is slot 1, a smaller clip a window of
  * the back page, BASE its first byte in the page (libgfx-v3-frames.md#building-the-owner-part). */
-static G2Operand window(const G2Clip *clip)
+static void window(G2Operand *operand, const G2Clip *clip)
 {
     const GfxBox *c = &clip->clip;
     uint32_t stride = (uint32_t)clip->page.right;
-    G2Operand operand = {0, (uint32_t)c->top * stride + (uint32_t)c->left,
-                         (uint32_t)(c->right - c->left), (uint32_t)(c->bottom - c->top), stride,
-                         GFX2_SURFACE_WORD3(GFX2_FORMAT_8BPP, GFX2_ROLE_RASTER_BACK)};
 
     if (memcmp(c, &clip->page, sizeof(*c)) == 0) {
-        return fixed(GFX2_SLOT_RASTER);
+        fixed(operand, GFX2_SLOT_RASTER);
+        return;
     }
-    return operand;
+    operand->slot = 0;
+    operand->base = (uint32_t)c->top * stride + (uint32_t)c->left;
+    operand->width = (uint32_t)(c->right - c->left);
+    operand->height = (uint32_t)(c->bottom - c->top);
+    operand->stride = stride;
+    operand->word3 = GFX2_SURFACE_WORD3(GFX2_FORMAT_8BPP, GFX2_ROLE_RASTER_BACK);
 }
 
 /* A source surface: the front page for CONS32_G2_FRONT, else a live asset that has a surface of
- * `format`. Its BASE is the asset's start (internal.h, the assets' note). */
-static bool source_of(const Cons32G2Cmd *cmd, const G2Clip *clip, uint32_t format, G2Operand *out)
+ * `format`. Its BASE is the asset's start (internal.h, the assets' note). A lost asset draws
+ * whatever VRAM holds (spec/abi/libg2-v1.md#assets), so no epoch is read here. */
+static bool source(G2Operand *operand, const Cons32G2Cmd *cmd, const G2Clip *clip,
+                   uint32_t format)
 {
-    Cons32G2Asset asset;
-
     if (cmd->source == CONS32_G2_FRONT && format == CONS32_G2_8BPP) {
-        *out = fixed(GFX2_SLOT_RASTER_FRONT);
-        out->width = (uint32_t)clip->page.right;
-        out->height = (uint32_t)clip->page.bottom;
+        fixed(operand, GFX2_SLOT_RASTER_FRONT);
+        operand->width = (uint32_t)clip->page.right;
+        operand->height = (uint32_t)clip->page.bottom;
         return true;
     }
-    if (!g2_asset_resolve(cmd->source, &asset) || asset.format != format) {
+    const G2Asset *asset = g2_asset_entry(cmd->source);
+    if (asset == NULL || asset->format != format) {
         return false;
     }
-    uint32_t code = format == CONS32_G2_1BPP ? GFX2_FORMAT_1BPP : GFX2_FORMAT_8BPP;
-    G2Operand operand = {0, asset.vram, asset.width, asset.height, asset.stride,
-                         GFX2_SURFACE_WORD3(code, 0)};
-    *out = operand;
+    operand->slot = 0;
+    operand->base = asset->vram;
+    operand->width = asset->width;
+    operand->height = asset->height;
+    operand->stride = asset->stride;
+    operand->word3 =
+        GFX2_SURFACE_WORD3(format == CONS32_G2_1BPP ? GFX2_FORMAT_1BPP : GFX2_FORMAT_8BPP, 0);
     return true;
 }
 
-static void add(G2Emit *out, const Gfx2Transfer *t, G2Operand source, G2Operand destination)
+/* The next transfer of `out`, its operands not yet set; done() counts it with its charge. */
+static Gfx2Transfer *next(G2Emit *out, uint32_t op, uint32_t color, uint32_t mode)
 {
-    out->transfer[out->count] = *t;
-    out->source[out->count] = source;
-    out->destination[out->count] = destination;
+    Gfx2Transfer *t = &out->transfer[out->count];
+
+    t->op = op;
+    t->source = 0;
+    t->destination = 0;
+    t->src_xy = 0;
+    t->size = 0;
+    t->color = color;
+    t->mode = mode;
+    t->end_xy = 0;
+    return t;
+}
+
+static void done(G2Emit *out)
+{
+    out->charge[out->count] = gfx2_charge(&out->transfer[out->count]);
     out->count++;
 }
 
 static void fill(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
 {
-    GfxBox area = box_of(cmd->x, cmd->y, cmd->w, cmd->h);
-    GfxBox box = intersect(&area, &clip->clip);
-    Gfx2Transfer t = {GFX2_OP_FILL, 0, 0, 0, CONS32_PACK_XY(box.left, box.top),
-                      CONS32_PACK_XY(box.right - box.left, box.bottom - box.top), cmd->color,
-                      cmd->mode & LOGIC_MASK, 0};
+    GfxBox box;
 
-    if (!empty(&box)) {
-        add(out, &t, fixed(0), fixed(GFX2_SLOT_RASTER));
+    box_set(&box, cmd->x, cmd->y, cmd->w, cmd->h);
+    box_clip(&box, &clip->clip);
+    if (empty(&box)) {
+        return;
     }
+    Gfx2Transfer *t = next(out, GFX2_OP_FILL, cmd->color, cmd->mode & LOGIC_MASK);
+    t->dst_xy = CONS32_PACK_XY(box.left, box.top);
+    t->size = CONS32_PACK_XY(box.right - box.left, box.bottom - box.top);
+    fixed(&out->source[out->count], 0);
+    fixed(&out->destination[out->count], GFX2_SLOT_RASTER);
+    done(out);
 }
 
 /* As gfx_blit_clip: the box is kept inside the clip and inside the source placed at the
  * destination, and the source point follows the box's corner. */
 static bool copy(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
 {
-    G2Operand source;
-    uint32_t op = cmd->op == CONS32_G2_OP_KEY ? GFX2_OP_KEY : GFX2_OP_COPY;
+    G2Operand *from = &out->source[out->count];
+    bool keyed = cmd->op == CONS32_G2_OP_KEY;
+    GfxBox box, peer;
 
-    if (!source_of(cmd, clip, CONS32_G2_8BPP, &source) ||
-        (op == GFX2_OP_KEY && cmd->color > COLOR_MAX)) {
+    if (!source(from, cmd, clip, CONS32_G2_8BPP) || (keyed && cmd->color > COLOR_MAX)) {
         return false;
     }
-    GfxBox area = box_of(cmd->x, cmd->y, cmd->w, cmd->h);
-    GfxBox peer = box_of(cmd->x - cmd->sx, cmd->y - cmd->sy, (int32_t)source.width,
-                         (int32_t)source.height);
-    GfxBox kept = intersect(&area, &clip->clip);
-    GfxBox box = intersect(&kept, &peer);
-    Gfx2Transfer t = {op, 0, 0,
-                      CONS32_PACK_XY(cmd->sx + box.left - cmd->x, cmd->sy + box.top - cmd->y),
-                      CONS32_PACK_XY(box.left, box.top),
-                      CONS32_PACK_XY(box.right - box.left, box.bottom - box.top),
-                      op == GFX2_OP_KEY ? cmd->color : 0u, cmd->mode & LOGIC_MASK, 0};
-
-    if (!empty(&box)) {
-        add(out, &t, source, fixed(GFX2_SLOT_RASTER));
+    box_set(&box, cmd->x, cmd->y, cmd->w, cmd->h);
+    box_set(&peer, cmd->x - cmd->sx, cmd->y - cmd->sy, (int32_t)from->width,
+            (int32_t)from->height);
+    box_clip(&box, &clip->clip);
+    box_clip(&box, &peer);
+    if (empty(&box)) {
+        return true;
     }
+    Gfx2Transfer *t = next(out, keyed ? GFX2_OP_KEY : GFX2_OP_COPY, keyed ? cmd->color : 0u,
+                           cmd->mode & LOGIC_MASK);
+    t->src_xy = CONS32_PACK_XY(cmd->sx + box.left - cmd->x, cmd->sy + box.top - cmd->y);
+    t->dst_xy = CONS32_PACK_XY(box.left, box.top);
+    t->size = CONS32_PACK_XY(box.right - box.left, box.bottom - box.top);
+    fixed(&out->destination[out->count], GFX2_SLOT_RASTER);
+    done(out);
     return true;
 }
 
@@ -145,30 +180,32 @@ static bool copy(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
  * origin inside 16 bits. */
 static bool expand(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
 {
-    G2Operand source;
+    G2Operand *from = &out->source[out->count];
     const GfxBox *c = &clip->clip;
+    GfxBox box, peer;
 
-    if (!source_of(cmd, clip, CONS32_G2_1BPP, &source) || (cmd->color & ~EXPAND_COLOR_BITS) != 0) {
+    if (!source(from, cmd, clip, CONS32_G2_1BPP) || (cmd->color & ~EXPAND_COLOR_BITS) != 0) {
         return false;
     }
-    GfxBox area = box_of(cmd->x, cmd->y, cmd->w, cmd->h);
-    GfxBox peer = box_of(cmd->x - cmd->sx, cmd->y - cmd->sy, (int32_t)source.width,
-                         (int32_t)source.height);
-    GfxBox kept = intersect(&area, c);
-    GfxBox box = intersect(&kept, &peer);
+    box_set(&box, cmd->x, cmd->y, cmd->w, cmd->h);
+    box_set(&peer, cmd->x - cmd->sx, cmd->y - cmd->sy, (int32_t)from->width,
+            (int32_t)from->height);
+    box_clip(&box, c);
+    box_clip(&box, &peer);
     if (empty(&box)) {
         return true;
     }
-    int32_t dx = area.left < c->left ? c->left - area.left : 0;
-    int32_t dy = area.top < c->top ? c->top - area.top : 0;
+    int32_t dx = cmd->x < c->left ? c->left - cmd->x : 0;
+    int32_t dy = cmd->y < c->top ? c->top - cmd->y : 0;
     uint32_t bg = (cmd->color >> 8) & COLOR_MAX;
     uint32_t mode = (cmd->mode & LOGIC_MASK) | CONS32_BLIT_BACKGROUND(bg) |
                     ((cmd->color & CONS32_G2_OPAQUE) != 0 ? 0u : CONS32_BLIT_TRANSPARENT);
-    Gfx2Transfer t = {GFX2_OP_EXPAND, 0, 0, CONS32_PACK_XY(cmd->sx + dx, cmd->sy + dy),
-                      CONS32_PACK_XY(area.left + dx - c->left, area.top + dy - c->top),
-                      CONS32_PACK_XY(cmd->w - dx, cmd->h - dy), cmd->color & COLOR_MAX, mode, 0};
-
-    add(out, &t, source, window(clip));
+    Gfx2Transfer *t = next(out, GFX2_OP_EXPAND, cmd->color & COLOR_MAX, mode);
+    t->src_xy = CONS32_PACK_XY(cmd->sx + dx, cmd->sy + dy);
+    t->dst_xy = CONS32_PACK_XY(cmd->x + dx - c->left, cmd->y + dy - c->top);
+    t->size = CONS32_PACK_XY(cmd->w - dx, cmd->h - dy);
+    window(&out->destination[out->count], clip);
+    done(out);
     return true;
 }
 
@@ -182,22 +219,26 @@ static bool in_line_range(int32_t value)
 static bool line(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
 {
     const GfxBox *c = &clip->clip;
+    GfxBox box;
 
     if (!in_line_range(cmd->x) || !in_line_range(cmd->y) || !in_line_range(cmd->w) ||
         !in_line_range(cmd->h) || cmd->color > COLOR_MAX) {
         return false;
     }
-    GfxBox bounds = {cmd->x < cmd->w ? cmd->x : cmd->w, cmd->y < cmd->h ? cmd->y : cmd->h,
-                     (cmd->x > cmd->w ? cmd->x : cmd->w) + 1,
-                     (cmd->y > cmd->h ? cmd->y : cmd->h) + 1};
-    GfxBox box = intersect(&bounds, c);
-    Gfx2Transfer t = {GFX2_OP_LINE, 0, 0, 0, CONS32_PACK_XY(cmd->x - c->left, cmd->y - c->top), 0,
-                      cmd->color, cmd->mode & LOGIC_MASK,
-                      CONS32_PACK_XY(cmd->w - c->left, cmd->h - c->top)};
-
-    if (!empty(&box)) {
-        add(out, &t, fixed(0), window(clip));
+    box.left = cmd->x < cmd->w ? cmd->x : cmd->w;
+    box.top = cmd->y < cmd->h ? cmd->y : cmd->h;
+    box.right = (cmd->x > cmd->w ? cmd->x : cmd->w) + 1;
+    box.bottom = (cmd->y > cmd->h ? cmd->y : cmd->h) + 1;
+    box_clip(&box, c);
+    if (empty(&box)) {
+        return true;
     }
+    Gfx2Transfer *t = next(out, GFX2_OP_LINE, cmd->color, cmd->mode & LOGIC_MASK);
+    t->dst_xy = CONS32_PACK_XY(cmd->x - c->left, cmd->y - c->top);
+    t->end_xy = CONS32_PACK_XY(cmd->w - c->left, cmd->h - c->top);
+    fixed(&out->source[out->count], 0);
+    window(&out->destination[out->count], clip);
+    done(out);
     return true;
 }
 
@@ -205,9 +246,8 @@ static bool line(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
  * it until the next CLIP. */
 static void clip_set(const Cons32G2Cmd *cmd, G2Clip *clip)
 {
-    GfxBox area = box_of(cmd->x, cmd->y, cmd->w, cmd->h);
-
-    clip->clip = intersect(&area, &clip->page);
+    box_set(&clip->clip, cmd->x, cmd->y, cmd->w, cmd->h);
+    box_clip(&clip->clip, &clip->page);
 }
 
 /* OK with the command's transfers in `out`, none for a hidden command; INVALID for a command

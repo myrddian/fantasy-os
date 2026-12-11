@@ -40,6 +40,7 @@ static Cons32DeviceStatus submit(const Cons32G2List *list, uint32_t flags, uint3
     uint32_t stamp = 0;
     Cons32DeviceStatus status = admitted(list, flags, fence, &fit);
 
+    g2_state.task_known = status == CONS32_DEVICE_OK;
     if (status == CONS32_DEVICE_OK) {
         status = g2_slot_wait((flags & CONS32_G2_NOWAIT) == 0);
     }
@@ -47,10 +48,13 @@ static Cons32DeviceStatus submit(const Cons32G2List *list, uint32_t flags, uint3
         return status;
     }
     g2_part_open();
-    uint32_t commands = g2_list_emit(list);
+    status = g2_list_emit(list, &fit);
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     status = g2_part_commit((flags & CONS32_G2_FLIP) != 0 ? 1u : 0u, &stamp);
     if (status == CONS32_DEVICE_OK) {
-        g2_state.submit.commands = commands;
+        g2_state.submit.commands = fit.commands;
         *fence = stamp;
     }
     return status;
@@ -62,6 +66,7 @@ Cons32DeviceStatus g2_submit(Cons32G2List *list, uint32_t flags, uint32_t *fence
     g2_state.submitting = true;
     Cons32DeviceStatus status = submit(list, flags, fence);
     g2_state.submitting = false;
+    g2_state.task_known = false;
     return status;
 }
 

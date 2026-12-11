@@ -52,7 +52,8 @@ STEP_CLOCKS=50000000
 "$symbols" "$library" >"$scratch/syms" || fail "cannot read $library"
 others=$(awk '$2 == "G" && $3 != "UND" && $5 !~ /^g2_/ { print $5 }' "$scratch/syms" | tr '\n' ' ')
 [ -z "$others" ] || fail "libg2.o exports names outside g2_: $others"
-for name in g2_open g2_close g2_caps g2_submit g2_list_init g2_frame_wait g2_frame_status g2_palette_set g2_palette_get \
+for name in g2_open g2_close g2_caps g2_submit g2_list_init g2_frame_wait g2_frame_status \
+    g2_palette_set g2_palette_get \
     g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move g2_glyph_load \
     g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable g2_asset_alloc g2_asset_free \
     g2_asset_info g2_asset_upload g2_asset_surface g2_raw_begin g2_raw_words g2_raw_slot \
@@ -197,7 +198,7 @@ pixel() {
     fail "raw_once: the fill is not on screen: $(pixel 0 0) $(pixel 15 15) $(pixel 16 0)"
 echo "libg2: raw list mode passed"
 
-# The draw list: list_rules, walk_bound, sixty_hertz and front_source, as the boot session.
+# The draw list: list_rules, list_changed, walk_bound, sixty_hertz and front_source, as the boot session.
 # front_source's last picture is the page of entry 1 (1144AA) with a 100 x 100 square of entry
 # 2A (EE8811) at (200, 200), copied from the front page 16 right and 8 down over a page of entry
 # 3 (55CC22).

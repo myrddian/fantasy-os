@@ -25,6 +25,7 @@
 #define GFX2_SLOT_RASTER 1u
 #define GFX2_SLOT_RASTER_FRONT 2u
 #define GFX2_SLOT_OWNER_SURFACES 3u /* to 15 */
+#define GFX2_OWNER_SURFACES 13u
 #define GFX2_SLOT_SCENE_SURFACES 16u /* to 31 */
 #define GFX2_SLOT_SPRITES 32u /* to 159 */
 #define GFX2_SLOT_PROGRAMS 160u /* to 164 */
@@ -183,6 +184,10 @@ uint32_t gfx2_batch_id(void);
  * frame is not yet published has, with the fence to wait for. */
 bool gfx2_batch_names(uint32_t base);
 bool gfx2_flight_names(uint32_t base, uint32_t *stamp);
+/* v2_flight.c: the surfaces of the batches whose frames are in flight, at most
+ * GFX2_OWNER_SURFACES each. */
+void gfx2_flight_note(uint32_t stamp, const uint32_t *bases, uint32_t count);
+void gfx2_flight_reset(void);
 Cons32DeviceStatus gfx2_flush(uint32_t flags, uint32_t *fence);
 Cons32DeviceStatus gfx2_flush_step(uint32_t flags, uint32_t *fence);
 Cons32DeviceStatus gfx2_flush_full(bool sleeps);
@@ -249,11 +254,31 @@ uint32_t gfx2_pack_room(void);
 void gfx2_pack_add(const uint8_t *bytes, uint32_t count, uint32_t zeros);
 Cons32DeviceStatus gfx2_pack_send(bool sleeps);
 
+/* v2_queue_entry.c: an entry of the queue, as the transfer it will be and the surfaces it names,
+ * in 52 bytes: no bitmap or page is wider or taller than 65,535. gfx2_queue_entry makes
+ * gfx_queue_add's checks and clipping, and gfx2_queue_record appends the entry to the batch. */
+typedef struct {
+    uint32_t base;
+    uint16_t width, height, stride;
+    bool raster;
+} Gfx2QueueSurface;
+
+typedef struct {
+    Gfx2QueueSurface source, destination;
+    uint32_t src_xy, dst_xy, size, color, mode, end_xy;
+    uint8_t op;
+    bool sourced; /* a COPY, KEY or EXPAND, which has a source surface */
+} Gfx2QueueEntry;
+
+bool gfx2_queue_entry(const Cons32GfxBlit *blit, uint32_t op, Gfx2QueueEntry *entry, bool *drawn);
+Cons32DeviceStatus gfx2_queue_record(const Gfx2QueueEntry *entry);
+
 /* v2_queue.c: the queue calls after their shared checks. gfx2_queue_feed appends the submitted
  * entries that no batch has yet to the batch just taken, gfx2_queue_pump commits the batch that
  * the driver owes a queue, and neither sleeps. gfx2_queue_drain waits until every entry is in a
- * batch, or returns CONS32_DEVICE_BUSY where it cannot wait. gfx2_queue_wait is gfx_frame_wait,
- * which waits for the last frame of a queue that was spread over several (ruling L6). */
+ * batch, or returns CONS32_DEVICE_BUSY where it cannot wait: a flush begins with it, so its fence
+ * is the last frame of a queue that was spread over several (ruling L6). gfx2_queue_wait is
+ * gfx_frame_wait, which pumps first. */
 Cons32DeviceStatus gfx2_queue_begin(void);
 Cons32DeviceStatus gfx2_queue_add(const Cons32GfxBlit *blit, uint32_t op);
 Cons32DeviceStatus gfx2_queue_submit(uint32_t flags);

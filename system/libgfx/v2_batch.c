@@ -15,7 +15,6 @@
  * it. The part is rewritten only once the frame of the earlier flush has started, so one frame
  * is in flight at a time. */
 
-#define SURFACE_SLOTS 13u /* owner surface slots 3 to 15 */
 #define NO_LIMIT 0xffffffffu
 /* What every frame costs before its transfers: FRAME_BASE, L_FRAME, the gates, JUMPs and END. */
 #define FRAME_FIXED (64u + 4096u + 8u)
@@ -31,33 +30,26 @@ typedef struct {
     uint32_t capacity; /* transfer slots the batch may use */
     uint32_t cost; /* an upper bound of the frame's edges so far */
     uint32_t surfaces; /* slots 3 to 2 + surfaces are assigned */
-    SurfaceKey keys[SURFACE_SLOTS];
+    SurfaceKey keys[GFX2_OWNER_SURFACES];
 } Batch;
 
-/* The surfaces of a flushed batch, which its frame names until it is published. One frame runs
- * at a time and one more commit can wait behind it, so two batches can be in flight. */
-typedef struct {
-    uint32_t stamp, count;
-    uint32_t bases[SURFACE_SLOTS];
-} Flight;
-
 static Batch batch;
-static Flight flights[2];
 
 void gfx2_batch_reset(void)
 {
     memset(&batch, 0, sizeof(batch));
-    memset(flights, 0, sizeof(flights));
+    gfx2_flight_reset();
 }
 
+/* The flushed batch's surfaces, for the frames in flight (v2_flight.c). */
 static void flight_note(uint32_t stamp)
 {
-    flights[0] = flights[1];
-    flights[1].stamp = stamp;
-    flights[1].count = batch.surfaces;
+    uint32_t bases[GFX2_OWNER_SURFACES];
+
     for (uint32_t i = 0; i < batch.surfaces; i++) {
-        flights[1].bases[i] = batch.keys[i].base;
+        bases[i] = batch.keys[i].base;
     }
+    gfx2_flight_note(stamp, bases, batch.surfaces);
 }
 
 bool gfx2_batch_names(uint32_t base)
@@ -68,22 +60,6 @@ bool gfx2_batch_names(uint32_t base)
         }
     }
     return false;
-}
-
-bool gfx2_flight_names(uint32_t base, uint32_t *stamp)
-{
-    bool named = false;
-
-    for (uint32_t flight = 0; flight < 2u; flight++) {
-        const Flight *f = &flights[flight];
-        for (uint32_t i = 0; i < f->count && !gfx2_published(f->stamp); i++) {
-            if (f->bases[i] == base) {
-                *stamp = f->stamp;
-                named = true;
-            }
-        }
-    }
-    return named;
 }
 
 uint32_t gfx2_batch_id(void)
@@ -246,12 +222,18 @@ static Cons32DeviceStatus commit(uint32_t flip, bool step, uint32_t *stamp)
 static Cons32DeviceStatus flush(uint32_t flags, bool step, uint32_t *fence)
 {
     bool sleeps = !step && __builtin_rdctx(7) != 0;
+    /* What is left of a submitted queue goes into a batch first, so the flush commits it and
+     * its fence is the queue's last frame (v2_queue.c). */
+    Cons32DeviceStatus status = gfx2_queue_drain(sleeps);
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     bool drawing = batch.open && batch.count != 0;
     bool flip = gfx_state.route == 0 ? drawing : (flags & CONS32_GFX_FLIP) != 0;
     uint32_t stamp = gfx2_state.issued;
 
     if (drawing || flip) {
-        Cons32DeviceStatus status = batch_open(sleeps);
+        status = batch_open(sleeps);
         if (status == CONS32_DEVICE_OK) {
             status = commit(flip ? 1u : 0u, step, &stamp);
         }
@@ -314,50 +296,6 @@ Cons32DeviceStatus gfx2_reserve(uint32_t transfers, uint32_t cost, bool sleeps)
     return status;
 }
 
-Cons32DeviceStatus gfx2_record(const Gfx2Transfer *transfer)
-{
-    Cons32DeviceStatus status = gfx2_reserve(1, gfx2_charge(transfer), true);
-
-    if (status == CONS32_DEVICE_OK) {
-        append(transfer, true);
-    }
-    return status;
-}
-
-/* The slot of an operand: the one the transfer already carries when it has no surface of its
- * own. */
-static uint32_t operand_slot(const GfxSurface *surface, uint32_t format, uint32_t given)
-{
-    return surface == NULL ? given : gfx2_surface(surface, format);
-}
-
-/* A batch with no surface slot left for the operands is flushed, and the new one has them. */
-Cons32DeviceStatus gfx2_record_on(Gfx2Transfer *t, const GfxSurface *source,
-                                  const GfxSurface *destination, bool sleeps)
-{
-    uint32_t format = t->op == GFX2_OP_EXPAND ? GFX2_FORMAT_1BPP : GFX2_FORMAT_8BPP;
-    Cons32DeviceStatus status = gfx2_reserve(1, gfx2_charge(t), sleeps);
-
-    for (uint32_t attempt = 0; status == CONS32_DEVICE_OK; attempt++) {
-        uint32_t from = operand_slot(source, format, t->source);
-        uint32_t to = operand_slot(destination, GFX2_FORMAT_8BPP, t->destination);
-        if ((source == NULL || from != 0) && to != 0) {
-            t->source = from;
-            t->destination = to;
-            append(t, true);
-            return CONS32_DEVICE_OK;
-        }
-        if (attempt != 0) {
-            return CONS32_DEVICE_IO;
-        }
-        status = gfx2_flush_full(sleeps);
-        if (status == CONS32_DEVICE_OK) {
-            status = gfx2_reserve(1, gfx2_charge(t), sleeps);
-        }
-    }
-    return status;
-}
-
 /* A surface the batch already names keeps its slot. The slot is written at once: the part is
  * disarmed, and gfx2_slot_write keeps it complete or invalid for any other session's commit. */
 uint32_t gfx2_surface(const GfxSurface *surface, uint32_t format)
@@ -380,7 +318,7 @@ uint32_t gfx2_surface(const GfxSurface *surface, uint32_t format)
             return GFX2_SLOT_OWNER_SURFACES + i;
         }
     }
-    if (batch.surfaces == SURFACE_SLOTS) {
+    if (batch.surfaces == GFX2_OWNER_SURFACES) {
         return 0;
     }
     gfx2_slot_write(GFX2_SLOT_OWNER_SURFACES + batch.surfaces, words);

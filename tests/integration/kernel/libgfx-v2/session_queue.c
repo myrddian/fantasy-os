@@ -104,26 +104,88 @@ static int32_t long_queue(uint32_t flags)
 }
 
 /* A queue of 256 entries is two frames (ruling L6). The submit returns with the first
- * committed. The driver commits the second itself, from gfx_wait_frame here, and a wait on a
- * fence of the first frame ends when the second is published. */
-static int32_t spread(void)
+ * committed. A flush waits until the entries that are left are in a batch and commits it, so its
+ * fence is the queue's last frame: a program that polls gfx_frame_status for that fence has the
+ * whole queue. With interrupts off the flush cannot wait and is busy. */
+static int32_t spread_flush(void)
 {
+    Cons32GfxFrame frame;
     uint32_t fence = 0;
     uint32_t seq = *COMMIT_SEQ;
     uint32_t published = *FRAME_PUBLISHED;
 
     CHECK(long_queue(0) == 0);
     CHECK(*COMMIT_SEQ == seq + 1u);
+    __builtin_di();
+    int32_t busy = gfx_flush(0, &fence);
+    __builtin_ei();
+    CHECK(busy == CONS32_DEVICE_BUSY && *COMMIT_SEQ == seq + 1u);
     OK(gfx_flush(0, &fence));
-    CHECK(fence == seq + 1u && *COMMIT_SEQ == seq + 1u);
-    CHECK(gfx_frame_wait(fence, CONS32_GFX_FRAME_PUBLISHED, 0) == CONS32_DEVICE_PENDING);
+    CHECK(fence == seq + 2u && *COMMIT_SEQ == seq + 2u);
+    CHECK(LIST[33] == 0x330000E0u && LIST[34] == JUMP_512);
+    CHECK(SLOT(224)[0] == 3u && SLOT(3)[0] == HEAP);
+    for (uint32_t i = 0; i < 600u; i++) {
+        OK(gfx_frame_status(&frame));
+        if (frame.published == fence) {
+            break;
+        }
+        WaitFrame();
+    }
+    CHECK(frame.published == fence && *FRAME_PUBLISHED - published >= 2u);
+    CHECK(*COMMIT_SEQ == seq + 2u);
+    return 0;
+}
+
+/* Where the program does not flush, the driver commits the second frame itself, from
+ * gfx_wait_frame here. A fence that the session never issued commits nothing. */
+static int32_t spread_wait(void)
+{
+    uint32_t seq = *COMMIT_SEQ;
+
+    CHECK(long_queue(0) == 0);
+    CHECK(*COMMIT_SEQ == seq + 1u);
+    WaitFrame();
+    WaitFrame();
+    CHECK(gfx_frame_wait(seq + 9u, CONS32_GFX_FRAME_STARTED, 0) == CONS32_DEVICE_INVALID);
+    CHECK(*COMMIT_SEQ == seq + 1u);
     for (uint32_t i = 0; i < 4u && *COMMIT_SEQ == seq + 1u; i++) {
         OK(gfx_wait_frame(NULL));
     }
     CHECK(*COMMIT_SEQ == seq + 2u && LIST[33] == 0x330000E0u && LIST[34] == JUMP_512);
-    CHECK(SLOT(224)[0] == 3u && SLOT(3)[0] == HEAP);
-    OK(gfx_frame_wait(fence, CONS32_GFX_FRAME_PUBLISHED, NO_LIMIT));
-    CHECK(*FRAME_PUBLISHED - published >= 2u && gfx2_published(seq + 2u));
+    OK(gfx_frame_wait(seq + 2u, CONS32_GFX_FRAME_PUBLISHED, NO_LIMIT));
+    return 0;
+}
+
+/* The first batch's commit inside a copy window. The batch is full, 223 transfers, so the
+ * queue's first entry flushes it, and the window is one that the probe opens with the commit
+ * span alone, on the part it closes by hand, as upload.c does. The submit tries the commit again
+ * until it is written: COMMIT_SEQ counts the probe's commit and the batch's. The check holds
+ * only while the submit reaches that commit within BANK_COPY_EDGES, 5,120 edges, of the
+ * probe's. */
+static int32_t first_commit(void)
+{
+    Cons32GfxBlit fill = fill_at(40, 300, LATER);
+    uint32_t fence = 0;
+
+    for (int32_t i = 0; i < 223; i++) {
+        OK(gfx_pixel(i, 200, 3));
+    }
+    OK(gfx_queue_begin());
+    for (int32_t i = 0; i < 3; i++) {
+        fill.destination_x = 40 + 4 * i;
+        OK(gfx_queue_add(&fill, CONS32_GFX_QUEUE_FILL));
+    }
+    uint32_t seq = *COMMIT_SEQ;
+    LIST[224] = JUMP_512;
+    __builtin_di();
+    int32_t committed = gfx2_commit_start(GFX2_PART_OWNER, 0, &fence);
+    int32_t submitted = gfx_queue_submit(CONS32_GFX_AT_VBLANK);
+    __builtin_ei();
+    CHECK(committed == CONS32_DEVICE_OK && submitted == CONS32_DEVICE_OK);
+    CHECK(*COMMIT_SEQ == seq + 2u && (*GFX_CONTROL & 1u) == 0);
+    OK(gfx_present(NULL));
+    CHECK(*COMMIT_SEQ == seq + 3u && LIST[1] == 0x350000C0u && SLOT(192)[7] == LATER);
+    CHECK(SLOT(192)[3] == ((300u << 16) | 40u) && LIST[3] == 0x350000C2u && LIST[4] == JUMP_512);
     return 0;
 }
 
@@ -151,7 +213,8 @@ static int32_t drained(void)
 
 int32_t session_queue(void)
 {
-    static int32_t (*const tests[])(void) = {records, busy_submit, spread, drained};
+    static int32_t (*const tests[])(void) = {records, busy_submit, spread_flush, spread_wait,
+                                             first_commit, drained};
 
     OK(gfx_open(CONS32_GFX_BUFFERED_1024, 0));
     OK(gfx_bitmap_alloc(8, 8, &tile));

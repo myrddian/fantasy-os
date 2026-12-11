@@ -112,8 +112,8 @@ static int32_t at_vblank(void)
 }
 
 /* Checkpoint 3 and queue_limits: 256 fills, and the 257th has no room on either driver. Under
- * the V2 driver the submit returns with the first frame committed, 223 fills, and a wait on the
- * fence of the flush after it ends only when the second frame, the other 33, is published. */
+ * the V2 driver the submit returns with the first frame committed, 223 fills. The flush after it
+ * commits the second, the other 33, and a wait on its fence ends when that one is published. */
 static int32_t long_queue(void)
 {
     Cons32GfxBlit fill;
@@ -134,6 +134,7 @@ static int32_t long_queue(void)
     OK(gfx_queue_submit(0));
     CHECK(!v2 || *V2_COMMIT_SEQ == seq + 1u);
     OK(gfx_flush(0, &fence));
+    CHECK(!v2 || (*V2_COMMIT_SEQ == seq + 2u && fence == seq + 2u));
     OK(gfx_frame_wait(fence, CONS32_GFX_FRAME_PUBLISHED, NO_LIMIT));
     CHECK(!v2 || (*V2_COMMIT_SEQ == seq + 2u && *V2_FRAME_PUBLISHED - published >= 2u));
     return identity_show(3);

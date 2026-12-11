@@ -49,6 +49,13 @@ cost). Master plan: [Graphics V2 implementation](2026-12-10-graphics-v2-impl.md)
 Every row is a decision this plan makes because no specification does. Task 1 writes each into
 kernel ABI v9, where the owner can correct it before Task 2 starts.
 
+> **Owner decisions, 2026-12-11.** This plan is to be rewritten after Stage 7 and the V2 library design; until then these override the table below.
+> - **K1** accepted.
+> - **K2** replaced: on V2, `BlitWait` is a real compatibility wait for the device to be quiet (no commit pending or validating, the last frame published), using K5's bounded settle, and BUSY with interrupts off. It does not return 0 at once.
+> - **K3** replaced: the device gains interrupt source 10, FRAME_PUBLISHED, raised when a flip completes (publication). The kernel enables it and wakes graphics waiters on it. A hardware change (peripherals v14 and the C17 model) and an ADR 0038 amendment, done before Stage 8.
+> - **K6, K7, K8, K10 and most of K14** replaced: the kernel saves no graphics pages or banks for a V2 hold. A hold changes the graphics epoch and sends the event; a resume publishes the bind frame. The V1 library restores a V1-style program itself (a log of its raster drawing and RAM copies of its uploads, replayed after the epoch changes); the V2 library reports uploaded resources lost (ADR 0038 §10).
+> - **K4, K5, K9, K11 to K13 and K15 to K21** accepted as written.
+
 | Ruling | Decision | Cost if wrong |
 | --- | --- | --- |
 | K1 | The kernel does not call LIBGFX, which is a user library built on kernel exports. "Behind LIBGFX" for the kernel means behind one device layer, `kernel/gfx_device*`, which follows the frame builder's VRAM map and working-set contract. One kernel image serves both devices and binds at boot from SYSTEM_FEATURES bit 3 | If the owner wants shared code, LIBGFX's commit and list builder must be split into a part the kernel can link |

@@ -187,6 +187,19 @@ Decided by the owner on 2026-12-11, while the V2 driver of [LIBGFX v3](../../spe
 - **New features are V2-native.** A new graphics feature is a call of the V2-native interface, which is shaped by the V2 device's model: batches, frames, fences, residency and lists. LIBGFX v3 lists those calls, and Stage 7 Tasks 8 to 12 of the [implementation plan](../superpowers/plans/2026-12-10-graphics-v2-stage7-libgfx.md) build them.
 - **Porting is not extending.** Making an existing call work under the V2 driver is compatibility. The V2 driver's queue (Stage 7 Task 7) is that: `gfx_queue_begin`, `gfx_queue_add` and `gfx_queue_submit` for the programs that call them today, such as the GUI. A correction that the identity rule of §7 needs, or a defect fix, is not an extension either.
 
+### 10. Amendment: two libraries, chosen at link time (owner, 2026-12-11)
+
+Decided by the owner on 2026-12-11. It amends §7 ("Programs call only libgfx, so they run unchanged on either device") and §9 ("Tasks 8 to 12 build them").
+
+- **Two libraries.** A program links exactly one graphics library, never both:
+  - the **V1 library**, LIBGFX with the frozen calls of §9. It keeps two drivers: the V1 driver on a V1 machine and the V2 compatibility driver on a V2 machine. Every program written today links it and runs unchanged on either device.
+  - the **V2 library**, the V2-native interface. It has one driver. On a V1 machine its open fails with an error and nothing else runs.
+- **One support line each.** The V1 library receives compatibility work and defect fixes only. New graphics features go only into the V2 library. Neither library carries a second copy of the other's interface.
+- **Shared code is private.** Both libraries are static. They may share the V2 driver's internal code at build time (batches, commits, uploads, residency), but not an interface.
+- **What Stage 7 builds where.** Tasks 1 to 11 of the [implementation plan](../superpowers/plans/2026-12-10-graphics-v2-stage7-libgfx.md) are V1-library work: the V1 calls, including scenes, residency, row tables and scene sessions, on the V2 device. Task 12 starts the V2 library with assets and list mode. The V2 library's later work (a retained command list, replay of a held program's drawing, and a flip-completed interrupt) is designed after Stage 7.
+- **V2 is immediate, V1 is persistent.** A V2-native program submits its scene every frame, so nothing it draws needs restoring after another program has had the screen; only resources it uploaded do, and the V2 library reports them lost. A V1-style program draws onto pages that keep their pixels, so the V1 library keeps what it needs to restore them. The kernel saves no graphics pages for either.
+- **The kernel links neither** (Stage 8 ruling K1). It drives the device through its own device layer.
+
 ## Not decided here
 
 - **The CPU pool clock:** 96 MHz or 128 MHz.

@@ -361,6 +361,8 @@ kernel's graphics claim taken by `GraphicsAcquire`. `/SYS/LIB/LIBGFX.O` never ex
 
 ### Task 12: Advanced access: assets and list mode
 
+> **Owner amendment 2026-12-11 ([ADR 0038 §10](../../adr/0038-graphics-v2-contract.md)).** This task starts the **V2 library**, a separate static library that a program links instead of LIBGFX. Its calls are the eleven below. It has no V1 driver: its open reads SYSTEM_FEATURES bit 3 and fails with `CONS32_DEVICE_FAULT_UNAVAILABLE` on a V1 machine, so `advanced_v1.c` is not written and the `advanced_v1` test becomes `v2_library_on_v1` (the open fails and changes nothing). The V2 library may link the V2 driver's internal objects; LIBGFX does not export these calls. The brief settles the library's name and make target.
+
 **Files:**
 - Create: `system/libgfx/v2_asset.c` (first-fit over `800000` to `VRAM_SIZE − 1`, word aligned, 32 handles), `system/libgfx/v2_list.c`, `system/libgfx/advanced_v1.c` (the eleven calls returning `CONS32_DEVICE_FAULT_UNAVAILABLE` under V1)
 - Modify: `Makefile` (`LIBGFX_NAMES`), `system/libgfx/v2_batch.c` and `v2_scene.c` (`CONS32_DEVICE_BUSY` in list mode)

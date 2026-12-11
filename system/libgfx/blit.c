@@ -53,6 +53,9 @@ Cons32DeviceStatus gfx_blit_begin(const Cons32GfxBlit *request, uint32_t keyed)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
 
     GfxSurface source, destination;
     GfxBox box;

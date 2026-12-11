@@ -166,14 +166,8 @@ int32_t main(void)
     if (result == 0) {
         Print("LIBGFX V2 core checks passed\n");
     }
-    /* The task keeps the graphics claim and never ends: until Stage 8 the kernel's release
-     * writes a V1 Blitter register, which a V2 machine does not have. */
-    for (;;) {
-        while ((*CONS32_MAILBOX_STATUS & 1u) != 0) {
-            (void)*CONS32_MAILBOX_RECEIVE; /* a failed run still takes the checkpoint answers */
-        }
-        WaitFrame();
-    }
+    /* The task's end releases the graphics claim, which stops the device. */
+    return result != 0;
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

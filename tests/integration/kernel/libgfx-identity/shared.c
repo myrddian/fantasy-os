@@ -14,14 +14,23 @@
 /* The first identity program (Graphics V2 Stage 7, Task 2): calls of the shared code and of a
  * 1024 x 768 direct session (the glyph plane needs a 1024 mode), with four checkpoints that
  * cons32-gfxdiff compares between two machines. It draws a palette, a direct fill, a glyph row,
- * a raster region and a Display Copper list.
+ * a raster region and a Display Copper list. Each checkpoint follows a gfx_present: under the V2
+ * driver a direct session's drawing shows at a flush point (LIBGFX v3 ruling G3).
  *
  * Build variants (the Makefile generates a file that defines the name and includes this one):
  * GFXID_SKEW draws one pixel at (7, 9) before checkpoint 2 only when the answer to checkpoint 1
  * carried the skew flag, so the harness's --skew-second must report that point. GFXID_FAIL
- * exits 1 after checkpoint 2, before gfx_checkpoints_end. */
+ * exits 1 after checkpoint 2, before gfx_checkpoints_end. GFXID_BLANK posts checkpoint 1 over a
+ * page of one colour, which the harness must refuse to compare. GFXID_EARLY posts each checkpoint
+ * after a gfx_flush that does not wait, so on a V2 machine the frame is not yet published and the
+ * harness must wait for it. */
 
 #define OK(call) do { if ((call) != CONS32_DEVICE_OK) return __LINE__; } while (0)
+#ifdef GFXID_EARLY
+#define SHOW() gfx_flush(0, NULL)
+#else
+#define SHOW() gfx_present(NULL)
+#endif
 
 static const uint32_t palette[8] = {
     0x101820u, 0xF9E79Fu, 0x3282B8u, 0xE16055u, 0x58D68Du, 0xAF7AC5u, 0xFFFFFFu, 0x000000u,
@@ -45,7 +54,7 @@ static int32_t draw_fills(int32_t skew)
     OK(gfx_fill(200, 100, 33, 17, 2));
     OK(gfx_rect(300, 150, 64, 48, 3));
     OK(gfx_hline(10, 300, 600, 4));
-    OK(gfx_line(20, 320, 400, 420, 5));
+    OK(gfx_vline(20, 320, 100, 5));
     if (skew) {
         OK(gfx_pixel(7, 9, 3));
     }
@@ -95,10 +104,16 @@ static int32_t draw_region_and_copper(void)
 static int32_t run(void)
 {
     int32_t skew;
+#ifdef GFXID_BLANK
+    OK(gfx_fill(0, 0, 1024, 768, 0));
+    OK(SHOW());
+    (void)gfx_checkpoint(1);
+#endif
     int32_t result = draw_palette();
     if (result != 0) {
         return result;
     }
+    OK(SHOW());
     skew = gfx_checkpoint(1);
 #ifndef GFXID_SKEW
     skew = 0;
@@ -107,6 +122,7 @@ static int32_t run(void)
     if (result != 0) {
         return result;
     }
+    OK(SHOW());
     (void)gfx_checkpoint(2);
 #ifdef GFXID_FAIL
     return 1;
@@ -115,11 +131,13 @@ static int32_t run(void)
     if (result != 0) {
         return result;
     }
+    OK(SHOW());
     (void)gfx_checkpoint(3);
     result = draw_region_and_copper();
     if (result != 0) {
         return result;
     }
+    OK(SHOW());
     (void)gfx_checkpoint(4);
     gfx_checkpoints_end();
     OK(gfx_close());

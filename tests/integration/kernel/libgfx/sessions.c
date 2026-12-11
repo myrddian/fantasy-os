@@ -30,11 +30,13 @@ static int32_t damage_pages(void)
     CHECK(gfx_damage_ack(generation) == CONS32_DEVICE_CONFLICT);
 
     OK(gfx_fill(0, 0, 32, 32, 31));
-    CHECK(PIXEL_1024(31, 31) == 31);
+    V1(PIXEL_1024(31, 31) == 31);
     uint32_t fence;
-    uint32_t before = *CONS32_RASTER_FLIPS_1024;
+    uint32_t before = probe_v1() ? *CONS32_RASTER_FLIPS_1024 : 0;
     OK(gfx_present(&fence));
-    CHECK(fence == before + 1u && PIXEL_1024(31, 31) != 31);
+    /* Under the V2 driver the fence is the session's count of presents, from 1. */
+    V1(fence == before + 1u && PIXEL_1024(31, 31) != 31);
+    CHECK(probe_v1() || fence == 1u);
 
     OK(gfx_damage_read(areas, CONS32_GFX_DAMAGE_LIMIT, &count, &generation));
     CHECK(count == 1 && areas[0].width == 1024u);
@@ -46,14 +48,39 @@ static int32_t damage_pages(void)
     CHECK(count == 1 && areas[0].x == 10 && areas[0].y == 20);
     OK(gfx_damage_ack(generation));
     OK(gfx_present(&fence));
-    CHECK(PIXEL_1024(31, 31) == 31);
+    V1(PIXEL_1024(31, 31) == 31);
+    CHECK(probe_v1() || fence == 2u);
     OK(gfx_damage_read(areas, CONS32_GFX_DAMAGE_LIMIT, &count, &generation));
     CHECK(count == 1 && areas[0].width == 4 && areas[0].height == 5);
     return 0;
 }
 
+/* Under the V2 driver a fill is recorded at once, and the admitted operation that the close
+ * finds is a present whose frame has been committed. */
+static int32_t close_while_busy_v2(void)
+{
+    Cons32DeviceStatus progress;
+
+    OK(gfx_fill_begin(0, 0, 1024, 768, 29));
+    CHECK(gfx_present_begin() == CONS32_DEVICE_PENDING);
+    CHECK(gfx_fill(0, 0, 1, 1, 1) == CONS32_DEVICE_BUSY);
+    CHECK(gfx_close_begin() == CONS32_DEVICE_PENDING);
+    CHECK(gfx_close_begin() == CONS32_DEVICE_BUSY);
+    do {
+        progress = gfx_step(0, 0, 0);
+        if (progress == CONS32_DEVICE_PENDING) {
+            TaskYield();
+        }
+    } while (progress == CONS32_DEVICE_PENDING);
+    CHECK(progress == CONS32_DEVICE_OK);
+    return 0;
+}
+
 static int32_t close_while_busy(void)
 {
+    if (!probe_v1()) {
+        return close_while_busy_v2();
+    }
     uint32_t before = *CONS32_RASTER_FLIPS_1024;
     CHECK(gfx_fill_begin(0, 0, 1024, 768, 29) == CONS32_DEVICE_PENDING);
     CHECK(gfx_step(0, 0, 0) == CONS32_DEVICE_PENDING);
@@ -89,7 +116,8 @@ static int32_t cancel_external_flip(void)
     return 0;
 }
 
-/* LIBGFX v3's caps on the V1 driver: tile RAM and maps, no output buffers, VRAM or heap. */
+/* LIBGFX v3's caps on the V1 driver: tile RAM and maps, no output buffers, VRAM or heap. The V2
+ * driver's sizes are the machine's, which the V2 session probe checks. */
 static int32_t caps_v1(void)
 {
     uint32_t words[9] = {9, 9, 9, 9, 9, 9, 9, 9, 9};
@@ -98,6 +126,10 @@ static int32_t caps_v1(void)
     CHECK(gfx_caps((Cons32GfxCaps *)((uint8_t *)words + 2)) == CONS32_DEVICE_INVALID);
     CHECK(words[0] == 9 && words[1] == 9);
     OK(gfx_caps(caps));
+    if (caps->driver == CONS32_GFX_DRIVER_V2) {
+        CHECK(caps->vram >= 16777216u && caps->tram_output >= 32768u && words[8] == 9);
+        return 0;
+    }
     CHECK(caps->driver == CONS32_GFX_DRIVER_V1 && caps->tram_input == 262144u &&
           caps->tram_map == 65536u && caps->tram_output == 0 && caps->vram == 0);
     CHECK(caps->asset_free == 0 && caps->reserved[0] == 0 && caps->reserved[1] == 0);
@@ -149,6 +181,9 @@ static int32_t frame_calls_v1(void)
 int32_t probe_sessions(void)
 {
     Cons32GfxCaps closed;
+    if (!probe_selected("sessions")) {
+        return 0;
+    }
     CHECK(gfx_caps(&closed) == CONS32_DEVICE_INVALID);
     uint32_t original_mode = *CONS32_MODE, original_raster = *CONS32_VIDEO_RASTER;
     CHECK(gfx_open(CONS32_GFX_DEFAULT, CONS32_GFX_TEXT_OVERLAY) == CONS32_DEVICE_INVALID);
@@ -159,7 +194,9 @@ int32_t probe_sessions(void)
     __builtin_ei();
     CHECK(irq_status == CONS32_DEVICE_BUSY && enabled == 0);
     OK(gfx_open(CONS32_GFX_DEFAULT, 0));
-    CHECK(*CONS32_VIDEO_RASTER == 1 && *CONS32_RASTER_BUFFER_CONTROL == CONS32_BUFFER_1024);
+    int32_t v1 = probe_v1();
+    CHECK(*CONS32_VIDEO_RASTER == 1);
+    V1(*CONS32_RASTER_BUFFER_CONTROL == CONS32_BUFFER_1024);
     int32_t result = caps_v1();
     if (result) {
         return result;
@@ -176,7 +213,8 @@ int32_t probe_sessions(void)
     }
     CHECK(*CONS32_MODE == original_mode && *CONS32_VIDEO_RASTER == original_raster);
     CHECK(gfx_caps(&closed) == CONS32_DEVICE_INVALID);
-    result = frame_calls_v1();
+    /* The V2 driver's frame calls are the V2 core probe's (libgfx-v2/core_frames.c). */
+    result = v1 ? frame_calls_v1() : 0;
     if (result) {
         return result;
     }

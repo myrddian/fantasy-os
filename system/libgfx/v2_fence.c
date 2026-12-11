@@ -90,7 +90,13 @@ Cons32DeviceStatus gfx2_wait(uint32_t stamp, uint32_t event, uint32_t timeout_ms
     }
 }
 
-/* Waits for the frame state IDLE. With STOP set the device then holds no lock. */
+/* Waits for the frame state IDLE. With STOP set the device then holds no lock.
+ *
+ * Precondition: STOP is set and no commit can start a frame, as after a GRAPHICS_RELEASE or once
+ * the session's last fence is published. The state is sampled once per WaitFrame, so with STOP
+ * clear a frame may start and complete between two samples, and an IDLE reading would not mean
+ * that the device stays idle. The open's step makes the same test after its own release
+ * (v2_session.c); a caller elsewhere must set STOP first, as gfx_list_stop will. */
 Cons32DeviceStatus gfx2_idle(void)
 {
     while (CONS32_GFX2_FRAME_STATE(*CONS32_GFX2_STATUS) != CONS32_GFX2_FRAME_IDLE) {

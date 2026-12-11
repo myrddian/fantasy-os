@@ -25,6 +25,15 @@ typedef struct {
 
 static FrameFences v1;
 
+/* A session's fences start at its open: a fence from an earlier session is not this one's, and
+ * the first is the FRAME count then, started and published. */
+void gfx_frame_fences_reset(void)
+{
+    v1.issued = *CONS32_VIDEO_FRAME;
+    v1.published = v1.issued;
+    v1.flip = false;
+}
+
 /* Whole vertical blanks that cover timeout_ms, without a product that passes 2^32. */
 uint32_t gfx_timeout_frames(uint32_t timeout_ms)
 {

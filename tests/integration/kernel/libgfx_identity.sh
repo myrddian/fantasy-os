@@ -6,8 +6,8 @@
 
 # Usage: libgfx_identity.sh GFXDIFF MCP KERNEL DISK-TOOL SYSTEM-IMG GFXID-DIR PANE
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule) and the tests of its
-# harness, cons32-gfxdiff. GFXID-DIR holds the programs built from libgfx-identity/: shared and
-# its two variants skew and fail. PANE is the pane suite's program.
+# harness, cons32-gfxdiff. GFXID-DIR holds the programs built from libgfx-identity/: shared, its
+# variants skew, fail, blank and early, drawing and batch. PANE is the pane suite's program.
 set -eu
 
 gfxdiff=$1
@@ -47,6 +47,14 @@ diff_fails() {
     grep -F -q -- "$line" "$log" || fail "cons32-gfxdiff $* did not print '$line': $(cat "$log")"
 }
 
+# Runs cons32-gfxdiff, which must exit 0, and prints its count line.
+identical() {
+    log=$scratch/$1.log
+    shift
+    "$gfxdiff" "$@" >"$log" 2>&1 || fail "cons32-gfxdiff $*: $(cat "$log")"
+    tail -n 1 "$log"
+}
+
 identity_disk shared
 identity_disk skew
 identity_disk fail
@@ -74,14 +82,27 @@ echo "libgfx identity: harness_counts passed"
 
 # v2_identity: the shared program on the oracle sizes. Until the V2 driver opens (ruling L12) the
 # V2 machine misses checkpoint 1 and the harness prints the program's refusal.
-diff_fails v2 'v2 console: GFXID shared: gfx_open refused with status' \
-    "$kernel" "$scratch/shared.img" 4
-grep -F -q 'checkpoint 1: v2 did not post 47580001' "$scratch/v2.log" ||
-    fail "the V2 refusal was not reported at checkpoint 1: $(cat "$scratch/v2.log")"
-echo "libgfx identity: v2_identity reports the interim refusal (ruling L12)"
+# harness_guards: a page of one colour is not compared, on two V1 machines or on a V1 and a V2
+# one. A checkpoint posted before the V2 frame is published is compared once it is.
+identity_disk blank
+identity_disk early
+diff_fails blank-self 'checkpoint 1: v1 frame is uniform, 000000' \
+    --self "$kernel" "$scratch/blank.img" 5
+diff_fails blank 'checkpoint 1: v1 frame is uniform, 000000' "$kernel" "$scratch/blank.img" 5
+identical early "$kernel" "$scratch/early.img" 4
+echo "libgfx identity: harness_guards passed"
 
-# session_args: GRAPHICS_ARGS reaches cons32-mcp through session.sh's finish, and unset it
-# leaves the machine V1.
+# v2_identity: each program composes the same frames on the V1 machine and on the V2 machine with
+# the oracle sizes, and with the minimum sizes (ruling L4), which these programs do not strain.
+identity_disk drawing
+identity_disk batch
+for run in 'shared 4' 'drawing 8' 'batch 4'; do
+    set -- $run
+    identical "$1" "$kernel" "$scratch/$1.img" "$2"
+    identical "$1-minimum" --minimum "$kernel" "$scratch/$1.img" "$2"
+done
+echo "libgfx identity: v2_identity passed on the oracle and the minimum sizes"
+
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"identity-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'
 STEP_CLOCKS=50000000

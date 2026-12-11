@@ -23,6 +23,9 @@ Cons32DeviceStatus gfx_scene_guard(void)
     if (status == CONS32_DEVICE_OK && !gfx_state.scene) {
         status = gfx_guard(false);
     }
+    if (GFX_V2()) {
+        return status; /* no V1 renderer to be busy */
+    }
     if (status == CONS32_DEVICE_PENDING ||
         (status == CONS32_DEVICE_OK && (*CONS32_VIDEO_STATUS & 3u) != GFX_RENDER_IDLE)) {
         return CONS32_DEVICE_BUSY;
@@ -59,6 +62,9 @@ Cons32DeviceStatus gfx_scene_submit(uint32_t *fence)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
     /* A renderer must not latch assets from a tile copy that can still fail partway. */
     if (GFX_PREPARED_TILES_BUSY) {
         return CONS32_DEVICE_BUSY;
@@ -94,6 +100,9 @@ Cons32DeviceStatus gfx_scene_poll(uint32_t fence)
     Cons32DeviceStatus status = gfx_scene_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
     }
     if (!fence_live || fence != active_fence) {
         return CONS32_DEVICE_CONFLICT;
@@ -135,6 +144,9 @@ Cons32DeviceStatus gfx_scene_size(uint32_t width, uint32_t height, uint32_t back
     Cons32DeviceStatus status = gfx_scene_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
     }
     uint32_t enabled = gfx_irq_save();
     status = gfx_scene_guard();

@@ -25,6 +25,9 @@ static Cons32DeviceStatus timed_step(const uint8_t *data, uint32_t length, uint3
 
 int32_t probe_timing(void)
 {
+    if (!probe_selected("timing")) {
+        return 0;
+    }
     uint32_t fill, line, copy, upload, glyph;
     static const uint8_t input[33] = {7};
     Cons32GfxBlit request = {0, 0, 1, 90, 0, 92, 32, 1, 0};

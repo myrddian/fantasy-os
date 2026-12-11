@@ -128,33 +128,5 @@ Cons32DeviceStatus gfx2_commit(uint32_t part, uint32_t flip, uint32_t *stamp)
     return status;
 }
 
-/* gfx_flush until the batch exists (v2_batch.c): the owner part is committed as it stands when
- * the raster is presented, and otherwise nothing is recorded, so nothing starts. One frame at a
- * time: the earlier flush has started before the next is committed. */
-Cons32DeviceStatus gfx2_flush(uint32_t flags, uint32_t *fence)
-{
-    uint32_t stamp = gfx2_state.issued;
-
-    if ((flags & CONS32_GFX_FLIP) != 0) {
-        if (!gfx2_started(stamp)) {
-            if (__builtin_rdctx(7) == 0) {
-                return CONS32_DEVICE_BUSY;
-            }
-            Cons32DeviceStatus waited = gfx2_wait(stamp, CONS32_GFX_FRAME_STARTED, 0xffffffffu);
-            if (waited != CONS32_DEVICE_OK && waited != CONS32_DEVICE_CONFLICT) {
-                return waited;
-            }
-        }
-        Cons32DeviceStatus status = gfx2_commit(GFX2_PART_OWNER, 1, &stamp);
-        if (status != CONS32_DEVICE_OK) {
-            return status;
-        }
-    }
-    if (fence) {
-        *fence = stamp;
-    }
-    return CONS32_DEVICE_OK;
-}
-
 // SPDX-FileCopyrightText: 2026 Enzo Reyes
 // SPDX-License-Identifier: LGPL-3.0-or-later

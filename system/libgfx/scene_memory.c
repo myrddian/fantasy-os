@@ -33,6 +33,9 @@ static Cons32DeviceStatus scene_upload(volatile uint8_t *target, const uint8_t *
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
     uint32_t batch = (((uint32_t)target | (uint32_t)source) & 3u) ? GFX_BATCH : 4u * GFX_BATCH;
     for (uint32_t n = 0; n < length;) {
         uint32_t count = length - n;

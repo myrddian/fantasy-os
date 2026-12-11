@@ -4,19 +4,21 @@
 # Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
 # See LICENSE for the terms governing use, modification, and redistribution.
 
-# Usage: libgfx-v2.sh MCP KERNEL DISK-TOOL SYSTEM-IMG INTERIM CORE PANE
-# LIBGFX v3 on a Graphics V2 machine with the oracle sizes (ruling L4). INTERIM is
-# tests/integration/kernel/libgfx-v2/interim.c, CORE the probe of the V2 driver's core (core.c)
-# and PANE the pane suite's program.
+# Usage: libgfx-v2.sh MCP KERNEL DISK-TOOL SYSTEM-IMG SESSION CORE PANE LIBRARY PROBE
+# LIBGFX v3 on a Graphics V2 machine with the oracle sizes (ruling L4). SESSION is the probe of
+# the V2 driver's sessions (tests/integration/kernel/libgfx-v2/session.c), CORE the probe of its
+# core (core.c), PANE the pane suite's program, and LIBRARY and PROBE what libgfx.sh takes.
 set -eu
 
 mcp=$1
 kernel=$2
 disk_tool=$3
 system_img=$4
-interim=$5
+session=$5
 core=$6
 pane=$7
+library=$8
+probe=$9
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -41,25 +43,56 @@ mcp=$scratch/mcp-v2
 # shellcheck source=tests/integration/kernel/session.sh
 . "$(dirname "$0")/session.sh"
 
-# open_v2_interim (ruling L12): the open is refused, the task runs on, and the device was never
-# committed to and is still stopped.
+# The session probe runs first on its machine: open_close_v2 counts the device's frames from 0.
+# It ends, so the kernel's release leaves the device stopped and idle.
+# The window surface of session_batch, columns 100 to 299 of rows 80 to 199: its top left corner
+# from the row above, its top right corner, and its bottom left corner to the row below.
+WINDOW_TOP='{"x":96,"y":79,"w":64,"h":2,"layer":"raster"}'
+WINDOW_RIGHT='{"x":268,"y":79,"w":64,"h":2,"layer":"raster"}'
+WINDOW_BOTTOM='{"x":96,"y":199,"w":64,"h":2,"layer":"raster"}'
+FIRST_ROW='{"x":0,"y":0,"w":64,"h":1,"layer":"raster"}'
+repeat() {
+    awk -v text="$1" -v count="$2" 'BEGIN { for (i = 0; i < count; i++) printf "%s", text }'
+}
 cp "$system_img" "$scratch/v2.img"
-"$disk_tool" "$scratch/v2.img" put "$interim" /BIN/TST/GFXV2
-start interim
-cmd 'run /BIN/TST/GFXV2'
+"$disk_tool" "$scratch/v2.img" put "$session" /BIN/TST/GFXV2
+start session
+keys 'run /BIN/TST/GFXV2\n'
+clocks 200000000
+call frame_read "$WINDOW_TOP"
+call frame_read "$WINDOW_RIGHT"
+call frame_read "$WINDOW_BOTTOM"
+call mailbox_send '{"word":1196949505}'
+clocks 40000000
+call frame_read "$FIRST_ROW"
+call mailbox_send '{"word":1196949506}'
+clocks 20000000
+call frame_read "$FIRST_ROW"
+call mailbox_send '{"word":1196949507}'
+clocks 30000000
+screen
 call video_inspect
 finish "$scratch/v2.img"
-expect_lines 1 '/> run /BIN/TST/GFXV2' '/>' 'LIBGFX V2 interim open refused' 'exit 0'
-jq -e -s 'map(select(.id == 2001))[0].result.structuredContent |
-    .device == 2 and .v2.commit_seq == 0 and .v2.control == 1' "$out" >/dev/null ||
-    fail "video state after the refused open: $(jq -s -c 'map(select(.id == 2001))[0].result.structuredContent.v2' "$out")"
-echo "libgfx v2: the interim open refusal passed"
+expect_lines 1 '/> run /BIN/TST/GFXV2' '/>' 'LIBGFX V2 session checks passed' 'exit 0'
+window_rows() {
+    jq -r -s --argjson id "$1" 'map(select(.id == $id))[0].result.structuredContent.rows | join(" ")' "$out"
+}
+[ "$(window_rows 2001)" = "$(repeat 01 64) $(repeat 01 4)$(repeat 09 60)" ] ||
+    fail "session checkpoint 1, the window's top left corner: $(window_rows 2001)"
+[ "$(window_rows 2002)" = "$(repeat 01 64) $(repeat 09 32)$(repeat 01 32)" ] ||
+    fail "session checkpoint 1, the window's top right corner: $(window_rows 2002)"
+[ "$(window_rows 2003)" = "$(repeat 01 4)$(repeat 09 60) $(repeat 01 64)" ] ||
+    fail "session checkpoint 1, the window's bottom left corner: $(window_rows 2003)"
+[ "$(window_rows 2005)" = "$(repeat 03 8)$(repeat 09 8)$(repeat 03 48)" ] ||
+    fail "session checkpoint 2, a direct session's first frame: $(window_rows 2005)"
+[ "$(window_rows 2007)" = "$(repeat 03 8)$(repeat 09 8)$(repeat 03 8)$(repeat 0a 8)$(repeat 03 32)" ] ||
+    fail "session checkpoint 3, a direct session's second frame: $(window_rows 2007)"
+jq -e -s 'map(select(.id == 2009))[0].result.structuredContent |
+    .device == 2 and .v2.control == 1 and .v2.frame_state == 0 and .v2.commit_refusals == 0' \
+    "$out" >/dev/null ||
+    fail "video state after the session probe: $(jq -s -c 'map(select(.id == 2009))[0].result.structuredContent.v2' "$out")"
+echo "libgfx v2: sessions, the batch, the window surface and the unported calls' refusals passed"
 
-# core: the working set, the commit span, the fences and the frame calls, below any session. The
-# probe waits at two checkpoints (ruling L3) while the displayed raster page is read, and never
-# exits. Checkpoint 1 follows an XOR FILL of FF at (16, 0) that was committed once and left for
-# 60 vertical blanks; the page also holds commit_once's FILL of 1 at (0, 0). Checkpoint 2 follows
-# one frame that ran an owner FILL of 2 at (32, 0) and a scene-part FILL of 3 at (48, 0).
 ROW='{"x":0,"y":0,"w":64,"h":1,"layer":"raster"}'
 row() {
     jq -r -s --argjson id "$1" 'map(select(.id == $id))[0].result.structuredContent.rows[0]' "$out"
@@ -81,7 +114,7 @@ clocks 60000000
 screen
 call video_inspect
 finish "$scratch/core.img"
-expect 1 '/> run /BIN/TST/GFXCORE' '.[0] == "LIBGFX V2 core checks passed"'
+expect_lines 1 '/> run /BIN/TST/GFXCORE' '/>' 'LIBGFX V2 core checks passed' 'exit 0'
 [ "$(row 2001)" = "$(eights 0100ff0000000000)" ] ||
     fail "core checkpoint 1, the XOR drawn once: $(row 2001)"
 [ "$(row 2003)" = "$(eights 0000000002000300)" ] ||
@@ -96,6 +129,11 @@ jq -e -s 'map(select(.id == 2005))[0].result.structuredContent |
 echo "libgfx v2: the working set, commit span, fences and frame calls passed"
 
 # pane_binds_nothing: the pane suite, unedited, on the V2 machine.
+# The V1 suite's probes for the calls the V2 driver has. A later task adds its probe's name here
+# when it ports the calls (ruling L5 guards the V1 pixel and register reads inside each probe).
+LIBGFX_PROBES='sessions fills' sh "$(dirname "$0")/libgfx.sh" "$mcp" "$kernel" "$disk_tool" \
+    "$system_img" "$library" "$probe"
+
 sh "$(dirname "$0")/libgfx_pane.sh" "$mcp" "$kernel" "$disk_tool" "$system_img" "$pane"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes

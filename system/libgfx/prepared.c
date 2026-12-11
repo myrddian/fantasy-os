@@ -93,6 +93,10 @@ Cons32DeviceStatus gfx_tile_upload_prepare(uint32_t first, const uint8_t *bytes,
         !gfx_word_pointer(job)) {
         return CONS32_DEVICE_INVALID;
     }
+    /* The sequencer has no tile endpoint in peripherals v14 (ruling L7). */
+    if (GFX_V2()) {
+        return CONS32_DEVICE_FAULT_UNAVAILABLE;
+    }
     uint32_t destination = (uint32_t)(CONS32_TILE_RAM + first * GFX_TILE_BYTES);
     return prepare_copy(destination, bytes, length, false, 0, job);
 }

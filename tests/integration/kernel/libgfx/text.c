@@ -100,6 +100,9 @@ static int32_t steps(void)
 
 int32_t probe_text(void)
 {
+    if (!probe_selected("text")) {
+        return 0;
+    }
     OK(gfx_open(CONS32_GFX_BUFFERED_1024, 0));
     font_setup();
     OK(gfx_font_reload());

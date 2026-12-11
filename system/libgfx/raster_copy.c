@@ -124,6 +124,9 @@ Cons32DeviceStatus gfx_raster_copy(int32_t x, int32_t y, const uint8_t *source, 
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
     if (gfx_state.pane) {
         return CONS32_GFX_REFUSED;
     }

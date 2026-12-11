@@ -22,6 +22,9 @@ Cons32DeviceStatus gfx_wait_frame_begin(void)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return gfx2_frame_begin();
+    }
     gfx_job_begin(GFX_FRAME);
     gfx_state.job.epoch = *CONS32_VIDEO_FRAME;
     return gfx_waiting(CONS32_GFX_WAIT_FRAME);
@@ -35,6 +38,9 @@ Cons32DeviceStatus gfx_present_begin(void)
     Cons32DeviceStatus status = gfx_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (GFX_V2()) {
+        return gfx2_present_begin();
     }
     gfx_job_begin(GFX_PRESENT);
     if (gfx_state.route == 0) {

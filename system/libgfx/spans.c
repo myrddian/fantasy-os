@@ -146,6 +146,9 @@ Cons32DeviceStatus gfx_buffered_bands(const Cons32GfxBand *bands, uint32_t count
     if (gfx_empty(&gfx_state.clip)) {
         return CONS32_DEVICE_OK;
     }
+    if (GFX_V2()) {
+        return gfx2_bands(bands, count);
+    }
     BandRoute target = band_route();
     for (uint32_t i = 0; i < count; i++) {
         status = draw_band(bands + i, &target);

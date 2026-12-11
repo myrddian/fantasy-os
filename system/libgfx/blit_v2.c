@@ -173,6 +173,9 @@ Cons32DeviceStatus gfx_expand(int32_t x, int32_t y, uint32_t handle, uint32_t w,
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
     GfxExpand e;
     if (!gfx_expand_resolve(x, y, handle, w, h, fg, bg, &e)) {
         return CONS32_DEVICE_INVALID;

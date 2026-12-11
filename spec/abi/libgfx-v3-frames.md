@@ -85,7 +85,9 @@ pre-pass follows control flow, so a disarmed part is never decoded and may be ha
 - **Surface slots** are written with word 3 last, so a slot is either complete or has VALID
   clear at every instant another session might commit.
 - **A batch without a scene.** When the owner holds scene authority and its batch has no scene,
-  it also uses slots 32 to 191 for transfers: 223 a frame instead of 63.
+  it also uses slots 32 to 191 for transfers: 223 a frame instead of 63. It takes slots 192 to
+  254 first. A batch that reaches slots 160 to 165 overwrites the programs and the uniform
+  block, which the driver writes again before its next scene.
 - **The gate record** is never named by a command. Word 0 is 1 while the owner part is armed and
   word 1 its *stamp*. Words 2 and 3 are the same for the scene part. The other words are zero. A
   stamp is the COMMIT_SEQ value of the commit that first carried the armed part.
@@ -129,7 +131,10 @@ stamp. It has *started* when FRAME_COMMIT has reached it, and is *published* whe
 has reached the FRAME_STARTED value the driver read on seeing the start.
 
 **Release.** GRAPHICS_RELEASE discards a commit that has not started. Its part stays armed, and
-`gfx_open` disarms the opener's own gate after its release.
+`gfx_open` disarms the opener's own gate after its release. A session sees a release that was not
+its own in GFX_CONTROL: its commits set ONCE, the device keeps it, and only GRAPHICS_RELEASE
+clears it. With ONCE clear, or RASTER or MODE changed from the session's values, the session's
+drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling F11*).
 
 ## Uploads
 
@@ -235,10 +240,13 @@ A committed scene-domain list is compiled into row tables, which replace the V1 
 
 - **The raster** is slot 1, display role 1, the size and stride of the session's mode. Handle
   `CONS32_GFX_RASTER` means this surface.
-- **The clip.** A call whose clip is not the whole page draws to a *window surface*: role 1, with
-  BASE, width and height set to the clip rectangle. Coordinates are made relative to it, and the
-  Blitter's own clipping to the destination surface gives V1's clipped pixels, including the bit
-  offset of a clipped `EXPAND` and the skipped pixels of a clipped `LINE`.
+- **The clip.** A rectangle the library has already clipped to the session clip, which is every
+  fill, outline piece and band span, is issued as its clipped box on slot 1 (*ruling F10*). A
+  call whose clipping the device must do, a line or an expand under a clip that is not the whole
+  page, draws to a *window surface*: role 1, with BASE, width and height set to the clip
+  rectangle. Coordinates are made relative to it, and the Blitter's own clipping to the
+  destination surface gives V1's clipped pixels, including the bit offset of a clipped `EXPAND`
+  and the skipped pixels of a clipped `LINE`.
 - **Coordinates that do not fit.** A rectangle whose window-relative origin leaves the signed
   16-bit range lies wholly outside the clip and is dropped. A line with such an end point is
   stepped by the driver under the [v11 rule](../devices/mmio-v11.md#line) and issued as one
@@ -250,13 +258,18 @@ A committed scene-domain list is compiled into row tables, which replace the V1 
 - **Text.** The driver packs the string's n glyphs from its RAM font cache into a 1-bit image,
   `4 × ceil(n / 4)` bytes a row and 16 rows, uploads it to raster staging and issues one
   `EXPAND`.
-- **A direct session** flips at every flush. Its next owner part begins with one replace `COPY`
-  from the raster front surface, slot 2 with role 3, to the raster, covering the bounding box of
-  what the previous frame drew. Both pages then hold the same picture (*ruling F6*).
+- **A direct session** flips at every flush that has drawing, and a flush with none starts no
+  frame. Its next owner part begins with one replace `COPY` from the raster front surface, slot 2
+  with role 3, to the raster, covering the bounding box of what the previous frame drew. Both
+  pages then hold the same picture (*ruling F6*). The session's first frame copies the whole
+  page, because the two pages hold unrelated pictures when it opens (*ruling F9*).
 - **A full batch.** The driver sums the frame cost as it records. It flushes when the next call
   would pass word 511, the transfer slots, the surface slots, raster staging or half of
   `FRAME_COST_MAX`. The frame is then one without a flip, which draws
-  the back page and leaves the display as it is.
+  the back page and leaves the display as it is. In a direct session the boxes it drew stay with
+  the batch, so the copy after the next flip covers them too.
+- **A call's transfers stay together.** The four fills of an outline are recorded in one batch or
+  wait for the next, so a batch that fills up between them cannot draw part of a call twice.
 
 ## Sharing the set
 
@@ -284,6 +297,9 @@ the lease inside its commit span, as v2 tests it inside every scene call.
 | F6 | A direct session keeps its two pages equal with one `COPY` of the last frame's bounding box |
 | F7 | The band height is the largest that fits the reported output TRAM |
 | F8 | A flush forced by a full batch draws the back page without flipping it |
+| F9 | A direct session's first frame copies the whole front page to the back page. A direct flush with no drawing starts no frame |
+| F10 | Fills, outlines and band spans are issued on slot 1 as the boxes the library clipped. Window surfaces serve lines and expands, so a clip change costs a fill no surface slot |
+| F11 | A lost display is ONCE clear in GFX_CONTROL, or a RASTER or MODE that is not the session's |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

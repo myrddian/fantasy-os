@@ -175,6 +175,9 @@ Cons32DeviceStatus gfx_queue_begin(void)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
     if (gfx_state.queue_handle == 0) {
         GfxSurface area;
         status = gfx_bitmap_alloc(1024u, GFX_QUEUE_ROWS, &gfx_state.queue_handle);
@@ -205,6 +208,9 @@ Cons32DeviceStatus gfx_queue_add(const Cons32GfxBlit *blit, uint32_t op)
     Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
     }
     GfxQueueDraft draft = {gfx_state.queue_count, false, gfx_state.queue_raster_only};
     bool valid = gfx_state.queue_open;

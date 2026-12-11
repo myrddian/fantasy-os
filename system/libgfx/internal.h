@@ -211,8 +211,10 @@ uint32_t gfx_driver_detect(void);
 #define GFX_V2() (gfx_state.driver == CONS32_GFX_DRIVER_V2)
 /* v2_caps.c: gfx_caps under the V2 driver, after gfx_caps's own checks. */
 Cons32DeviceStatus gfx2_caps(Cons32GfxCaps *out);
-/* frame_calls.c: a timeout in milliseconds as vertical blanks, rounded up. */
+/* frame_calls.c: a timeout in milliseconds as vertical blanks, rounded up, and the V1 driver's
+ * fences restarted for a session that opens. */
 uint32_t gfx_timeout_frames(uint32_t timeout_ms);
+void gfx_frame_fences_reset(void);
 
 bool gfx_word_pointer(const void *pointer);
 bool gfx_word_buffer(const void *pointer, uint32_t length);
@@ -299,6 +301,7 @@ void gfx_damage_advance(void);
 void gfx_atlas_reset(void);
 
 Cons32DeviceStatus gfx_session_step(void);
+void gfx_controls_restore(void);
 /* session.c and present.c: a pending result that waits for wait, and the frame and present
  * steps. */
 Cons32DeviceStatus gfx_waiting(uint32_t wait);

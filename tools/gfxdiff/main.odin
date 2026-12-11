@@ -24,6 +24,8 @@ CHECKPOINT_LIMIT :: 0xFFFE
 // --skew-second sets this bit in the second machine's answers only, a test of the harness itself.
 SKEW_FLAG :: u32(0x0001_0000)
 VBLANK_LIMIT :: 3600
+// Vertical blanks a V2 machine may take, after its checkpoint, to publish what it has committed.
+SETTLE_LIMIT :: 600
 
 Options :: struct {
 	minimum, self, skew: bool,
@@ -128,7 +130,7 @@ run_checkpoints :: proc(pair: ^Pair, count: int) -> bool {
 	for n in 1 ..= count {
 		word := CHECKPOINT_BASE + u32(n)
 		name := fmt.tprintf("%d", n)
-		if !reach(pair, word, name) {
+		if !reach(pair, word, name) || !settle(pair, name) {
 			return false
 		}
 		if !compare_checkpoint(name, &pair.first, &pair.second, &pair.a, &pair.b) {
@@ -145,6 +147,46 @@ run_checkpoints :: proc(pair: ^Pair, count: int) -> bool {
 
 reach :: proc(pair: ^Pair, word: u32, name: string) -> bool {
 	return wait_word(&pair.first, "v1", word, name) && wait_word(&pair.second, "v2", word, name)
+}
+
+// Both guests now wait a frame at a time for their answer and draw nothing. Each machine runs one
+// more vertical blank, so what its guest wrote last is latched, and a V2 machine runs until no
+// commit is waiting and no frame is in flight: a Graphics V2 frame starts at one vertical blank
+// and is published at a later one, so its picture may not be on the display when the guest posts.
+settle :: proc(pair: ^Pair, name: string) -> bool {
+	return settle_machine(&pair.first, "v1", name) && settle_machine(&pair.second, "v2", name)
+}
+
+settle_machine :: proc(system: ^machine.Machine, label: string, name: string) -> bool {
+	for _ in 0 ..= SETTLE_LIMIT {
+		result, ran := machine.run_vblanks(system, 1)
+		if !ran || result.state.phase == .Halted || result.state.fault != .None {
+			state := result.state
+			fmt.printfln("checkpoint %s: %s stopped (%v, %v)", name, label, state.phase, state.fault)
+			print_console(system, label)
+			return false
+		}
+		if !frame_outstanding(system) {
+			return true
+		}
+	}
+	fmt.printfln(
+		"checkpoint %s: %s did not publish its frame within %d vertical blanks",
+		name,
+		label,
+		SETTLE_LIMIT,
+	)
+	return false
+}
+
+// Whether a Graphics V2 device has a commit validating or pending, or a frame running or complete
+// and not yet published. A V1 machine never has.
+frame_outstanding :: proc(system: ^machine.Machine) -> bool {
+	state, is_v2 := machine.inspect_gfx2(system)
+	if !is_v2 {
+		return false
+	}
+	return state.frame_state != 0 || state.commit_state == 1 || state.commit_state == 2
 }
 
 answer :: proc(pair: ^Pair, word: u32) {

@@ -64,6 +64,9 @@ Cons32DeviceStatus gfx_bitmap_alloc(uint32_t width, uint32_t height, uint32_t *h
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
 
     uint32_t slot = 0;
     while (slot < GFX_BITMAP_LIMIT && gfx_state.bitmaps[slot].handle != 0) {
@@ -97,6 +100,9 @@ Cons32DeviceStatus gfx_bitmap_free(uint32_t handle)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
     GfxBitmap *entry = bitmap(handle);
     if (!entry) {
         return CONS32_DEVICE_INVALID;
@@ -119,6 +125,9 @@ Cons32DeviceStatus gfx_bitmap_upload_begin(uint32_t handle, uint32_t length, uin
     Cons32DeviceStatus status = gfx_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
     }
     const GfxBitmap *entry = bitmap(handle);
     if (!entry || stride < entry->width || length < entry->width ||

@@ -185,6 +185,9 @@ static int32_t band_flip_conflict(void)
 
 int32_t probe_scene(void)
 {
+    if (!probe_selected("scene")) {
+        return 0;
+    }
     OK(gfx_open(CONS32_GFX_BUFFERED_640, CONS32_GFX_HIDDEN));
     CHECK(*CONS32_MODE == 1);
     OK(gfx_reveal());

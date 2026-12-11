@@ -46,6 +46,15 @@ compare_checkpoint :: proc(n: string, first, second: ^machine.Machine, a, b: ^Fr
 		fmt.printfln("checkpoint %s: v1 %d x %d v2 %d x %d", n, a.width, a.height, b.width, b.height)
 		return false
 	}
+	// Every checkpoint follows drawing, so a frame of one colour is a picture that never reached
+	// the display: two such frames would compare equal and prove nothing.
+	for frame, side in ([]^Frame{a, b}) {
+		if uniform(frame) {
+			label := "v1" if side == 0 else "v2"
+			fmt.printfln("checkpoint %s: %s frame is uniform, %06x", n, label, rgb_at(frame, 0))
+			return false
+		}
+	}
 	count := int(3 * a.width * a.height)
 	for offset := 0; offset < count; offset += 3 {
 		left, right := rgb_at(a, offset), rgb_at(b, offset)
@@ -53,6 +62,19 @@ compare_checkpoint :: proc(n: string, first, second: ^machine.Machine, a, b: ^Fr
 			pixel := u32(offset / 3)
 			x, y := pixel % a.width, pixel / a.width
 			fmt.printfln("checkpoint %s: (%d, %d) v1 %06x v2 %06x", n, x, y, left, right)
+			return false
+		}
+	}
+	return true
+}
+
+// Whether every pixel of the frame has the colour of the first.
+@(private = "file")
+uniform :: proc(frame: ^Frame) -> bool {
+	count := int(3 * frame.width * frame.height)
+	first := rgb_at(frame, 0)
+	for offset := 3; offset < count; offset += 3 {
+		if rgb_at(frame, offset) != first {
 			return false
 		}
 	}

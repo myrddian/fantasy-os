@@ -58,6 +58,9 @@ Cons32DeviceStatus gfx_text_begin(int32_t x, int32_t y, uint32_t length, uint32_
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
 
     GfxBox text = gfx_box(x, y, length * GFX_GLYPH_WIDTH, GFX_GLYPH_HEIGHT);
     GfxBox clipped = gfx_intersect(&text, &gfx_state.clip);

@@ -42,6 +42,9 @@ static Cons32DeviceStatus rectangle(uint32_t kind, int32_t x, int32_t y,
         return kind == GFX_FILL ? gfx_pane_fill(&clipped, color)
                                 : gfx_pane_rect(&original, &clipped, color);
     }
+    if (GFX_V2()) {
+        return gfx2_rectangle_begin(kind, &original, &clipped, color);
+    }
     gfx_job_begin(kind);
     gfx_state.job.bounds = clipped;
     gfx_state.job.original = original;
@@ -157,6 +160,9 @@ static Cons32DeviceStatus rectangle_step(GfxJob *job)
 
 Cons32DeviceStatus gfx_raster_step(void)
 {
+    if (GFX_V2()) {
+        return gfx2_raster_step();
+    }
     uint32_t enabled = gfx_irq_save();
     GfxJob *job = &gfx_state.job;
     Cons32DeviceStatus status;

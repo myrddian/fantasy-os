@@ -177,6 +177,9 @@ static int32_t raster_copy(void)
 
 int32_t probe_transfers(void)
 {
+    if (!probe_selected("transfers")) {
+        return 0;
+    }
     OK(gfx_open(CONS32_GFX_BUFFERED_1024, 0));
     int32_t result = reserve();
     if (result) {

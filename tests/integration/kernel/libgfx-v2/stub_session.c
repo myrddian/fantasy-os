@@ -19,6 +19,11 @@ int32_t gfx2_stub_session(void)
     }
     gfx_state.owner = TaskId();
     gfx_state.driver = CONS32_GFX_DRIVER_V2;
+    /* A buffered session, whose flush with the flip commits an empty batch, on the display as
+     * the probe finds it. */
+    gfx_state.route = CONS32_BUFFER_1024;
+    gfx_state.raster = *CONS32_VIDEO_RASTER;
+    gfx_state.mode = *CONS32_MODE;
     gfx_state.opened = true;
     return 0;
 }

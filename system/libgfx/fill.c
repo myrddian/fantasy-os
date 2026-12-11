@@ -98,6 +98,9 @@ Cons32DeviceStatus gfx_fill(int32_t x, int32_t y, uint32_t width, uint32_t heigh
     if (gfx_state.pane) {
         return gfx_pane_fill(&clipped, color);
     }
+    if (GFX_V2()) {
+        return gfx2_fill(&clipped, color);
+    }
     uint32_t columns = (uint32_t)(clipped.right - clipped.left);
     uint32_t rows = (uint32_t)(clipped.bottom - clipped.top);
     /* A logic mode is the Blitter's, so a buffered session sends every fill to it. */

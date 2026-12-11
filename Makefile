@@ -585,7 +585,8 @@ build/libgfx.o: $(LIBGFX_OBJECTS) build/cons32-ld
 # the loader exports no data, so the probe cannot set gfx_state itself. /SYS/LIB/LIBGFX.O never
 # exports these names.
 LIBGFX_CORE_NAMES = gfx2_set_init gfx2_slot_write gfx2_commit gfx2_commit_start gfx2_commit_settle \
-                    gfx2_started gfx2_published gfx2_wait gfx2_idle gfx2_stub_session
+                    gfx2_started gfx2_published gfx2_wait gfx2_idle gfx2_stub_session \
+                    gfx2_reserve gfx2_record gfx2_surface gfx2_window gfx2_cost gfx2_flush_full
 
 build/libgfx-objs/stub_session.o: tests/integration/kernel/libgfx-v2/stub_session.c \
                                   $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
@@ -651,22 +652,26 @@ test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.i
 	sh tests/integration/kernel/libgfx-prepared.sh build/cons32-mcp build/kernel.c32n \
 	    build/cons32-disk build/system.img build/libgfx.o build/gfx-prepared build/gfx-prepared-lease
 
-# LIBGFX v3 on a Graphics V2 machine (spec/abi/libgfx-v3.md). Until the V2 driver opens (ruling
-# L12) it covers the refused open, the driver's core below a session and the pane suite, which
-# binds no driver.
-build/libgfx-v2-interim.o: tests/integration/kernel/libgfx-v2/interim.c $(KERNEL_HEADERS) \
-                          $(COMPILER_RUNTIME) build/cons32cc
-	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+# LIBGFX v3 on a Graphics V2 machine (spec/abi/libgfx-v3.md): the V2 driver's sessions, batch
+# and filled drawing, its core below a session, the V1 suite's probes for the calls the driver
+# has (tests/integration/kernel/libgfx.sh with the V2 options) and the pane suite, which binds
+# no driver. The session and core probes are linked with build/libgfx-core.o for the gfx2_* names.
+LIBGFX_V2_HEADERS = $(wildcard tests/integration/kernel/libgfx-v2/*.h) \
+                    tests/integration/kernel/libgfx/checkpoint.h \
+                    $(wildcard system/libgfx/*.h) $(wildcard system/include/*.h) \
+                    $(KERNEL_HEADERS) $(COMPILER_RUNTIME)
+LIBGFX_V2_SESSION_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx-v2/session*.c))
 
-build/libgfx-v2-interim: build/libgfx-v2-interim.o build/libgfx.o build/libc.o build/cons32-ld
-	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-interim.o build/libgfx.o
+build/libgfx-v2-session.o: $(LIBGFX_V2_SESSION_SOURCES) $(LIBGFX_V2_HEADERS) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/include -I system/libgfx \
+	    -o $@ $(LIBGFX_V2_SESSION_SOURCES)
+
+build/libgfx-v2-session: build/libgfx-v2-session.o build/libgfx-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-session.o build/libgfx-core.o
 
 LIBGFX_V2_CORE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx-v2/core*.c))
 
-build/libgfx-v2-core.o: $(LIBGFX_V2_CORE_SOURCES) tests/integration/kernel/libgfx-v2/core.h \
-                       tests/integration/kernel/libgfx/checkpoint.h \
-                       $(wildcard system/libgfx/*.h) $(wildcard system/include/*.h) \
-                       $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+build/libgfx-v2-core.o: $(LIBGFX_V2_CORE_SOURCES) $(LIBGFX_V2_HEADERS) build/cons32cc
 	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/include -I system/libgfx \
 	    -o $@ $(LIBGFX_V2_CORE_SOURCES)
 
@@ -674,34 +679,41 @@ build/libgfx-v2-core: build/libgfx-v2-core.o build/libgfx-core.o build/libc.o bu
 	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-core.o build/libgfx-core.o
 
 test-libgfx-v2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img \
-                build/libgfx-v2-interim build/libgfx-v2-core build/gfx-pane
+                build/libgfx-v2-session build/libgfx-v2-core build/gfx-pane build/libgfx.o \
+                build/libgfx-probe
 	sh tests/integration/kernel/libgfx-v2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
-	    build/system.img build/libgfx-v2-interim build/libgfx-v2-core build/gfx-pane
+	    build/system.img build/libgfx-v2-session build/libgfx-v2-core build/gfx-pane \
+	    build/libgfx.o build/libgfx-probe
 
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule). cons32-gfxdiff boots one
 # disk on a V1 and a V2 machine and compares the composed frames at guest checkpoints. Each
-# program in libgfx-identity/ is a session; the harness's own tests build two variants of
-# shared.c from a generated file that defines GFXID_SKEW or GFXID_FAIL, as cons32cc has no -D.
+# program in libgfx-identity/ is a session; the harness's own tests build variants of shared.c
+# from a generated file that defines GFXID_SKEW, GFXID_FAIL, GFXID_BLANK or GFXID_EARLY, as
+# cons32cc has no -D.
 build/cons32-gfxdiff: $(MACHINE_SOURCES) $(wildcard tools/gfxdiff/*.odin) build/libcons32.a
 	$(ODIN) build tools/gfxdiff $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
 
 GFXID_HEADERS = tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME)
 
-build/gfxid/shared.o: tests/integration/kernel/libgfx-identity/shared.c $(GFXID_HEADERS) build/cons32cc
+build/gfxid/shared.o build/gfxid/drawing.o build/gfxid/batch.o: build/gfxid/%.o: \
+        tests/integration/kernel/libgfx-identity/%.c $(GFXID_HEADERS) build/cons32cc
 	mkdir -p $(@D)
 	build/cons32cc --isa=6 -I kernel/include -o $@ $<
 
-build/gfxid/skew.c build/gfxid/fail.c: Makefile
+GFXID_VARIANTS = skew fail blank early
+
+$(GFXID_VARIANTS:%=build/gfxid/%.c): Makefile
 	mkdir -p $(@D)
 	printf '#define GFXID_%s 1\n#include "shared.c"\n' \
 	    "$$(echo $(basename $(@F)) | tr a-z A-Z)" >$@
 
-build/gfxid/skew.o build/gfxid/fail.o: build/gfxid/%.o: build/gfxid/%.c \
+$(GFXID_VARIANTS:%=build/gfxid/%.o): build/gfxid/%.o: build/gfxid/%.c \
                                        tests/integration/kernel/libgfx-identity/shared.c \
                                        $(GFXID_HEADERS) build/cons32cc
 	build/cons32cc --isa=6 -I kernel/include -I tests/integration/kernel/libgfx-identity -o $@ $<
 
-GFXID_PROGRAMS = build/gfxid/shared build/gfxid/skew build/gfxid/fail
+GFXID_PROGRAMS = build/gfxid/shared $(GFXID_VARIANTS:%=build/gfxid/%) build/gfxid/drawing \
+                 build/gfxid/batch
 
 $(GFXID_PROGRAMS): build/gfxid/%: build/gfxid/%.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o

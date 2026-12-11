@@ -83,6 +83,15 @@ therefore works in *batches* (*ruling G2*).
 A program that draws and then presents sees the V1 result. The model changes when the work is
 done, not what it does.
 
+**The step forms** (*ruling G13*). A `_begin` call never sleeps. `gfx_fill_begin` and
+`gfx_rect_begin` record their transfers and return `CONS32_DEVICE_OK` at once, as they do in a
+pane session. When the batch cannot take them yet, because the earlier flush has not started or
+the batch is full, they return `CONS32_DEVICE_PENDING` and `gfx_step` tries again.
+`gfx_open_begin`, `gfx_close_begin`, `gfx_present_begin` and `gfx_wait_frame_begin` are
+operations that `gfx_step` advances, with `CONS32_GFX_WAIT_FRAME` as their wait. A synchronous
+drawing call sleeps instead, and with interrupts off returns `CONS32_DEVICE_BUSY`, changing
+nothing.
+
 ## The calls under the V2 driver
 
 Each row gives what the V2 driver does. Arguments, validation, clipping and status values are
@@ -141,7 +150,8 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
    `gfx_frame_wait` for the start runs at up to 60 Hz.
 4. **Fences.** In a buffered session `gfx_present` returns the session's count of raster
    publications, from 1, where V1 returns the hardware's flip count. In a direct session it
-   returns the FRAME count at publication. Both remain opaque values that only increase.
+   returns the FRAME count at publication, and at least one vertical blank after the call, as
+   under V1, also when there was nothing to flush. Both remain opaque values that only increase.
 5. **Logic modes run on the Blitter.** Every pixel of every drawing call, in direct and buffered
    sessions alike, goes through the Blitter's logic stage. The V1 driver draws some of them on
    the CPU, reading the destination. The bytes are the same. `gfx_raster_copy` and uploads still
@@ -391,6 +401,7 @@ LIBGFX first, or run on the V1 selection only until the cut-over.
 | G10 | The sprite budget is applied by the V2 driver at submit and reported through `gfx_frame_status` |
 | G11 | Pane sessions bind no driver. Scene sessions share the working set with the owner under the V2 driver |
 | G12 | The driver paces on the vertical blank and the frame counters, because frames start and publish only at vertical blanks. It needs no kernel service for interrupt source 9 |
+| G13 | Under the V2 driver a `_begin` form never sleeps: a drawing call is recorded at once or becomes an operation that `gfx_step` retries, and open, close, present and wait_frame are stepped operations |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

@@ -48,6 +48,29 @@
 #define GFX2_SCENE_1 0x1CB000u
 #define GFX2_SCENE_SIZE_RESET 0x01E00280u
 
+/* The 640 raster pair, and the surface word 3 of an 8 bpp VRAM surface with a display role. */
+#define GFX2_RASTER_640_0 0x220000u
+#define GFX2_RASTER_640_1 0x2E0000u
+#define GFX2_FORMAT_1BPP 0u
+#define GFX2_FORMAT_8BPP 3u
+#define GFX2_ROLE_RASTER_BACK 1u
+#define GFX2_ROLE_RASTER_FRONT 3u
+#define GFX2_SURFACE_WORD3(format, role) (0x80000000u | ((uint32_t)(role) << 12) | (format))
+
+/* The transfer commands, and what a part may hold: half of the command and cost caps. */
+#define GFX2_OP_COPY 0x33u
+#define GFX2_OP_KEY 0x34u
+#define GFX2_OP_FILL 0x35u
+#define GFX2_OP_EXPAND 0x36u
+#define GFX2_OP_LINE 0x37u
+#define GFX2_PART_COST 8000000u
+#define GFX2_OWNER_SLOTS 63u /* transfer slots 192 to 254, */
+#define GFX2_SCENE_SLOTS 160u /* and 32 to 191 while the batch has no scene and no lessee */
+
+/* An entry the V2 driver does not have yet refuses before a V1 engine or address is reached
+ * (ruling L12 extended to each call). The task that ports a call replaces its refusal. */
+#define GFX2_UNPORTED CONS32_DEVICE_FAULT_UNAVAILABLE
+
 /* Sequence numbers wrap: a has reached b when (a - b) mod 2^32 is below 2^31. */
 #define GFX2_REACHED(a, b) ((uint32_t)((a) - (b)) < 0x80000000u)
 
@@ -68,6 +91,9 @@ typedef struct {
     bool settling; /* while there is one */
     /* The last submitted scene, for gfx_frame_status. */
     uint32_t sprites_drawn, sprites_dropped, samples, streamed;
+    /* An owner batch has used slots 160 to 165 for transfers, so the programs and the uniform
+     * block must be written again before the next scene. */
+    bool programs_stale;
 } Gfx2State;
 
 extern Gfx2State gfx2_state;
@@ -91,7 +117,6 @@ void gfx2_gate_flip(uint32_t part);
 Cons32DeviceStatus gfx2_commit(uint32_t part, uint32_t flip, uint32_t *stamp);
 Cons32DeviceStatus gfx2_commit_start(uint32_t part, uint32_t flip, uint32_t *stamp);
 Cons32DeviceStatus gfx2_commit_settle(void);
-Cons32DeviceStatus gfx2_flush(uint32_t flags, uint32_t *fence);
 
 /* v2_fence.c: whether the frame that runs a stamp has started or is published, the waits, and
  * the frame calls under the V2 driver. */
@@ -101,6 +126,66 @@ void gfx2_fences_note(void);
 Cons32DeviceStatus gfx2_wait(uint32_t stamp, uint32_t event, uint32_t timeout_ms);
 Cons32DeviceStatus gfx2_idle(void);
 void gfx2_frame_status(Cons32GfxFrame *out);
+
+/* The wait of a pending step: a yield inside a commit's copy window, else a frame. */
+#define GFX2_WAIT_HINT() (gfx2_state.settling ? CONS32_GFX_WAIT_NONE : CONS32_GFX_WAIT_FRAME)
+
+/* v2_session.c: sessions under the V2 driver. gfx2_open and gfx2_close begin the operation that
+ * gfx_step finishes, as gfx_open_begin and gfx_close_begin do, and gfx2_present_begin and
+ * gfx2_frame_begin are gfx_present_begin and gfx_wait_frame_begin after their shared checks.
+ * gfx2_present is the blocking present. gfx2_route_current is gfx_epoch_current: false once a
+ * GRAPHICS_RELEASE or a changed RASTER or MODE has taken the display from the session. */
+Cons32DeviceStatus gfx2_open(uint32_t mode);
+Cons32DeviceStatus gfx2_close(void);
+Cons32DeviceStatus gfx2_present_begin(void);
+Cons32DeviceStatus gfx2_present(uint32_t *fence);
+Cons32DeviceStatus gfx2_frame_begin(void);
+Cons32DeviceStatus gfx2_session_step(void);
+bool gfx2_route_current(void);
+/* The direct session's page sync (ruling F6): what the batch drew on the raster, the box its
+ * next owner part copies from the front page first, and a flush's effect on both. */
+void gfx2_sync_reset(void);
+void gfx2_sync_drawn(const GfxBox *box);
+bool gfx2_sync_pending(GfxBox *box);
+void gfx2_sync_flushed(bool flipped);
+
+/* One transfer command and its descriptor: the opcode, the surface slots and the descriptor's
+ * words 2, 3 and 6 to 9. */
+typedef struct {
+    uint32_t op, source, destination, src_xy, dst_xy, size, color, mode, end_xy;
+} Gfx2Transfer;
+
+/* v2_batch.c: the drawing recorded since the last flush. gfx2_reserve opens the batch, waiting
+ * for the earlier flush to start, and makes room for `transfers` commands of `cost` edges in all,
+ * flushing a full batch without a flip (ruling F8). Where it would wait and cannot (`sleeps` is
+ * false, or interrupts are off) it returns CONS32_DEVICE_BUSY. gfx2_append adds one transfer that
+ * a gfx2_reserve has made room for, and gfx2_record reserves one transfer and appends it.
+ * gfx2_surface gives the slot, 3 to 15, of a surface for this batch, and 0 when
+ * none is left: the caller flushes with gfx2_flush_full and asks again. gfx2_cost is an upper
+ * bound of a transfer's edges, 1 + 32 + 8 x H + 2 x T, and 0 for an empty one; gfx2_charge adds
+ * its share of the frame's memory term, and is what gfx2_reserve counts. gfx2_flush closes
+ * the batch and commits the owner part; gfx2_flush_step is the same for a step, which never
+ * sleeps: CONS32_DEVICE_BUSY asks for another step. */
+Cons32DeviceStatus gfx2_reserve(uint32_t transfers, uint32_t cost, bool sleeps);
+Cons32DeviceStatus gfx2_record(const Gfx2Transfer *transfer);
+void gfx2_append(const Gfx2Transfer *transfer);
+uint32_t gfx2_surface(const GfxSurface *surface, uint32_t format);
+uint32_t gfx2_cost(const Gfx2Transfer *transfer);
+uint32_t gfx2_charge(const Gfx2Transfer *transfer);
+Cons32DeviceStatus gfx2_flush(uint32_t flags, uint32_t *fence);
+Cons32DeviceStatus gfx2_flush_step(uint32_t flags, uint32_t *fence);
+Cons32DeviceStatus gfx2_flush_full(bool sleeps);
+void gfx2_batch_reset(void);
+
+/* v2_fill.c: filled drawing. Each is the call after its shared checks and clipping: a fill, a
+ * rectangle outline, a rectangle begun for gfx_step, its step, and the buffered bands.
+ * gfx2_window is the role-1 window surface of a clip, or slot 1 for the whole page. */
+Cons32DeviceStatus gfx2_fill(const GfxBox *clipped, uint32_t color);
+Cons32DeviceStatus gfx2_rectangle_begin(uint32_t kind, const GfxBox *original,
+                                        const GfxBox *clipped, uint32_t color);
+Cons32DeviceStatus gfx2_raster_step(void);
+Cons32DeviceStatus gfx2_bands(const Cons32GfxBand *bands, uint32_t count);
+uint32_t gfx2_window(const GfxBox *clip);
 
 #endif
 

@@ -6,8 +6,35 @@
 
 #include "probe.h"
 
-int32_t main(void)
+#include <string.h>
+
+static int32_t selected_count;
+static char **selected;
+
+int32_t probe_v1(void)
 {
+    Cons32GfxCaps caps;
+
+    return gfx_caps(&caps) != CONS32_DEVICE_OK || caps.driver != CONS32_GFX_DRIVER_V2;
+}
+
+int32_t probe_selected(const char *name)
+{
+    for (int32_t i = 0; i < selected_count; i++) {
+        if (strcmp(selected[i], name) == 0) {
+            return 1;
+        }
+    }
+    return selected_count == 0;
+}
+
+/* Each probe skips what the arguments leave out. A V2 run names the probes whose calls the V2
+ * driver has, and the task that ports a call adds its probe to that run. */
+int32_t main(int argc, char **argv)
+{
+    selected_count = argc - 1;
+    selected = argv + 1;
+
     int32_t result = probe_sessions();
     if (result) {
         Print("LIBGFX session check %d\n", result);

@@ -57,6 +57,9 @@ Cons32DeviceStatus gfx_line_begin(int32_t x0, int32_t y0, int32_t x1, int32_t y1
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return GFX2_UNPORTED;
+    }
     if (gfx_empty(&gfx_state.clip)) {
         return CONS32_DEVICE_OK;
     }

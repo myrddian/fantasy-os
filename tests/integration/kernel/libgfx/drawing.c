@@ -11,15 +11,15 @@ static int32_t outlines(void)
     OK(gfx_fill(0, 0, 16, 16, 0));
     OK(gfx_clip(1, 1, 10, 10));
     OK(gfx_rect(0, 0, 4, 4, 43));
-    CHECK(PIXEL_640(1, 1) == 0 && PIXEL_640(0, 1) == 0 &&
-          PIXEL_640(3, 1) == 43 && PIXEL_640(1, 3) == 43);
+    V1(PIXEL_640(1, 1) == 0 && PIXEL_640(0, 1) == 0 &&
+       PIXEL_640(3, 1) == 43 && PIXEL_640(1, 3) == 43);
     OK(gfx_rect(6, 4, 1, 4, 12));
-    CHECK(PIXEL_640(6, 4) == 12 && PIXEL_640(6, 7) == 12);
+    V1(PIXEL_640(6, 4) == 12 && PIXEL_640(6, 7) == 12);
     OK(gfx_rect(5, 9, 3, 1, 10));
-    CHECK(PIXEL_640(5, 9) == 10 && PIXEL_640(7, 9) == 10);
+    V1(PIXEL_640(5, 9) == 10 && PIXEL_640(7, 9) == 10);
     OK(gfx_hline(-1, 2, 3, 11));
     OK(gfx_vline(2, -1, 3, 25));
-    CHECK(PIXEL_640(1, 2) == 11 && PIXEL_640(2, 1) == 25 && PIXEL_640(2, 0) == 0);
+    V1(PIXEL_640(1, 2) == 11 && PIXEL_640(2, 1) == 25 && PIXEL_640(2, 0) == 0);
     return 0;
 }
 
@@ -105,9 +105,8 @@ static int32_t direct_logic(void)
     return 0;
 }
 
-int32_t probe_drawing(void)
+static int32_t palette_and_outlines(void)
 {
-    OK(gfx_open(CONS32_GFX_DIRECT_640, 0));
     uint32_t rgb;
     OK(gfx_palette_get(92, &rgb));
     uint32_t prior = rgb;
@@ -118,20 +117,30 @@ int32_t probe_drawing(void)
     OK(gfx_palette_get(92, &rgb));
     CHECK(rgb == 0x012345u);
     OK(gfx_palette_set(92, prior));
+    return outlines();
+}
 
-    int32_t result = outlines();
-    if (result) {
-        return result;
+/* The palette and the outlines are "fills", the lines "lines", and the copies, which also write
+ * the raster from the CPU, "blits". */
+int32_t probe_drawing(void)
+{
+    int32_t fills = probe_selected("fills"), lines = probe_selected("lines");
+    int32_t blits = probe_selected("blits");
+
+    if (!fills && !lines && !blits) {
+        return 0;
     }
-    result = line_octants();
-    if (result) {
-        return result;
+    OK(gfx_open(CONS32_GFX_DIRECT_640, 0));
+    int32_t result = fills ? palette_and_outlines() : 0;
+    if (result == 0 && lines) {
+        result = line_octants();
     }
-    result = overlap();
-    if (result) {
-        return result;
+    if (result == 0 && blits) {
+        result = overlap();
     }
-    result = direct_logic();
+    if (result == 0 && blits) {
+        result = direct_logic();
+    }
     if (result) {
         return result;
     }

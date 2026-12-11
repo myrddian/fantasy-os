@@ -36,8 +36,12 @@ bool gfx_routing(uint32_t status)
            *CONS32_RASTER_BUFFER_CONTROL == gfx_state.route && (status & 3u) == gfx_state.route;
 }
 
+/* A V2 machine has no Blitter state: its transfers run inside frames. */
 bool gfx_blitter_busy(void)
 {
+    if (GFX_V2()) {
+        return false;
+    }
     return (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0;
 }
 
@@ -46,8 +50,10 @@ bool gfx_blitter_busy(void)
  * session's raster is a surface in RAM, which no routing or flip changes. */
 bool gfx_epoch_current(void)
 {
-    if (gfx_state.pane) {
-        return true;
+    /* One test keeps the V1 driver's path as short as it was: a pane session binds no driver,
+     * and the V2 driver has its own check (v2_session.c). */
+    if (gfx_state.driver != CONS32_GFX_DRIVER_V1) {
+        return gfx_state.pane || (GFX_V2() && gfx2_route_current());
     }
     uint32_t raster = gfx_state.raster;
     uint32_t route = gfx_state.route;
@@ -62,11 +68,12 @@ bool gfx_epoch_current(void)
     return GFX_ROUTE_CURRENT(flips, expected, mask, routing, raster, gfx_state.mode, route);
 }
 
-/* A pane session draws in RAM without the Blitter, so it never waits for it. */
+/* A pane session draws in RAM without the Blitter, so it never waits for it, and the V2 driver's
+ * transfers wait inside frames: for both, only the display can be lost. */
 Cons32DeviceStatus gfx_guard(bool blit)
 {
-    if (gfx_state.pane) {
-        return CONS32_DEVICE_OK;
+    if (gfx_state.driver != CONS32_GFX_DRIVER_V1) {
+        return gfx_epoch_current() ? CONS32_DEVICE_OK : CONS32_DEVICE_CONFLICT;
     }
     if (!gfx_epoch_current()) {
         return CONS32_DEVICE_CONFLICT;

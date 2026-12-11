@@ -5,13 +5,15 @@
 # See LICENSE for the terms governing use, modification, and redistribution.
 
 # Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH FRAMES DISPLAY
-#                 FONT CC
+#                 FONT CC MONITOR ASSETS
 # LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). LIBRARY is build/libg2.o, read with
 # SYMBOLS (build/ld-symbols) for its names. SESSION is the session probe
 # (tests/integration/kernel/libg2/session.c), run on a V1 machine and on a V2 machine with the
 # oracle sizes. BOTH is the program linked with both libraries, which only has to exist. FRAMES
 # is the frames probe (tests/integration/kernel/libg2/frames.c), DISPLAY the palette and display
-# probe (libg2/display.c), FONT build/font8x16.bin and CC build/cons32cc.
+# probe (libg2/display.c), FONT build/font8x16.bin and CC build/cons32cc. ASSETS is the asset
+# probe (libg2/assets.c), run as the boot session under MONITOR (build/cons32-monitor), which
+# saves a snapshot for its VRAM.
 set -eu
 
 mcp=$1
@@ -26,6 +28,8 @@ frames=$9
 display=${10}
 font=${11}
 cc=${12}
+monitor=${13}
+assets=${14}
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -46,7 +50,8 @@ others=$(awk '$2 == "G" && $3 != "UND" && $5 !~ /^g2_/ { print $5 }' "$scratch/s
 [ -z "$others" ] || fail "libg2.o exports names outside g2_: $others"
 for name in g2_open g2_close g2_caps g2_frame_wait g2_frame_status g2_palette_set g2_palette_get \
     g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move g2_glyph_load \
-    g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable; do
+    g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable g2_asset_alloc g2_asset_free \
+    g2_asset_info g2_asset_upload g2_asset_surface; do
     awk -v name="$name" '$2 == "G" && $3 != "UND" && $5 == name { found = 1 } END { exit !found }' \
         "$scratch/syms" || fail "libg2.o does not export $name"
 done
@@ -143,6 +148,29 @@ cmd 'run /BIN/TST/G2DISP' 150000000
 finish "$scratch/display.img"
 expect_lines 1 '/> run /BIN/TST/G2DISP' '/>' 'LIBG2 display checks passed' 'exit 0'
 echo "libg2: palette and display calls passed"
+
+# The assets: asset_heap, asset_page, surface_rules, upload_lock with free_busy, upload_guard and
+# upload_and_read, as the boot session. The host reads upload_and_read's 4,100 bytes back from
+# VRAM, the last section of a snapshot (spec/snapshots/format-v19.md), at 800000.
+VRAM_BYTES=16777216
+cp "$system_img" "$scratch/assets.img"
+"$disk_tool" "$scratch/assets.img" put "$assets" /BIN/TST/G2ASSET
+printf 'SESSION=/BIN/TST/G2ASSET\n' >"$scratch/boot.cfg"
+"$disk_tool" "$scratch/assets.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
+"$monitor" --native "$kernel" --disk "$scratch/assets.img" --disk-volatile --graphics v2 \
+    --tram-input-kib 512 --tram-map-kib 64 --vblanks 300 --save "$scratch/assets.c32s" \
+    --text "$scratch/assets.txt" >"$scratch/assets.log" ||
+    fail "cons32-monitor failed: $(cat "$scratch/assets.log")"
+grep -F -q 'LIBG2 asset checks passed' "$scratch/assets.txt" ||
+    fail "the asset probe did not pass: $(grep -v '^ *$' "$scratch/assets.txt")"
+snapshot_bytes=$(wc -c <"$scratch/assets.c32s" | tr -d '[:space:]')
+read_vram=$(od -An -v -tx1 -j "$((snapshot_bytes - VRAM_BYTES + 0x800000))" -N 4100 \
+    "$scratch/assets.c32s" | tr -d '[:space:]')
+expected=$(awk 'BEGIN {
+    for (i = 0; i < 4100; i++) printf "%02x", (3 + 7 * i + int(i / 256)) % 256
+}')
+[ "$read_vram" = "$expected" ] || fail "upload_and_read: the asset at 800000 differs"
+echo "libg2: asset heap, pages, surfaces, uploads, locks, guards and frees passed"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes
 # SPDX-License-Identifier: GPL-3.0-or-later

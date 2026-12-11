@@ -638,11 +638,13 @@ LIBG2_SHARED = $(addprefix build/libgfx-objs/,v2_set.o v2_commit.o v2_fence.o v2
                v2_flight.o)
 LIBG2_NAMES = g2_open g2_close g2_caps g2_frame_wait g2_frame_status g2_palette_set g2_palette_get \
               g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move \
-              g2_glyph_load g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable
+              g2_glyph_load g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable \
+              g2_asset_alloc g2_asset_free g2_asset_info g2_asset_upload g2_asset_surface
 # The library's commit and owner part, and the probe build's switch (system/libg2/probe/), exported
 # for its probes only by build/libg2-core.o.
 LIBG2_CORE_NAMES = g2_commit g2_slot_wait g2_part_open g2_part_fits g2_part_add g2_part_surface \
-                   g2_part_commit g2_probe_fail_from g2_probe_spans g2_probe_settling
+                   g2_part_commit g2_probe_fail_from g2_probe_spans g2_probe_settling \
+                   g2_assets_lose
 LIBG2_PROBE_OBJECTS = build/libg2-objs/probe/hook.o
 
 build/libg2-objs/%.o: system/libg2/%.c $(wildcard system/libg2/*.h) $(wildcard system/libgfx/*.h) \
@@ -684,6 +686,12 @@ build/libg2-display.o: $(LIBG2_DISPLAY_SOURCES) tests/integration/kernel/libg2/p
 build/libg2-display: build/libg2-display.o build/libg2-core.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/libg2-display.o build/libg2-core.o
 
+build/libg2-assets: tests/integration/kernel/libg2/assets.c tests/integration/kernel/libg2/probe.h \
+                    tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
+                    $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
+
 build/libg2-both: tests/integration/kernel/libg2/both.c build/libgfx.o build/libg2.o build/libc.o \
                   $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
 	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
@@ -697,10 +705,11 @@ build/system-v2.img: build/system.img build/libg2.o build/cons32-disk
 
 test-libg2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img build/libg2-session \
             build/libg2.o build/ld-symbols build/libg2-both build/libg2-frames build/libg2-display \
-            build/font8x16.bin build/cons32cc
+            build/font8x16.bin build/cons32cc build/cons32-monitor build/libg2-assets
 	sh tests/integration/kernel/libg2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system-v2.img build/libg2-session build/libg2.o build/ld-symbols build/libg2-both \
-	    build/libg2-frames build/libg2-display build/font8x16.bin build/cons32cc
+	    build/libg2-frames build/libg2-display build/font8x16.bin build/cons32cc \
+	    build/cons32-monitor build/libg2-assets
 
 LIBGFX_PROBE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx/*.c))
 

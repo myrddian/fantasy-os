@@ -375,7 +375,32 @@ with its rulings (L17) and these changes.
 - **Lost.** After an epoch change every asset is marked lost. The handle, the extent and the
   surface description stay. The mark clears at the first successful `g2_asset_upload` to the
   asset, and the program is responsible for uploading all of it. Drawing from a lost asset is
-  not refused: it draws whatever VRAM holds.
+  not refused: it draws whatever VRAM holds. `g2_asset_info` also reports an asset lost while
+  the kernel's epoch differs from the one the session recorded, before `g2_restore` marks it.
+- **Arguments and checks.** `g2_asset_upload` and `g2_asset_free` test the session and the
+  epoch first; `g2_asset_alloc`, `g2_asset_info` and `g2_asset_surface` test only that the
+  caller has the session. Then the arguments, and a call that returns INVALID has changed
+  nothing.
+  - `g2_asset_alloc` takes 1 or more bytes, rounded up to a word, and flags 0 or
+    `CONS32_G2_ASSET_PAGE`; a page asset takes whole 64 KiB pages from a page boundary. A size
+    the heap cannot hold, or a 33rd live asset, is NO_SPACE. A handle is a generation above the
+    slot in its five low bits, so a freed handle is INVALID from then on.
+  - `g2_asset_free` is BUSY while a committed frame that is not yet published names a surface
+    at the asset's VRAM address. It does not wait.
+  - `g2_asset_upload` takes an `offset` and `length` that are multiples of 4 with
+    `offset + length` inside the asset's bytes, and a source inside RAM; `done` may be NULL. It
+    sends chunks of at most 1,024 bytes, each in one [guarded span](#guarded-spans): a source a
+    block store reads in place goes by `gfx2_upload_step`, any other is packed before the span
+    and goes by `gfx2_pack_send(false)`. A locked page is waited one vertical blank at a time,
+    at most 64, then I/O; a page that a list running freely (neither STOP nor ONCE) locks is
+    REFUSED at once; a busy window is yielded, at most 1,024 times, then BUSY. With interrupts
+    off a refused chunk ends the call with BUSY. A span that fails ends it with CONFLICT or
+    LOST. `*done` is the bytes written before the call ended, and the lost mark clears only
+    when the whole range was written.
+  - `g2_asset_surface` takes format `CONS32_G2_1BPP` (1) or `CONS32_G2_8BPP` (8), any other
+    value INVALID; width and height 1 to 4,096; a stride at least the row bytes,
+    `ceil(width × bpp / 8)`; and an extent, `(height − 1) × stride` + row bytes, inside the
+    asset's bytes. Until it is called the description is zero.
 
 ## The draw list
 

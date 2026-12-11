@@ -149,6 +149,7 @@ static void session_begin(uint32_t mode, uint32_t flags)
         g2_state.display_mode = 2u;
     }
     g2_state.epoch = g2_epoch_now();
+    g2_assets_reset();
 }
 
 /* SYSTEM_FEATURES first: on a V1 machine nothing else is read or written. The display flags

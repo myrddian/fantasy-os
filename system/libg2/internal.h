@@ -120,6 +120,31 @@ uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_
                          uint32_t word3);
 Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence);
 
+/* asset.c: the asset heap (spec/abi/libg2-v1.md#assets, Stage 7 ruling L17), first fit over
+ * G2_ASSET_BASE to VRAM_SIZE - 1 with G2_ASSET_LIMIT handles. A handle is a generation above
+ * the slot in its low five bits, so a freed handle is never live again. `taken` is the extent
+ * the asset holds, whole pages for CONS32_G2_ASSET_PAGE; `bytes` is what it was asked for,
+ * rounded up to a word. g2_asset_entry is the live asset of a handle, or NULL. g2_asset_take
+ * allocates without a session test and gives the handle, or 0 when the heap or the handles are
+ * full (the text atlas uses it). g2_assets_reset empties the heap; g2_assets_free is its free
+ * bytes. g2_asset_resolve describes a live asset as g2_asset_info does. g2_assets_lose marks
+ * every asset lost (design ruling V12). */
+#define G2_ASSET_LIMIT 32u
+
+typedef struct {
+    uint32_t handle; /* 0 for a free slot */
+    uint32_t vram, bytes, taken;
+    uint32_t width, height, stride, format; /* the surface, all 0 until g2_asset_surface */
+    bool lost;
+} G2Asset;
+
+G2Asset *g2_asset_entry(uint32_t asset);
+uint32_t g2_asset_take(uint32_t bytes, uint32_t flags);
+void g2_assets_reset(void);
+uint32_t g2_assets_free(void);
+bool g2_asset_resolve(uint32_t asset, Cons32G2Asset *out);
+void g2_assets_lose(void);
+
 #endif
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

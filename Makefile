@@ -43,7 +43,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-workspace test-workspace-desktop test-guest-run test-developer-workbench \
         test-console test-compiler test-compiler-loop-cache test-compiler-loop-cache-runtime \
         test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-graphics-v2-hosts test-copper-blitter \
-        compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
+        compiler-selfcheck test-runtime test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
         test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
@@ -1773,6 +1773,11 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld \
 		build/cons32-make build/kernel-panic.c32n build/kernel.o
 
+# The test kernel's suite on a Graphics V2 machine: V1-only tests report `skipped on V2`.
+test-kernel-v2: build/cons32-monitor build/kernel-test.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel_v2.sh build/cons32-monitor build/kernel-test.c32n build/cons32-disk \
+	    build/system.img kernel/test/main_test.c
+
 # The test kernel's checkpoint run, split from test-kernel to keep each under 60 seconds.
 test-kernel-checkpoint: build/cons32-monitor build/kernel-test.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel_checkpoint.sh build/cons32-monitor build/kernel-test.c32n build/cons32-disk \
@@ -2116,7 +2121,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-microcode test-memory test-native test-disk \
       test-devices test-console test-elf-text \
       test-compiler test-sound test-graphics test-graphics-v2-hosts test-copper-blitter compiler-selfcheck test-runtime test-ld \
-      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
+      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
       test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \

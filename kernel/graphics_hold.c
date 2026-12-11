@@ -6,6 +6,7 @@
 
 #include "graphics_lend.h"
 
+#include "gfx_device.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
@@ -107,11 +108,11 @@ static bool hold_begin(GraphicsHold *h)
         return false;
     }
     scene_lease_drop(h->borrower); /* the save copies the scene its lessee would write */
-    if (!graphics_v2()) {
+    if (!gfx_device_v2) {
         save_capture_registers(h);
     }
     vcon_seq_cancel();
-    graphics_stop();
+    gfx_device_release();
     kernel_unlock();
     return true;
 }
@@ -152,7 +153,7 @@ void hold_save(GraphicsHold *h)
         hold_end(h); /* nothing was written, and its tasks run on */
         return;
     }
-    if (graphics_v2()) {
+    if (gfx_device_v2) {
         hold_finish(h, false);
         hold_end(h);
         return;

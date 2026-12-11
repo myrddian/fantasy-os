@@ -6,6 +6,7 @@
 
 #include "../timing.h"
 
+#include "../gfx_device.h"
 #include "../seq_internal.h"
 
 /* The ready-queue link is free while a task waits for a frame or the Blitter. The single sound
@@ -75,10 +76,11 @@ void frame_interrupt(void)
     }
 }
 
-/* A V2 machine has no Blitter: peripherals v14 retires BLIT_STATUS, and source 7 never rises. */
+/* A V2 machine has no Blitter: peripherals v14 retires BLIT_STATUS, and source 7 never rises.
+ * Task 11 of the V2 library plan gives BlitWait its V2 rule (kernel v9 §BlitWait). */
 static bool blitter_busy(void)
 {
-    return !graphics_v2() && (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0;
+    return !gfx_device_v2 && !gfx_device_quiet();
 }
 
 /* Returns 0 once the Blitter is idle (spec/abi/kernel-v6.md), at once on a V2 machine. The caller

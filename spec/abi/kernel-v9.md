@@ -7,7 +7,8 @@ See LICENSE for the terms governing use, modification, and redistribution.
 
 # CONS-32 kernel ABI v9
 
-**Status:** Draft, 2026-12-12. Written before any code by Task 9 of
+**Status:** Accepted by the owner 2026-12-12 (rulings E1 to E8 and question Q1; Q2 answered).
+Written before any code by Task 9 of
 [the V2 library plan](../../docs/superpowers/plans/2026-12-11-graphics-v2-library.md), from the
 owner decisions of 2026-12-11 and 2026-12-12 and the kernel section of
 [the V2 library design](../../docs/superpowers/specs/2026-12-11-v2-library-design.md#the-kernel-stage-8-for-v2).
@@ -402,7 +403,11 @@ the Stage 7 compatibility driver, and moves one demo to `LIBG2`. So on a V2 mach
 - a LIBGFX program does not call it, so as a borrower it is ended by the hold key with
   `0901xx03`, until the V1 stream gives LIBGFX a restore;
 - a LIBGFX lender, such as the GUI, redraws after `0900xx02` and `0900xx03` as kernel v6 already
-  requires, and finds its working set zero (Stage 8 ruling K12).
+  requires, and finds its working set zero (Stage 8 ruling K12). The Stage 7 compatibility driver
+  rebinds itself after an epoch change (owner's answer (a) to question Q2, 2026-12-12): when it
+  finds frame-descriptor word 5 zero (K12) it runs `gfx2_set_init` again, rewrites its programs and
+  drops the open batch, so the GUI keeps working after a hold or a return without reopening. That
+  is a later kernel and compatibility task of the V2 library plan (Task 12 or 14), not Task 10.
 
 The interim ownership rule of [LIBG2 v1](libg2-v1.md#before-kernel-abi-v9) (plan ruling N6: a
 session has lost the screen when ONCE is clear or RASTER or MODE is not its own) ends when the
@@ -428,8 +433,8 @@ Stage 8 rulings are those of [the Stage 8 plan](../../docs/superpowers/plans/202
 | K9 | Accepted 2026-12-11, extended to everything by the no-save decision ([what is not saved](#what-is-not-saved)) |
 | K10 | Replaced by kernel v9, owner 2026-12-11: no `GraphicsPartition` |
 | K11 | Accepted 2026-12-11. [The epoch](#the-epoch). Its LIBGFX clause (`gfx2_residency_reset`) is the V1 stream's |
-| K12 | Accepted 2026-12-11: the working set is zero after a borrow, a hold and a return. Its sentence "a resumed borrower finds its own banks restored" described the replaced K6; on V2 a resumed borrower finds them zero (question Q1) |
-| K13 | Accepted 2026-12-11. [Arbitration](#arbitration-of-the-working-set). Its sentence "a kernel list has a frame descriptor with no valid pair" described K7's copy frames; the bind frame names valid pairs by ruling V9 (question Q1) |
+| K12 | Accepted 2026-12-11: the working set is zero after a borrow, a hold and a return. Its sentence "a resumed borrower finds its own banks restored" described the replaced K6 and is void; on V2 a resumed borrower finds them zero (question Q1, accepted 2026-12-12) |
+| K13 | Accepted 2026-12-11. [Arbitration](#arbitration-of-the-working-set). Its sentence "a kernel list has a frame descriptor with no valid pair" described K7's copy frames; the bind frame names valid pairs by ruling V9; the sentence is void (question Q1, accepted 2026-12-12) |
 | K14 | Replaced by kernel v9, owner 2026-12-11: [GraphicsResume](#graphicsresume) publishes the bind frame of ruling V9 |
 | K15 | Accepted 2026-12-11. [Work in flight](#work-in-flight) |
 | K16 | Accepted 2026-12-11. [The scene lease](#the-scene-lease) |
@@ -440,26 +445,27 @@ Stage 8 rulings are those of [the Stage 8 plan](../../docs/superpowers/plans/202
 | V7, V8, V9 | Design rulings, accepted with the design's kernel section: owner decisions of 2026-12-11, and the resume's region reset and glyph plane off on 2026-12-12 |
 | D3 | Accepted 2026-12-12. `GraphicsRestores`; a borrower without it is ended by the hold key |
 
-**Rulings of this draft** (not yet accepted; the owner may correct them before Task 10):
+**Rulings of this draft**, all accepted by the owner 2026-12-12:
 
 | Ruling | Decision | Cost if wrong |
 | --- | --- | --- |
-| E1 | The four exports are entries 100 to 103, after `PipeOutputAttached` | None: appending moves no shim |
-| E2 | `GraphicsRestores` returns -4 for an `on` other than 0 or 1, as `GraphicsLend` does | One compare |
-| E3 | `GraphicsWait` with interrupts off returns FRAME_PUBLISHED at once, as from the idle task | A caller that waits with interrupts off would spin; `LIBG2` returns BUSY first and never does |
-| E4 | At a borrow, GRAPHICS_RELEASE and the change of owner and epoch are one span, before the settle, so a lender's commit after the release is never started | None found |
-| E5 | During a borrower's return nobody owns, and `GraphicsAcquire` returns -6 until HOLD makes the lender the owner | A program that polls `GraphicsAcquire` retries a few frames longer |
-| E6 | A `GraphicsResume` that fails after its release (-4 or -5) raises the epoch once and leaves the caller the owner with its registers back and the working set zero | Without the rise the caller's library would not learn that its working set was zeroed |
-| E7 | A refused bind frame at a hold ends the borrower and gives the lender `0901xx02` | Unreachable with a correct kernel |
-| E8 | Source 10's handler runs directly after the frame source's | None: source 7 never rises on V2 |
+| E1 | The four exports are entries 100 to 103, after `PipeOutputAttached`. Accepted by the owner 2026-12-12 | None: appending moves no shim |
+| E2 | `GraphicsRestores` returns -4 for an `on` other than 0 or 1, as `GraphicsLend` does. Accepted by the owner 2026-12-12 | One compare |
+| E3 | `GraphicsWait` with interrupts off returns FRAME_PUBLISHED at once, as from the idle task. Accepted by the owner 2026-12-12 | A caller that waits with interrupts off would spin; `LIBG2` returns BUSY first and never does |
+| E4 | At a borrow, GRAPHICS_RELEASE and the change of owner and epoch are one span, before the settle, so a lender's commit after the release is never started. Accepted by the owner 2026-12-12 | None found |
+| E5 | During a borrower's return nobody owns, and `GraphicsAcquire` returns -6 until HOLD makes the lender the owner. Accepted by the owner 2026-12-12 | A program that polls `GraphicsAcquire` retries a few frames longer |
+| E6 | A `GraphicsResume` that fails after its release (-4 or -5) raises the epoch once and leaves the caller the owner with its registers back and the working set zero. Accepted by the owner 2026-12-12 | Without the rise the caller's library would not learn that its working set was zeroed |
+| E7 | A refused bind frame at a hold ends the borrower and gives the lender `0901xx02`. Accepted by the owner 2026-12-12 | Unreachable with a correct kernel |
+| E8 | Source 10's handler runs directly after the frame source's. Accepted by the owner 2026-12-12 | None: source 7 never rises on V2 |
 
-## Open questions
+## Questions answered
 
-- **Q1.** K12 and K13 were accepted as written on 2026-12-11, and each has one sentence that only
+- **Q1** (accepted by the owner 2026-12-12: both sentences are void). K12 and K13 were accepted as written on 2026-12-11, and each has one sentence that only
   made sense with the replaced save (K12's restored banks, K13's list with no valid pair). This
   draft treats those sentences as void under the owner's no-save decision of the same day. Does
   the owner agree?
-- **Q2.** The GUI stays on LIBGFX (scope cut, 2026-12-12). After a hold or a return it finds its
+- **Q2** (answered (a) by the owner 2026-12-12: the compatibility driver rebinds itself, as
+  [the callers](#the-callers) state). The GUI stays on LIBGFX (scope cut, 2026-12-12). After a hold or a return it finds its
   working set zero and its ONCE clear. Whether the Stage 7 compatibility driver rebinds itself
   then (K12's frame-descriptor word 5) or the GUI must reopen is the V1 stream's; Task 15's
   `hold_resume_v2` depends on the answer.

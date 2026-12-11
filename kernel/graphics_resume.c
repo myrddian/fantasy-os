@@ -7,6 +7,7 @@
 #include "graphics_lend.h"
 
 #include "console_switch.h"
+#include "gfx_device.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
@@ -39,7 +40,7 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
     h->state = HOLD_RESTORING;
     lend_capture();
     vcon_seq_cancel();
-    graphics_stop();
+    gfx_device_release();
     *out = h;
     return 0;
 }

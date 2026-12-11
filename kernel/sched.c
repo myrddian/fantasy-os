@@ -7,6 +7,7 @@
 #include "timing.h"
 
 #include "console_switch.h"
+#include "gfx_device.h"
 #include "irq_span.h"
 #include "seq_internal.h"
 #include "vcon.h"
@@ -131,6 +132,7 @@ void sched_start(void)
     *CONS32_IRQ_ENABLE |=
         IRQ_TIMER_0 | IRQ_TIMER_1 | CONS32_IRQ_SOUND | CONS32_IRQ_VBLANK | CONS32_IRQ_BLIT;
     seq_init();
+    gfx_device_init();
 #else
     *CONS32_IRQ_ENABLE |= IRQ_TIMER_0;
 #endif

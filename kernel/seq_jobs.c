@@ -30,14 +30,6 @@ bool seq_available(void)
     return available;
 }
 
-/* Whether the machine carries the Graphics V2 device (peripherals v14 §Device selection): bit 3
- * of SYSTEM_FEATURES, read at boot behind the bit-8 probe as LIBGFX reads it. A machine without
- * the CPU control aperture predates the register and is a V1 machine. */
-bool graphics_v2(void)
-{
-    return (system_services & CONS32_FEATURE_GRAPHICS_V2) != 0;
-}
-
 bool seq_system_available(uint32_t authority)
 {
     return (authority == SEQ_AUTH_DISK || authority == SEQ_AUTH_CONSOLE) &&

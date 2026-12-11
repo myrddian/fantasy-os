@@ -7,6 +7,7 @@
 #include "graphics_lend.h"
 
 #include "console_switch.h"
+#include "gfx_device.h"
 #include "input.h"
 #include "seq_internal.h"
 #include "vcon.h"
@@ -67,16 +68,13 @@ static void post(Task *lender, uint32_t event, const Task *task)
                                              (task->entry->id << 8) | event);
 }
 
-/* The borrower's start (ADR 0028 A3): the reset region table, the glyph plane off, and on a V1
- * machine BLIT_MODE replace and BLIT_QUEUE_CONTROL clear, registers peripherals v14 retires. */
+/* The borrower's start (ADR 0028 A3): the reset region table, the glyph plane off, and the
+ * device's own start (gfx_device_start). */
 static void start_borrower(void)
 {
     graphics_reset_regions();
     *CONS32_GLYPH_CONTROL = 0;
-    if (!graphics_v2()) {
-        *CONS32_BLIT_MODE = 0;
-        *CONS32_BLIT_QUEUE_CONTROL = 0;
-    }
+    gfx_device_start();
 }
 
 /* GraphicsAcquire by task while another task owns graphics: 0 when the owner lends, or -6.
@@ -116,7 +114,7 @@ int32_t lend_borrow(Task *task)
     }
     graphics_capture(&lent);
     vcon_seq_cancel();
-    graphics_stop();
+    gfx_device_release();
     graphics_set_owner(task);
     kernel_window();
     BlitWait();

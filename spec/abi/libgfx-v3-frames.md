@@ -181,9 +181,11 @@ drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling 
   `COPY` at the head of the next scene part places its two bytes, since the driver cannot read
   the neighbouring entry back. Sixteen entries wait at most, a word each in the first 64 bytes of
   scene staging (*ruling F16*). An entry written again takes the place of its earlier value, and
-  one that a later upload covers with whole words is dropped. With no place left, the driver
-  commits a frame whose scene part holds only the `COPY`s, without the scene flip, and waits for
-  its publication, or with interrupts off returns `CONS32_DEVICE_BUSY` once it is committed.
+  one that a later upload covers with whole words is dropped. An upload counts the places that
+  its odd entries need, two at most, before it stages either. With too few left, the driver
+  commits a frame whose scene part holds only the `COPY`s of the entries that wait, without the
+  scene flip, and waits for its publication, or with interrupts off returns
+  `CONS32_DEVICE_BUSY` once it is committed, with no entry of that call staged or placed.
   The `COPY`s take scene transfer descriptors, as the loads do: the plan counts both, and a
   submit whose loads do not fit beside the staged entries commits them first, in a frame with
   the loads that do fit ([the plan](#the-plan)).
@@ -207,7 +209,8 @@ drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling 
 
 TRAM contents persist between frames, so the driver keeps a table of what is resident and loads
 only what a scene lacks (*ruling F4*). The table belongs to the session that holds scene
-authority and is emptied at open, when a lease changes hands, after list mode and by a streamed frame.
+authority and is emptied at open, when a lease changes hands and after list mode. A streamed
+frame empties it too, and then enters what the frame itself left in place ([the plan](#the-plan)).
 
 ### Units
 
@@ -254,19 +257,41 @@ of these that works.
      Runs that wrap are not joined: a scene is refused for the number of its needs only when
      the list is full and holds no two runs that can be.
 2. **Streamed.** The driver cuts painter's order into the fewest consecutive groups that each
-   fit by the same rule. The band body then holds, for each group, its `LOAD`s and its draws.
-   Every band reloads every group, and the output buffer carries the picture from one group to
-   the next (*ruling F18*).
-   - A group has TRAM to itself: what its sprites sample is placed from the start of input TRAM
-     upwards, and its blocks and maps from the end of their space downwards. A layer's surfaces
-     and a sprite's rewritten tile base are those of its own group.
+   fit by the same rule. The band body then holds, for each group, its `LOAD`s and its draws,
+   and the output buffer carries the picture from one group to the next (*ruling F18*).
+   - A group has TRAM to itself while it draws: what its sprites sample is placed from the start
+     of input TRAM upwards, and its blocks and maps from the end of their space downwards. A
+     layer's surfaces and a sprite's rewritten tile base are those of its own group.
    - The backdrop, which samples nothing, is drawn before the first group's loads.
-   - The frame leaves TRAM holding its last group, so nothing is resident after it: the next
-     scene loads all it needs.
+   - **A band loads only what was written over** (*ruling F20*). The groups' extents lie over
+     one another, so the driver cuts each extent into ranges of whole rows by what the row holds
+     when its group comes to draw. The groups write a row of TRAM in the order they draw, and
+     the last group of one band comes before the first group of the next.
+     - A row that no other group writes, and a row whose first writer of a band finds that the
+       band's last writer left the same bytes there, is loaded once, by a `LOAD` before `BANDS`.
+     - A row that the group before it, of those that write the row, left with the same bytes is
+       not loaded.
+     - A row that the group before it left with other bytes is loaded in every band, by a `LOAD`
+       at the head of its group.
+
+     Two extents put the same bytes in a row when they place the same row of a store there. Two
+     layers on two blocks that fill input TRAM, under sprites whose tiles take two rows of it,
+     so load 512 bytes for each group in a band, and everything else once.
+   - **What was loaded once stays resident.** Nothing writes other bytes over those rows during
+     the frame, so they hold their bytes after it. Once the frame is committed the driver
+     empties the residency table, since the bands wrote over the rest, and enters those ranges.
+     The next streamed frame issues no `LOAD` for a range that the table holds at the same
+     place, so a streamed scene shown again loads only the rows of its bands, and a resident
+     plan keeps the ranges that hold a whole need. They are forgotten as any resident extent
+     is: by an upload to their bytes, by eviction, and by whatever empties the table.
+   - The ranges each take a transfer descriptor, two for one that passes the end of the tile
+     store. When the ranges of a plan would take more than the 26 of a scene part, the driver
+     does not cut: every group loads its whole extents in every band, and nothing stays
+     resident after the frame.
    - The loads share the 26 transfer descriptors with the staged map entries. When they do not
      fit beside them, a frame that only places the entries comes first.
-3. **Refused.** A group of one item that does not fit, a plan that needs more than 26 loads in
-   the band body, where a run that wraps is two, a scene part that would pass word 1,022,
+3. **Refused.** A group of one item that does not fit, a plan whose groups have more than 26
+   extents between them, where a run that wraps is two, a scene part that would pass word 1,022,
    decode more than 2,048 commands or cost more than half of `FRAME_COST_MAX` returns
    `CONS32_DEVICE_NO_SPACE`. Nothing is drawn and the batch keeps its other drawing.
 
@@ -420,8 +445,9 @@ the lease inside its commit span, as v2 tests it inside every scene call.
 | F15 | A resident extent is whole rows of 256 bytes, so a sprite's run is rounded out by at most seven tiles at each end. Task 8 ruling, accepted by the owner 2026-12-11 |
 | F16 | At most sixteen odd map entries are staged. One more commits a frame that only places them, and so do a submit that needs their transfer descriptors for its loads and the close of the session. Task 8 ruling, accepted by the owner 2026-12-11 |
 | F17 | A scene is resident when its needs fit TRAM laid out from nothing. The driver then evicts by least recent use, and lays TRAM out anew when the extents that stay leave a need no room. More separate sprite runs than the 48 listed needs are joined, not refused. Task 9 ruling, pending the owner's acknowledgement |
-| F18 | A streamed group has TRAM to itself, and a streamed frame leaves nothing resident. Staged map entries that leave its loads too few transfers are placed by a frame of their own first. Task 9 ruling, pending the owner's acknowledgement |
+| F18 | A streamed group has TRAM to itself while it draws. Staged map entries that leave its loads too few transfers are placed by a frame of their own first. Task 9 ruling, pending the owner's acknowledgement. Its first form, in which every band loaded every group whole and the frame left nothing resident, is replaced by F20 |
 | F19 | Loads beyond a part's 26 transfers go into frames that only load, each published before the next is planned. With interrupts off the submit commits such a frame, or the frame that places staged entries, and returns `CONS32_DEVICE_BUSY`; so does a `gfx_map_upload` that finds its sixteen places taken. Task 9 ruling, pending the owner's acknowledgement |
+| F20 | A streamed frame loads in each band only the rows that another group left with other bytes, and loads the rest once, before the bands. The rows loaded once are resident after the frame, entered in the residency table once it is emptied, so the next streamed frame does not load them again; they are forgotten only as the table's other entries are, of which `gfx2_residency_reset` is still the one call that forgets all. A plan whose ranges need more than 26 transfers falls back to F18's first form. Task 9P ruling, pending the owner's acknowledgement |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

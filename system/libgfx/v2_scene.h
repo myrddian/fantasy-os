@@ -132,8 +132,9 @@ enum { GFX2_PLAN_RESIDENT, GFX2_PLAN_STREAMED, GFX2_PLAN_REFUSED };
  *   counts such frames before the scene's, and the caller plans again after each.
  * - A streamed plan cuts painter's order into `groups`: group g begins with item
  *   `group_item[g]` of that order and loads `load[group_first[g]]` up to the next group's first
- *   in every band, before it draws. Its `load_frames` is 1 when the staged entries must be
- *   placed by a frame of their own first. */
+ *   in every band, before it draws: the rows that another group wrote over. The loads from
+ *   `group_first[groups]` on come once, before the bands. Its `load_frames` is 1 when the
+ *   staged entries must be placed by a frame of their own first. */
 typedef struct {
     uint32_t transfers;
     uint32_t loads;
@@ -181,13 +182,18 @@ void gfx2_need_run(uint32_t space, uint32_t source, uint32_t bytes, Gfx2Run *run
  * ran otherwise, and the extents whose loads wait for a later frame are given up either way.
  * gfx2_residency_touch forgets what was loaded from a range of a store that an upload has
  * changed. gfx2_residency_reset forgets everything, and is the one call for whatever leaves
- * TRAM unknown: an open, a close, and a streamed frame, whose bands leave the last group's
- * loads there. gfx2_residency_layout changes whenever an extent is placed or given up, so what
- * was worked out from the earlier layout is stale. */
+ * TRAM unknown: an open and a close. A streamed frame's bands write over TRAM, so after it the
+ * table is reset too, by gfx2_residency_keep, which then enters the ranges that the frame left
+ * where the caller says: the rows that no group wrote anything else over. gfx2_residency_holds
+ * tells whether a range of a store is resident at exactly its `offset`.
+ * gfx2_residency_layout changes whenever an extent is placed or given up, so what was worked
+ * out from the earlier layout is stale. */
 uint32_t gfx2_plan(Gfx2Plan *plan, const Gfx2Scene *scene, const Gfx2Painter *painter);
 void gfx2_plan_done(bool committed);
 void gfx2_residency_touch(uint32_t source, uint32_t bytes);
 void gfx2_residency_reset(void);
+void gfx2_residency_keep(const Gfx2Extent *kept, uint32_t count);
+bool gfx2_residency_holds(const Gfx2Extent *range);
 uint32_t gfx2_residency_layout(void);
 
 /* v2_scene_part.c: the scene part as it is written, words 513 to 1,022 with its transfers in
@@ -241,15 +247,30 @@ void gfx2_part_loads(Gfx2Part *part, const Gfx2Plan *plan, uint32_t first, uint3
 
 /* v2_stream.c: the streamed plan and its band body. gfx2_stream_plan cuts painter's order into
  * the fewest consecutive groups whose needs each fit TRAM, and is GFX2_PLAN_REFUSED for an item
- * that does not fit alone and for more loads than a part has transfers. gfx2_stream_run gives
+ * that does not fit alone and for more extents than a part has transfers. gfx2_stream_run gives
  * where a range is resident while a group draws. gfx2_stream_body is the band body after the
  * backdrop: each group's loads and then its draws. gfx2_layer_needs (v2_scene.c) lists what a
  * layer samples: its tile block and its map. */
 uint32_t gfx2_stream_plan(Gfx2Plan *plan, const Gfx2Scene *scene, const Gfx2Painter *painter);
-void gfx2_stream_run(const Gfx2Plan *plan, uint32_t group, uint32_t space, uint32_t source,
-                     uint32_t bytes, Gfx2Run *run);
+void gfx2_stream_run(uint32_t group, uint32_t space, uint32_t source, uint32_t bytes,
+                     Gfx2Run *run);
 void gfx2_stream_body(Gfx2Build *build);
 bool gfx2_layer_needs(const Gfx2Scene *scene, uint32_t layer);
+
+/* v2_stream_rows.c: what a streamed plan loads. Each group has TRAM to itself: `extent` holds
+ * the extents of group g from `first[g]` up to the next group's first, at the offsets they have
+ * while it draws. gfx2_stream_rows makes the plan's loads of them and returns the transfers they
+ * take: for each group the rows that another group wrote something else over, and after the
+ * last group's the rows to load once, before the bands, which are those that are not resident
+ * already. gfx2_stream_committed records what the plan's frame leaves resident. */
+typedef struct {
+    uint32_t groups;
+    uint8_t first[GFX2_GROUPS + 1u];
+    Gfx2Extent extent[GFX2_SCENE_TRANSFERS];
+} Gfx2Layout;
+
+uint32_t gfx2_stream_rows(Gfx2Plan *plan, const Gfx2Layout *layout);
+void gfx2_stream_committed(void);
 
 /* v2_stores.c: gfx_tile_upload and gfx_map_upload under the V2 driver, by the V1 address of
  * their first byte. A map entry that an upload cannot send as part of a whole word waits in

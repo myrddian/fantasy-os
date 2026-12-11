@@ -9,8 +9,8 @@
 /* Residency under pressure (Graphics V2 Stage 7, Task 9), as the boot session of a V2 machine
  * with the minimum sizes: 65,536 bytes of input TRAM, which two tile blocks fill, and 16,384 of
  * map RAM. What a submit loaded is read from the frame's cost: a tile block's 32,768 bytes add
- * 4,096 edges to the memory term alone. cons32-gfxdiff compares what such scenes draw
- * (libgfx-identity/scene_small.c). */
+ * 4,096 edges to the memory term alone. The streamed scenes are residency_stream.c's.
+ * cons32-gfxdiff compares what such scenes draw (libgfx-identity/scene_small.c). */
 
 #define BLOCK_EDGES 4096u
 
@@ -82,37 +82,6 @@ static int32_t lru_order(void)
     PART(block_shown(2, &other));
     CHECK(first.cost - other.cost > block && first.cost - other.cost < block + block / 2u);
     return residency_ground(1, 0, 0);
-}
-
-/* identity_streamed, the driver's side: two layers on two blocks are resident, and sixteen
- * sprites on a third block make the scene one of two groups, which every band loads again. A
- * streamed frame costs the same each time, and far more than the resident one. The scene
- * without the sprites is resident again, after one frame that loads it. */
-static int32_t streamed_cost(void)
-{
-    Cons32GfxFrame resident, streamed, repeat, back;
-
-    PART(residency_ground(0, 0, 1));
-    PART(residency_ground(1, 1, 1));
-    PART(residency_shown(&resident));
-    PART(residency_shown(&resident));
-    CHECK(resident.streamed == 0);
-    for (uint32_t i = 0; i < 16u; i++) {
-        PART(residency_sprite(i, 2100u + 4u * (i & 3u), 2, 2));
-    }
-    PART(residency_shown(&streamed));
-    CHECK(streamed.streamed == 1 && streamed.cost > resident.cost + 100000u);
-    CHECK(streamed.sprites_drawn == 16);
-    PART(residency_shown(&repeat));
-    CHECK(repeat.streamed == 1 && repeat.cost == streamed.cost);
-
-    OK(gfx_sprites_disable(0, 128));
-    PART(residency_shown(&back));
-    CHECK(back.streamed == 0 && back.cost > resident.cost + 2u * BLOCK_EDGES);
-    CHECK(back.cost < streamed.cost);
-    PART(residency_shown(&back));
-    CHECK(back.streamed == 0 && back.cost == resident.cost);
-    return 0;
 }
 
 /* Both blocks fill input TRAM. Two sprites alone then lie beside the block that stays. The
@@ -189,8 +158,9 @@ static int32_t load_only_frames(void)
 /* The boot session is started again when it ends, so the probe parks once it has printed. */
 int32_t main(void)
 {
-    static int32_t (*const tests[5])(void) = {lru_order, streamed_cost, laid_out_anew,
-                                              load_only_frames, residency_refusals};
+    static int32_t (*const tests[6])(void) = {lru_order,        residency_streamed,
+                                              laid_out_anew,    load_only_frames,
+                                              residency_caps,   residency_refusals};
     Cons32GfxCaps caps;
     int32_t result = 1;
     uint32_t test = 0;
@@ -199,7 +169,7 @@ int32_t main(void)
         gfx_caps(&caps) == CONS32_DEVICE_OK && caps.tram_input == 65536u &&
         caps.tram_map == 16384u && gfx_scene_size(320, 240, 7) == CONS32_DEVICE_OK) {
         result = 0;
-        for (; result == 0 && test < 5u; test++) {
+        for (; result == 0 && test < 6u; test++) {
             result = tests[test]();
         }
         if (result == 0 && gfx_close() != CONS32_DEVICE_OK) {

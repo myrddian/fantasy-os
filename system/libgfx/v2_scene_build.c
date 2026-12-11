@@ -11,8 +11,8 @@
 /* Building a scene (spec/abi/libgfx-v3-frames.md#building-a-scene): the scene part renders the
  * scene record into the scene back page, in bands, in V1's painter's order. The commands are
  * those of Stage 4's list builder (tests/components/gfx2_v1_list.c), which the hardware's own
- * tests compare with the V1 renderer. A resident plan's loads come before the bands; a streamed
- * plan's band body, with its loads, is v2_stream.c's. */
+ * tests compare with the V1 renderer. A resident plan's loads come before the bands, as do the
+ * rows that a streamed plan loads once; its band body, with the other loads, is v2_stream.c's. */
 
 #define OP_SURF 0x10000000u
 #define OP_PROG 0x11000000u
@@ -42,7 +42,7 @@ static void resident_run(Gfx2Build *build, uint32_t space, uint32_t source, uint
     if (build->plan->groups == 0) {
         gfx2_need_run(space, source, bytes, run);
     } else {
-        gfx2_stream_run(build->plan, build->group, space, source, bytes, run);
+        gfx2_stream_run(build->group, space, source, bytes, run);
     }
 }
 
@@ -274,9 +274,9 @@ bool gfx2_scene_build(Gfx2Scene *scene, const Gfx2Painter *painter, const Gfx2Pl
         gfx2_programs_write();
     }
     gfx2_stores_head(&build.part);
-    if (plan->groups == 0) {
-        gfx2_part_loads(&build.part, plan, 0, plan->loads);
-    }
+    /* Before the bands: a resident plan's loads, or what a streamed one loads once. */
+    gfx2_part_loads(&build.part, plan, plan->groups == 0 ? 0 : plan->group_first[plan->groups],
+                    plan->loads);
     gfx2_scene_surface(&build.part, GFX2_SCENE_TARGET, 0, scene->size, SCENE_STRIDE, WORD3_TARGET);
     uniforms(&build);
     if ((painter->count[0] | painter->count[1] | painter->count[2] | painter->count[3]) != 0) {

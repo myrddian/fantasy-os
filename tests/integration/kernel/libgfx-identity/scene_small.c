@@ -6,7 +6,7 @@
 
 #include "scene_assets.h"
 
-/* Scenes for the minimum machine (Graphics V2 Stage 7, Task 9), twenty checkpoints in a
+/* Scenes for the minimum machine (Graphics V2 Stage 7, Task 9), 25 checkpoints in a
  * buffered 640 session, compared on the oracle sizes and on the minimum ones, 65,536 bytes of
  * input TRAM and 16,384 of map RAM, where residency is under pressure: the backdrop, BG0
  * scrolled, BG1 affine with wrap and odd map entries, as the larger program has them; two scenes
@@ -14,8 +14,9 @@
  * after one with the same sprites that it keeps resident; a scene that it refuses, with a fill
  * that is still presented; thirty runs of sprite tiles that were never loaded, more than one
  * frame's transfers; a run that wraps past tile 8,191; a scene that fits the minimum machine
- * only once its input TRAM is laid out anew; and sixty separate runs, more than the driver
- * lists. */
+ * only once its input TRAM is laid out anew; sixty separate runs, more than the driver lists;
+ * a streamed scene shown three times, with uploads to what its first frame left resident; one
+ * whose loads are too many to cut; and one whose run wraps and is cut past the store's end. */
 
 static Cons32GfxCaps caps;
 
@@ -211,6 +212,65 @@ static int32_t many_runs(void)
     return streamed_is(0);
 }
 
+/* Checkpoint 21: both layers under 22 of the sixty rows. The two groups have 26 extents, and
+ * cut into what a band loads and what is loaded once they would be 27 ranges, more than a scene
+ * part's transfers: every group loads its whole extents in every band.
+ * Checkpoint 22: BG0 under one sprite of 26 x 40 tiles from tile 7,680, whose run passes the
+ * store's end after 64 rows and is two rows longer than BG0's block leaves free. The first 128
+ * rows of the run are loaded once, in two pieces, and the last two, which lie past the store's
+ * end and where the block begins, in every band. */
+static int32_t uncut_and_wrapped(void)
+{
+    Cons32GfxSprite big = {300, 100, 0, 0, 7680, 26, 40, CONS32_GFX_SPRITE_ENABLE, 3, 6,
+                           {65536, 0, 0, 65536}, {0, 0, 0, 0}};
+
+    OK(gfx_sprites_disable(22, 106));
+    PART(layer_set(0, BG_ON(2, 0, 0), 500, 250, NULL));
+    PART(layer_set(1, BG_ON(3, 1, 1) | BG_AFFINE, 0, 0, &shrunk));
+    PART(scene_show(21));
+    PART(streamed_is(1));
+
+    OK(gfx_sprites_disable(0, 128));
+    PART(layer_set(1, 0, 0, 0, NULL));
+    OK(gfx_tile_upload(7680, (const uint8_t *)art, sizeof(art)));
+    OK(gfx_tile_upload(8150, (const uint8_t *)art[7], 42u * 32u));
+    OK(gfx_tile_upload(500, (const uint8_t *)art[20], 28u * 32u));
+    OK(gfx_scene_sprite(0, &big));
+    PART(scene_show(22));
+    return streamed_is(1);
+}
+
+/* Checkpoints 23 to 25 (Task 9P): both layers under sixteen sprites, which the minimum machine
+ * draws in two groups. Its first frame loads once, and leaves resident, the rows of the layers'
+ * group that the sprites' group does not write over: BG1's block, both maps, and all but the
+ * first rows of BG0's block. Then tiles of both blocks and of the sprites and a row of BG0's
+ * map are uploaded, so the second frame must load what it would have found in place. The third
+ * finds everything in place, and only scrolls. */
+static int32_t kept_rows(void)
+{
+    OK(gfx_sprites_disable(0, 128));
+    for (uint32_t i = 0; i < 16u; i++) {
+        PART(sprite_set(i, 40 + 36 * (int32_t)i, 150 + 14 * (int32_t)i, 3, (i & 3u) << 2, 0));
+    }
+    PART(layer_set(0, BG_ON(1, 0, 0), 500, 250, NULL));
+    PART(layer_set(1, BG_ON(2, 1, 1) | BG_AFFINE, 0, 0, &shrunk));
+    PART(scene_show(23));
+    PART(streamed_is(1));
+
+    OK(gfx_tile_upload(2, (const uint8_t *)art[33], 6u * 32u));
+    OK(gfx_tile_upload(40, (const uint8_t *)art[12], 8u * 32u));
+    OK(gfx_tile_upload(1034, (const uint8_t *)art[3], 8u * 32u));
+    OK(gfx_tile_upload(SPRITE_TILE + 4u, (const uint8_t *)art[50], 8u * 32u));
+    cells_make(32u, 29);
+    OK(gfx_map_upload(0, 32u * 20u, cells, 2u * 32u));
+    PART(scene_show(24));
+    PART(streamed_is(1));
+
+    PART(layer_set(0, BG_ON(1, 0, 0), 509, 250, NULL));
+    PART(scene_show(25));
+    return streamed_is(1);
+}
+
 static int32_t session(void)
 {
     PART(scene_session());
@@ -224,6 +284,8 @@ static int32_t session(void)
     PART(wrapped());
     PART(relaid());
     PART(many_runs());
+    PART(uncut_and_wrapped());
+    PART(kept_rows());
     OK(gfx_close());
     return 0;
 }

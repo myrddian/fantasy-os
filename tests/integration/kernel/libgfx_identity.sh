@@ -120,8 +120,8 @@ identity_disk scene
 identical scene "$kernel" "$scratch/scene.img" 17
 echo "libgfx identity: identity_scene passed on the oracle sizes"
 identity_disk scene_small
-identical scene_small "$kernel" "$scratch/scene_small.img" 20
-identical scene_small-minimum --minimum "$kernel" "$scratch/scene_small.img" 20
+identical scene_small "$kernel" "$scratch/scene_small.img" 25
+identical scene_small-minimum --minimum "$kernel" "$scratch/scene_small.img" 25
 echo "libgfx identity: identity_scene_small passed on the oracle and the minimum sizes"
 
 # no_blitwait: no program that runs on the V2 machine calls the kernel's BlitWait, which has no

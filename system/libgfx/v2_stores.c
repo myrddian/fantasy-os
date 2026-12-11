@@ -64,28 +64,30 @@ void gfx2_stores_head(Gfx2Part *part)
     }
 }
 
-/* Stages one entry, in the place of an earlier value for the same address or in a free one.
- * With no place left, a frame that only places the staged entries is committed and waited for,
- * which a caller with interrupts off cannot do. */
-static Cons32DeviceStatus stage(uint32_t vram, const uint8_t *entry)
+/* The place of an entry: that of an earlier value for the same address, or else a free one.
+ * STAGED when there is none. */
+static uint32_t place_of(uint32_t vram)
 {
     uint32_t place = STAGED;
 
     for (uint32_t i = 0; i < STAGED; i++) {
         if (staged[i] == vram) {
-            place = i;
-            break;
+            return i;
         }
         if (staged[i] == 0 && place == STAGED) {
             place = i;
         }
     }
+    return place;
+}
+
+/* Stages one entry, which has a place: map_upload has made sure of it. */
+static Cons32DeviceStatus stage(uint32_t vram, const uint8_t *entry)
+{
+    uint32_t place = place_of(vram);
+
     if (place == STAGED) {
-        Cons32DeviceStatus status = gfx2_scene_place();
-        if (status != CONS32_DEVICE_OK) {
-            return status;
-        }
-        place = 0;
+        return CONS32_DEVICE_IO;
     }
     staged[place] = 0;
     staged_word = (uint32_t)entry[0] | (uint32_t)entry[1] << 8;
@@ -97,10 +99,30 @@ static Cons32DeviceStatus stage(uint32_t vram, const uint8_t *entry)
     return status;
 }
 
+/* Whether an earlier value of an entry waits, so that a new one takes its place. */
+static bool waits(uint32_t vram)
+{
+    return place_of(vram) != STAGED && staged[place_of(vram)] == vram;
+}
+
+/* Makes sure of a place for each odd entry of an upload, `head` and `tail`, 0 for none, before
+ * either is staged. With too few, a frame that only places the staged entries is committed and
+ * waited for, which a caller with interrupts off cannot do: it is busy with that frame
+ * committed, and the frame carries no entry of the call's own. */
+static Cons32DeviceStatus places(uint32_t head, uint32_t tail)
+{
+    uint32_t wanted = 0, vacant = STAGED - gfx2_stores_staged();
+
+    wanted += head != 0 && !waits(head) ? 1u : 0u;
+    wanted += tail != 0 && !waits(tail) ? 1u : 0u;
+    return wanted > vacant ? gfx2_scene_place() : CONS32_DEVICE_OK;
+}
+
 /* A map upload: the whole words go to the store first, and then an odd first or last entry to
- * staging. A staged entry that the whole words cover is older than they are, and is dropped. A
- * call that fails keeps nothing staged of its own, so with interrupts off a busy call leaves at
- * most whole words written, as any upload does. The length is not 0. */
+ * staging. A staged entry that the whole words cover is older than they are, and is dropped.
+ * The call stages nothing until it has a place for each of its odd entries, and a call that
+ * fails after that keeps neither staged: with interrupts off a busy call leaves at most whole
+ * words written, as any upload does. The length is not 0. */
 static Cons32DeviceStatus map_upload(uint32_t vram, const uint8_t *bytes, uint32_t length)
 {
     Cons32DeviceStatus status = CONS32_DEVICE_OK;
@@ -116,7 +138,13 @@ static Cons32DeviceStatus map_upload(uint32_t vram, const uint8_t *bytes, uint32
             staged[i] = 0;
         }
     }
-    if (status == CONS32_DEVICE_OK && first != vram) {
+    if (status == CONS32_DEVICE_OK) {
+        status = places(first != vram ? vram : 0, last != end ? last : 0);
+    }
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
+    if (first != vram) {
         status = stage(vram, bytes);
     }
     if (status == CONS32_DEVICE_OK && last != end) {

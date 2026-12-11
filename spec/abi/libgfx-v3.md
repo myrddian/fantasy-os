@@ -215,6 +215,11 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
      interrupts off it cannot wait: it commits the first such frame and returns
      `CONS32_DEVICE_BUSY`, and a submit after that frame's publication goes on, so a caller
      that retries always gets its scene (*ruling G22*).
+   - **A busy call may have committed a frame.** The frames that only load or place, which a
+     `gfx_scene_submit` or a `gfx_map_upload` with interrupts off commits before it returns
+     `CONS32_DEVICE_BUSY`, carry what the batch has drawn, as a scene's frame does, and in a
+     direct session the raster flip. That drawing may so be shown a frame or two before the
+     scene (*ruling G22*).
    - **The caps of a part** are `CONS32_DEVICE_NO_SPACE` too, for a scene that V1 draws. A scene
      part may decode 2,048 commands, hold 510 list words and cost 8,000,000 edges
      ([the frame builder](libgfx-v3-frames.md#the-plan)). The decoded commands are the ones that
@@ -243,8 +248,10 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
      the call commits a frame that only places them and waits for its publication, so it may
      take two vertical blanks (*ruling G21*). With interrupts off it commits that frame and
      returns `CONS32_DEVICE_BUSY`, and the same call succeeds once the frame is published
-     (*ruling G22*). A call that fails keeps no entry of its own waiting: after a busy call at
-     most whole words of its range are written, as item 7 states for every upload.
+     (*ruling G22*). The call makes sure of a place for each of its odd entries before it keeps
+     either, so that frame places none of the call's own, and a call that fails keeps no entry
+     of its own waiting: after a busy call at most whole words of its range are written, as
+     item 7 states for every upload.
      `gfx_scene_submit` places the kept entries first, with the loads that fit beside them,
      when they and the scene's loads are together more than the 26 transfers of a scene part.
      `gfx_close` places the entries that still wait, by one more frame, so the map store has
@@ -383,13 +390,16 @@ reports. Programs do not ask for it.
   it resident for later scenes. To make room it evicts what was used longest ago and the scene
   does not need.
 - **When it does not fit**, the driver *streams*: it splits painter's order into groups that each
-  fit, and reloads TRAM between the groups inside every band. The pixels are the same and the
-  frame costs more: on the minimum sizes, two 640 × 480 layers on two tile blocks with sprites
-  on a third cost about 1,800,000 edges a frame, seven vertical blanks, against 210,000 resident.
-  `gfx_frame_status` reports such a scene as streamed. Nothing stays resident after it.
+  fit, and inside every band loads again the rows of TRAM that one group wrote over another's.
+  What no group writes over is loaded once and stays resident for later frames. The pixels are
+  the same and the frame costs more by what the bands load. On the minimum sizes, two
+  640 × 480 layers on two tile blocks with sixteen sprites on a third cost about 240,000 edges
+  a frame, against 206,000 resident, after a first frame of 390,000: the groups write over
+  three rows of each other. Groups that each fill input TRAM with other tiles cost about
+  1,400,000 edges each. `gfx_frame_status` reports such a scene as streamed.
 - **When one group cannot fit by itself**, for example a 128 × 128 map on a machine with 16 KiB of
   map RAM, `gfx_scene_submit` returns `CONS32_DEVICE_NO_SPACE` and draws nothing (*ruling G5*).
-  So does a streamed scene that would load more than 26 extents in every band.
+  So does a streamed scene whose groups have more than 26 extents between them.
 - **A machine with 512 KiB of input TRAM and 64 KiB of map RAM** fits every V1 scene without
   streaming: V1's 256 KiB of tiles and its row tables need the next power of two. The
   differential oracle runs with at least those sizes.

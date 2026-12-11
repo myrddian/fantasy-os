@@ -11,9 +11,10 @@
 
 /* The streamed plan (spec/abi/libgfx-v3-frames.md#the-plan): a scene whose needs do not fit
  * TRAM together is cut, in painter's order, into the fewest consecutive groups that each fit.
- * The band body then holds each group's LOADs before its draws, so every band loads every
- * group again, and the output buffer carries the picture from one group to the next. A group
- * has TRAM to itself: its extents are laid out with nothing else there. */
+ * A group has TRAM to itself while it draws: its extents are laid out with nothing else there.
+ * The band body holds each group's LOADs before its draws, and the output buffer carries the
+ * picture from one group to the next. What those LOADs are is v2_stream_rows.c's: only the rows
+ * that another group wrote over. */
 
 #define ITEMS (GFX2_SPRITES + 2u)
 #define ITEM_LAYER GFX2_SPRITES /* item 128 is BG0 and 129 BG1; a lower one is that sprite */
@@ -25,6 +26,9 @@
 static uint8_t items[ITEMS];
 static uint32_t item_count;
 #define ITEM(i) items[ITEMS - 1u - (i)]
+
+/* Where each group has its extents, from the plan to the build of the same submit. */
+static Gfx2Layout layout;
 
 /* The backdrop, which samples nothing, is not listed: it is drawn before the first group. A
  * priority's sprites are drawn from the end of its list, which is the order kept here. */
@@ -88,9 +92,10 @@ static uint32_t group_end(const Gfx2Scene *scene, uint32_t first)
     return end;
 }
 
-/* The listed needs as the group's loads: what sprites sample from the start of input TRAM
- * upwards, and the rest from the end of its space downwards. False past a part's transfers. */
-static bool group_loads(Gfx2Plan *plan, uint32_t *transfers)
+/* The listed needs as the group's extents: what sprites sample from the start of input TRAM
+ * upwards, and the rest from the end of its space downwards. False when the extents of the
+ * groups so far are more than a part has transfers, a run that wraps being two. */
+static bool group_layout(uint32_t *extents, uint32_t *transfers)
 {
     uint32_t low = 0, high = *CONS32_GFX2_TRAM_INPUT_SIZE, map = *CONS32_GFX2_TRAM_MAP_SIZE;
     uint32_t count;
@@ -112,7 +117,7 @@ static bool group_loads(Gfx2Plan *plan, uint32_t *transfers)
         if (*transfers > GFX2_SCENE_TRANSFERS) {
             return false;
         }
-        plan->load[plan->loads++] = extent;
+        layout.extent[(*extents)++] = extent;
     }
     return true;
 }
@@ -121,21 +126,24 @@ static bool group_loads(Gfx2Plan *plan, uint32_t *transfers)
  * frame of their own places them first, and the plan is made again with none staged. */
 uint32_t gfx2_stream_plan(Gfx2Plan *plan, const Gfx2Scene *scene, const Gfx2Painter *painter)
 {
-    uint32_t transfers = 0;
+    uint32_t extents = 0, transfers = 0;
 
     painters_order(scene, painter);
+    layout.groups = 0;
     for (uint32_t first = 0; first < item_count;) {
         uint32_t end = group_end(scene, first);
-        plan->group_first[plan->groups] = (uint8_t)plan->loads;
-        plan->group_item[plan->groups] = (uint8_t)first;
-        if (end == first || !group_loads(plan, &transfers)) {
+        layout.first[layout.groups] = (uint8_t)extents;
+        plan->group_item[layout.groups] = (uint8_t)first;
+        if (end == first || !group_layout(&extents, &transfers)) {
             return GFX2_PLAN_REFUSED;
         }
-        plan->groups++;
+        layout.groups++;
         first = end;
     }
-    plan->group_first[plan->groups] = (uint8_t)plan->loads;
-    plan->group_item[plan->groups] = (uint8_t)item_count;
+    layout.first[layout.groups] = (uint8_t)extents;
+    plan->group_item[layout.groups] = (uint8_t)item_count;
+    plan->groups = layout.groups;
+    transfers = gfx2_stream_rows(plan, &layout);
     if (plan->transfers + transfers > GFX2_SCENE_TRANSFERS) {
         plan->load_frames = 1;
     }
@@ -143,18 +151,18 @@ uint32_t gfx2_stream_plan(Gfx2Plan *plan, const Gfx2Scene *scene, const Gfx2Pain
     return GFX2_PLAN_STREAMED;
 }
 
-/* Where a range of a store lies in TRAM while a group draws: in one of the group's loads. A
+/* Where a range of a store lies in TRAM while a group draws: in one of the group's extents. A
  * range in the part of a run that wrapped past the store's end is given alone. */
-void gfx2_stream_run(const Gfx2Plan *plan, uint32_t group, uint32_t space, uint32_t source,
-                     uint32_t bytes, Gfx2Run *run)
+void gfx2_stream_run(uint32_t group, uint32_t space, uint32_t source, uint32_t bytes,
+                     Gfx2Run *run)
 {
     uint32_t delta;
 
     run->source = source;
     run->end = source + bytes;
     run->offset = 0;
-    for (uint32_t i = plan->group_first[group]; i < plan->group_first[group + 1u]; i++) {
-        const Gfx2Extent *extent = &plan->load[i];
+    for (uint32_t i = layout.first[group]; i < layout.first[group + 1u]; i++) {
+        const Gfx2Extent *extent = &layout.extent[i];
         if (extent->space != space ||
             !gfx2_range_inside(source, bytes, extent->source, extent->bytes, &delta)) {
             continue;
@@ -169,9 +177,10 @@ void gfx2_stream_run(const Gfx2Plan *plan, uint32_t group, uint32_t space, uint3
     }
 }
 
-/* The band body after the backdrop: each group's loads, then its layers and its runs of
- * sprites. Every sprite's slot is written, with the tile base of its own group's layout, so
- * each is marked dirty first, and is out of date again for the scene after this one. */
+/* The band body after the backdrop: each group's loads of the rows that another group wrote
+ * over, then its layers and its runs of sprites. Every sprite's slot is written, with the tile
+ * base of its own group's layout, so each is marked dirty first, and is out of date again for
+ * the scene after this one. */
 void gfx2_stream_body(Gfx2Build *build)
 {
     const Gfx2Plan *plan = build->plan;

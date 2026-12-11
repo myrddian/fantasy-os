@@ -96,8 +96,9 @@ static Cons32DeviceStatus admit(uint32_t event, uint32_t timeout)
 static Cons32DeviceStatus commit(uint32_t scene_flip, bool step, uint32_t *stamp)
 {
     if (gfx2_batch_count() == 0) {
-        Cons32DeviceStatus status = step ? gfx2_commit_start(GFX2_PART_SCENE, scene_flip != 0, stamp)
-                                         : gfx2_commit(GFX2_PART_SCENE, scene_flip != 0, stamp);
+        Cons32DeviceStatus status =
+            step ? gfx2_commit_start(GFX2_PART_SCENE, scene_flip != 0, stamp)
+                 : gfx2_commit(GFX2_PART_SCENE, scene_flip != 0, stamp);
         if (status != CONS32_DEVICE_BUSY) {
             gfx2_batch_close();
         }
@@ -200,8 +201,8 @@ static Cons32DeviceStatus planned(Gfx2Scene *scene, Gfx2Plan *plan, uint32_t *re
     }
 }
 
-/* A streamed frame leaves TRAM to the loads of its last group, so nothing is resident after it.
- * A resident plan's loads are in TRAM once its frame is committed. */
+/* A resident plan's loads are in TRAM once its frame is committed. A streamed frame's bands
+ * write over TRAM, so after it only what the frame itself left in place is resident. */
 Cons32DeviceStatus gfx2_scene_submit(uint32_t *fence)
 {
     Gfx2Plan plan;
@@ -229,7 +230,7 @@ Cons32DeviceStatus gfx2_scene_submit(uint32_t *fence)
         return status;
     }
     if (streamed) {
-        gfx2_residency_reset();
+        gfx2_stream_committed();
     }
     gfx2_stores_placed();
     gfx2_state.sprites_drawn = budget_drawn;

@@ -12,7 +12,8 @@
 /* Residency (spec/abi/libgfx-v3-frames.md#residency): TRAM keeps its contents between frames,
  * so the driver keeps a table of the extents that are resident and loads only what a scene
  * lacks. This file is the table and the resident plan, which makes room by evicting the least
- * recently used extents. A scene whose needs do not fit TRAM together is streamed instead. */
+ * recently used extents. A scene whose needs do not fit TRAM together is streamed instead, and
+ * what its frame loads once and leaves in place is entered here afterwards. */
 
 #define EXTENTS 64u
 #define BIT(i) (1u << ((i) & 31u))
@@ -41,6 +42,35 @@ uint32_t gfx2_residency_layout(void)
     return table.layout;
 }
 
+/* After a streamed frame, whose bands wrote over TRAM: nothing that was resident is known to
+ * be, and the frame's own ranges are, where it left them. They do not overlap. */
+void gfx2_residency_keep(const Gfx2Extent *kept, uint32_t count)
+{
+    gfx2_residency_reset();
+    for (uint32_t i = 0; i < count && i < EXTENTS; i++) {
+        table.extents[i] = kept[i];
+        table.extents[i].used = table.clock;
+        table.top = i + 1u;
+    }
+}
+
+/* Whether the bytes of a range of a store are resident at its offset, and nowhere else. */
+bool gfx2_residency_holds(const Gfx2Extent *range)
+{
+    uint32_t delta;
+
+    for (uint32_t i = 0; i < table.top; i++) {
+        const Gfx2Extent *extent = &table.extents[i];
+        if (extent->bytes != 0 && extent->space == range->space &&
+            gfx2_range_inside(range->source, range->bytes, extent->source, extent->bytes,
+                              &delta) &&
+            extent->offset + delta == range->offset) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static uint32_t space_bytes(const Gfx2Need *need)
 {
     uint32_t bytes = need->space == GFX2_SPACE_MAP ? *CONS32_GFX2_TRAM_MAP_SIZE
@@ -53,8 +83,8 @@ static bool vacant(uint32_t space, uint32_t offset, uint32_t bytes)
 {
     for (uint32_t i = 0; i < table.top; i++) {
         const Gfx2Extent *extent = &table.extents[i];
-        if (extent->bytes != 0 && extent->space == space && offset < extent->offset + extent->bytes &&
-            extent->offset < offset + bytes) {
+        if (extent->bytes != 0 && extent->space == space &&
+            offset < extent->offset + extent->bytes && extent->offset < offset + bytes) {
             return false;
         }
     }

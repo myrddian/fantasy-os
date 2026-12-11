@@ -325,6 +325,18 @@ kernel's graphics claim taken by `GraphicsAcquire`. `/SYS/LIB/LIBGFX.O` never ex
   `gfx2_build_background` and `gfx2_build_sprite`. A streamed frame ends with
   `gfx2_residency_reset`. Rulings: frame builder F17 to F19 and LIBGFX v3 G22, pending the
   owner's acknowledgement.
+  Task 9P (inserted, as built): a streamed frame loads in each band only the rows that another
+  group wrote other bytes over, and the rest once before `BANDS`; what it loaded once is entered
+  in the residency table after the frame. `v2_stream.c` keeps each group's extents in a
+  `Gfx2Layout` (`groups`, `first[27]`, `extent[26]`), and the new `v2_stream_rows.c` makes the
+  plan's loads of it: `uint32_t gfx2_stream_rows(Gfx2Plan *plan, const Gfx2Layout *layout);`
+  and `void gfx2_stream_committed(void);`. `plan->load[group_first[g]]` up to the next group's
+  first are group g's loads in every band, and those from `group_first[groups]` on come once.
+  `gfx2_stream_run` lost its plan argument. `v2_residency.c` gained
+  `void gfx2_residency_keep(const Gfx2Extent *kept, uint32_t count);`, which resets the table
+  and enters the ranges, and `bool gfx2_residency_holds(const Gfx2Extent *range);`. Ruling:
+  frame builder F20, pending the owner's acknowledgement. `gfx_map_upload` counts the places
+  its odd entries need before it stages either (LIBGFX v3 item 9).
 - Units: a background's whole 1,024-tile block, 32,768 bytes of input TRAM; its whole map, `2 × mw × mh` bytes of map RAM; a sprite's run of `W × H` tiles modulo 8,192, loaded as two pieces placed end to end when it wraps; a row table of `4 × k × height` bytes.
 - Refused: a group of one item that does not fit, more than 26 loads in the band body, a scene part past word 1,022, more than 2,048 decoded commands, or a cost above 8,000,000 edges.
 

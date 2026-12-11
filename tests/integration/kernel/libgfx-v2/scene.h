@@ -24,6 +24,7 @@
 #define FRAME_STARTED V2_REGISTER(0x320u)
 #define FRAME_COST V2_REGISTER(0x328u)
 #define COMMIT_REFUSALS V2_REGISTER(0x330u)
+#define UPLOAD_DEST V2_REGISTER(0x340u)
 
 /* scene.c: a submit and the wait for its publication. scene_v2.c: the V2 driver's own tests. */
 int32_t scene_shown(void);

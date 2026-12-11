@@ -100,7 +100,13 @@ static int32_t shared_frames(void)
  * place there, so the driver commits a frame that only places them. */
 static int32_t odd_entries(void)
 {
-    uint32_t seq = *COMMIT_SEQ;
+    uint32_t seq = *COMMIT_SEQ, sent = *UPLOAD_DEST;
+
+    /* An empty upload sends and stages nothing, at an odd entry as at an even one. */
+    OK(gfx_map_upload(0, 1, entries, 0));
+    OK(gfx_map_upload(0, 2, entries, 0));
+    OK(gfx_tile_upload(3, (const uint8_t *)tiles, 0));
+    CHECK(*UPLOAD_DEST == sent);
 
     for (uint32_t i = 0; i < 16u; i++) {
         OK(gfx_map_upload(0, 1u + 2u * i, entries + i, 2));

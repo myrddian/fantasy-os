@@ -233,11 +233,6 @@ Cons32DeviceStatus gfx2_batch_commit(uint32_t part, uint32_t flip, bool step, ui
     return status;
 }
 
-static Cons32DeviceStatus commit(uint32_t flip, bool step, uint32_t *stamp)
-{
-    return gfx2_batch_commit(GFX2_PART_OWNER, flip, step, stamp);
-}
-
 /* A buffered session commits when it has drawing or presents. A direct session commits only
  * drawing, and every such frame flips, so its drawing shows (ruling G3). */
 static Cons32DeviceStatus flush(uint32_t flags, bool step, uint32_t *fence)
@@ -256,7 +251,7 @@ static Cons32DeviceStatus flush(uint32_t flags, bool step, uint32_t *fence)
     if (drawing || flip) {
         status = batch_open(sleeps);
         if (status == CONS32_DEVICE_OK) {
-            status = commit(flip ? 1u : 0u, step, &stamp);
+            status = gfx2_batch_commit(GFX2_PART_OWNER, flip ? 1u : 0u, step, &stamp);
         }
         if (status != CONS32_DEVICE_OK) {
             return status;
@@ -287,7 +282,7 @@ Cons32DeviceStatus gfx2_flush_full(bool sleeps)
     if (!gfx2_route_current()) {
         return CONS32_DEVICE_CONFLICT;
     }
-    return commit(0, !(sleeps && __builtin_rdctx(7) != 0), &stamp);
+    return gfx2_batch_commit(GFX2_PART_OWNER, 0, !(sleeps && __builtin_rdctx(7) != 0), &stamp);
 }
 
 static bool fits(uint32_t transfers, uint32_t cost)

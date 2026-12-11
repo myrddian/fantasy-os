@@ -100,7 +100,7 @@ static Cons32DeviceStatus stage(uint32_t vram, const uint8_t *entry)
 /* A map upload: the whole words go to the store first, and then an odd first or last entry to
  * staging. A staged entry that the whole words cover is older than they are, and is dropped. A
  * call that fails keeps nothing staged of its own, so with interrupts off a busy call leaves at
- * most whole words written, as any upload does. */
+ * most whole words written, as any upload does. The length is not 0. */
 static Cons32DeviceStatus map_upload(uint32_t vram, const uint8_t *bytes, uint32_t length)
 {
     Cons32DeviceStatus status = CONS32_DEVICE_OK;
@@ -138,6 +138,10 @@ Cons32DeviceStatus gfx2_store_upload(uint32_t address, const uint8_t *bytes, uin
     uint32_t vram = map ? GFX2_MAP_STORE + (address - V1_MAPS)
                         : GFX2_TILE_STORE + (address - V1_TILE_RAM);
 
+    /* An empty upload is done, as under V1: a map's has no entry to send or to stage. */
+    if (length == 0) {
+        return CONS32_DEVICE_OK;
+    }
     if (!gfx2_route_current()) {
         return CONS32_DEVICE_CONFLICT;
     }

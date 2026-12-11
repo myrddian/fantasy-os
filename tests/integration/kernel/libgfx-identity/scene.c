@@ -14,8 +14,8 @@
  * start and end on odd entries; a scene whose loads and staged entries are more than a frame's
  * transfers, with a sprite whose tiles wrap past tile 8,191; an odd entry left staged at a
  * close; and a scene shown again after a batch of more than 63 transfers and after its sprites'
- * tiles have moved in TRAM. The V1 scene engine renders the registers; the V2 driver builds a list from its scene
- * record. */
+ * tiles have moved in TRAM. The V1 scene engine renders the registers; the V2 driver builds a
+ * list from its scene record. */
 
 #define BG_ON(priority, width, block) CONS32_BG_CTRL(1, priority, width, 0, block, 0, 0)
 #define BG_AFFINE 0x1000u

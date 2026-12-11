@@ -145,6 +145,16 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 uint32_t cons32_gfx_read(const uint8_t *state, uint32_t space, uint32_t address, uint8_t *bytes,
                          uint32_t count);
 uint32_t cons32_gfx_frame(const uint8_t *state, uint32_t *words);
+/* The frame timeline of a command set (set 8 working, 10 pending, 12 active): one event of eight
+ * words per decoded command plus the frame base and the two memory spans, which together sum to
+ * the set's frame cost. It returns the event count, writes min(count - first, capacity) events
+ * from event first into words (NULL when capacity is 0) and always writes eight summary words. A
+ * set that does not validate gives 0 events and its code and index in summary words 0 and 1. */
+#define CONS32_GFX_TIMELINE_SUMMARY_WORDS UINT32_C(8)
+#define CONS32_GFX_TIMELINE_EVENT_WORDS UINT32_C(8)
+#define CONS32_GFX_TIMELINE_EVENTS_MAX UINT32_C(4099)
+uint32_t cons32_gfx_timeline(const uint8_t *state, uint32_t set, uint32_t first, uint32_t *words,
+                             uint32_t capacity, uint32_t *summary);
 /* Resets the glyph plane: zero registers and map, and the boot font in glyphs 0-255. */
 void cons32_video_glyph_reset(uint8_t *state);
 /* Writes row-major RGB and dimensions. On insufficient capacity, writes nothing. */

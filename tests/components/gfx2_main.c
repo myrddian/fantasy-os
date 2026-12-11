@@ -40,6 +40,8 @@ void test_gfx2_pp_tile(void);
 void test_gfx2_pp_sprite(void);
 void test_gfx2_v1_scene(void);
 void test_gfx2_inspect(void);
+void test_gfx2_timeline(void);
+void test_gfx2_timeline_state(void);
 
 int main(void)
 {
@@ -77,6 +79,8 @@ int main(void)
     test_gfx2_pp_sprite();
     test_gfx2_v1_scene();
     test_gfx2_inspect();
+    test_gfx2_timeline();
+    test_gfx2_timeline_state();
     puts("gfx2 tests passed");
     return 0;
 }

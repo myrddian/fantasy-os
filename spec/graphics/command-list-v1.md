@@ -369,6 +369,14 @@ For example, one plain 640 × 480 background drawn by a two-word program in ten 
 costs 3,940 edges per band for the draw (4 + 48 × 2 + 2 × 1 × 160 × 48 / 4) and 416 for the store,
 and moves 307,200 bytes, which adds 38,400. C is about 86,100 edges, a third of a frame interval.
 
+**The timeline is a reading of C, not architecture.** Hosts can read C as a sequence of spans
+through the [frame timeline](../abi/c-odin-v22.md#inspection) of ABI v22: `FRAME_BASE` at edge 0,
+then each decoded command's `c` back to back in decode order, then the memory term as `L_FRAME`
+followed by `ceil(bytes / R_MIN)`, the last span ending at C exactly. That order presents the
+additive bound above and claims nothing about how hardware overlaps the work (*ruling C6* gives no
+credit for overlap either). The frame still executes atomically at its start edge, no guest can
+observe the timeline, and a later model may place work differently within the same C.
+
 ## Publication
 
 A frame is published by the first vertical blank whose tick runs at or after its completion edge,

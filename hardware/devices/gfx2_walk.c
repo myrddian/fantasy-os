@@ -85,7 +85,7 @@ static uint32_t walk_sync(Gfx2Cp *cp, const uint8_t *state, uint32_t header, con
  * command's own checks, cost, then where execution continues. A handler charges once, after its
  * checks, so the cost test here falls on the command whose charge first exceeds the cap (ruling
  * T8). The sums are 64-bit and cannot wrap within COMMAND_CAP commands. */
-static uint32_t walk_command(Gfx2Cp *cp, const uint8_t *state)
+uint32_t gfx2_walk_step(Gfx2Cp *cp, const uint8_t *state)
 {
     uint32_t header = gfx2_list_word(cp->set, cp->index);
     if (++cp->decoded > GFX2_COMMAND_CAP) {
@@ -119,7 +119,7 @@ uint32_t gfx2_walk(Gfx2Cp *cp, const uint8_t *state, uint32_t *index)
 {
     uint32_t code = GFX2_VALID;
     while (!cp->ended && code == GFX2_VALID) {
-        code = walk_command(cp, state);
+        code = gfx2_walk_step(cp, state);
         if (code == GFX2_VALID) {
             cp->index = cp->next;
         }

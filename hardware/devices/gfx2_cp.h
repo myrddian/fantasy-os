@@ -137,6 +137,11 @@ uint32_t gfx2_walk(Gfx2Cp *cp, const uint8_t *state, uint32_t *index);
 void gfx2_cp_charge(Gfx2Cp *cp, uint32_t c, uint64_t bytes);
 uint64_t gfx2_cp_frame_cost(const Gfx2Cp *cp);
 
+/* One step of gfx2_walk: the command at cp->index, with its checks, its charge and, while memory
+ * is attached, its effect. A SKIPZ that skips also decodes the command after it. It returns the
+ * code; on GFX2_VALID the caller continues with cp->index = cp->next, as gfx2_walk does. */
+uint32_t gfx2_walk_step(Gfx2Cp *cp, const uint8_t *state);
+
 /* The command an opcode names, or NULL while the opcode is invalid. */
 const Gfx2Command *gfx2_command(uint32_t opcode);
 

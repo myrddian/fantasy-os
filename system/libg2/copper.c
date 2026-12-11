@@ -18,6 +18,7 @@
 #define COPPER_MOVE_BIT 0x80000000u
 #define COPPER_RESERVED 0x7FF00000u
 #define COPPER_LIVE 0x103u /* the effective selection and the bad-list flag */
+#define COPPER_SELECTED 3u /* the effective selection */
 
 static bool target_valid(uint32_t target, uint32_t value)
 {
@@ -87,9 +88,13 @@ static Cons32DeviceStatus writable_bank(uint32_t *bank)
     return CONS32_DEVICE_CONFLICT;
 }
 
-/* Selects `selection` and waits, at most G2_SETTLE_FRAMES blanks, until it is live. */
+/* Selects `selection` and waits, at most G2_SETTLE_FRAMES blanks, until it is live. The status
+ * is read in a guarded span, so a lent session never takes a borrower's selection for its own.
+ * A list is live with the bad-list flag clear (the library's lists pass the device's checks);
+ * no list is live once the effective selection is 0, whatever the flag of an older list. */
 static Cons32DeviceStatus select_and_wait(uint32_t selection)
 {
+    uint32_t mask = selection != 0 ? COPPER_LIVE : COPPER_SELECTED;
     Cons32DeviceStatus status;
     uint32_t enabled = g2_guard_begin(&status);
 
@@ -98,14 +103,16 @@ static Cons32DeviceStatus select_and_wait(uint32_t selection)
     }
     g2_guard_end(enabled);
     for (uint32_t blanks = 0; status == CONS32_DEVICE_OK; blanks++) {
-        if ((*CONS32_DISPLAY_COPPER_STATUS & COPPER_LIVE) == selection) {
-            return CONS32_DEVICE_OK;
+        enabled = g2_guard_begin(&status);
+        bool live = (*CONS32_DISPLAY_COPPER_STATUS & mask) == selection;
+        g2_guard_end(enabled);
+        if (status != CONS32_DEVICE_OK || live) {
+            return status;
         }
         if (blanks == G2_SETTLE_FRAMES) {
             return CONS32_DEVICE_CONFLICT;
         }
         gfx_wait(CONS32_GFX_WAIT_FRAME);
-        status = g2_access();
     }
     return status;
 }
@@ -125,10 +132,15 @@ Cons32DeviceStatus g2_copper_commit(const uint32_t *moves, uint32_t count)
     static const uint32_t end[2] = {0, 0};
     uint32_t bank = 0;
 
+    Cons32DeviceStatus status = g2_access();
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     if (!list_valid(moves, count)) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = may_wait();
+    status = may_wait();
     if (status == CONS32_DEVICE_OK) {
         status = writable_bank(&bank);
     }

@@ -83,9 +83,10 @@ Cons32DeviceStatus g2_copy_words(volatile uint32_t *to, const volatile uint32_t 
 Cons32DeviceStatus g2_copy_bytes(volatile uint8_t *to, const volatile uint8_t *from,
                                  uint32_t count);
 
-/* display.c: the region table as LIBGFX v1's open and close leave it; the caller holds a
- * guarded span. */
-void g2_regions_reset(void);
+/* display.c: the region table as LIBGFX v1's open and close leave it, four regions (16 words)
+ * a call, groups 0 to 3; the caller holds a guarded span. */
+#define G2_REGION_GROUPS 4u
+void g2_regions_reset(uint32_t group);
 
 /* commit.c. g2_commit is gfx2_commit_start in a guarded span, a yield or a poll through the copy
  * window, and gfx2_commit_settle in a guarded span: it never returns with the PENDING span

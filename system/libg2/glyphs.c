@@ -34,6 +34,11 @@ static bool origin_valid(int32_t x, int32_t y)
 
 Cons32DeviceStatus g2_glyphs(const Cons32G2Glyphs *config)
 {
+    Cons32DeviceStatus status = plane_session();
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     if (!g2_word_buffer(config, sizeof(*config))) {
         return CONS32_DEVICE_INVALID;
     }
@@ -41,10 +46,6 @@ Cons32DeviceStatus g2_glyphs(const Cons32G2Glyphs *config)
     if (value.enabled > 1u || value.cell > GLYPH_CELL_LIMIT || value.font > GLYPH_FONT_LIMIT ||
         !origin_valid(value.origin_x, value.origin_y)) {
         return CONS32_DEVICE_INVALID;
-    }
-    Cons32DeviceStatus status = plane_session();
-    if (status != CONS32_DEVICE_OK) {
-        return status;
     }
     uint32_t enabled = g2_guard_begin(&status);
     if (status == CONS32_DEVICE_OK) {
@@ -61,13 +62,14 @@ Cons32DeviceStatus g2_glyphs(const Cons32G2Glyphs *config)
 
 Cons32DeviceStatus g2_glyph_cells(uint32_t x, uint32_t y, const uint32_t *cells, uint32_t count)
 {
-    if (x >= CONS32_GLYPH_COLUMNS || y >= CONS32_GLYPH_ROWS || count > CONS32_GLYPH_COLUMNS - x ||
-        (count != 0 && !g2_word_buffer(cells, count * 4u))) {
-        return CONS32_DEVICE_INVALID;
-    }
     Cons32DeviceStatus status = plane_session();
+
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (x >= CONS32_GLYPH_COLUMNS || y >= CONS32_GLYPH_ROWS || count > CONS32_GLYPH_COLUMNS - x ||
+        !g2_word_buffer(cells, count * 4u)) {
+        return CONS32_DEVICE_INVALID;
     }
     return g2_copy_words(CONS32_GLYPH_MAP + y * CONS32_GLYPH_COLUMNS + x, cells, count);
 }
@@ -75,6 +77,11 @@ Cons32DeviceStatus g2_glyph_cells(uint32_t x, uint32_t y, const uint32_t *cells,
 Cons32DeviceStatus g2_glyph_rows(uint32_t x, uint32_t y, const uint32_t *cells, uint32_t stride,
                                  uint32_t count, uint32_t rows)
 {
+    Cons32DeviceStatus status = plane_session();
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     if (x >= CONS32_GLYPH_COLUMNS || y >= CONS32_GLYPH_ROWS || count > CONS32_GLYPH_COLUMNS - x ||
         rows > CONS32_GLYPH_ROWS - y || stride < count || stride > GLYPH_STRIDE_LIMIT) {
         return CONS32_DEVICE_INVALID;
@@ -82,7 +89,6 @@ Cons32DeviceStatus g2_glyph_rows(uint32_t x, uint32_t y, const uint32_t *cells, 
     if (count != 0 && rows != 0 && !g2_word_buffer(cells, ((rows - 1u) * stride + count) * 4u)) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = plane_session();
     volatile uint32_t *target = CONS32_GLYPH_MAP + y * CONS32_GLYPH_COLUMNS + x;
 
     for (; count != 0 && rows > 0 && status == CONS32_DEVICE_OK; rows--) {
@@ -108,10 +114,11 @@ static bool move_valid(uint32_t dx, uint32_t dy, uint32_t sx, uint32_t sy, uint3
 Cons32DeviceStatus g2_glyph_move(uint32_t dx, uint32_t dy, uint32_t sx, uint32_t sy, uint32_t w,
                                  uint32_t h)
 {
-    if (!move_valid(dx, dy, sx, sy, w, h)) {
+    Cons32DeviceStatus status = plane_session();
+
+    if (status == CONS32_DEVICE_OK && !move_valid(dx, dy, sx, sy, w, h)) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status = plane_session();
     if (status != CONS32_DEVICE_OK || w == 0 || h == 0 || (dx == sx && dy == sy)) {
         return status;
     }
@@ -133,14 +140,15 @@ Cons32DeviceStatus g2_glyph_load(uint32_t first, const uint8_t *bits, uint32_t b
 {
     static const uint32_t glyph_bytes[4] = {16u, 8u, 32u, 16u};
 
+    Cons32DeviceStatus status = plane_session();
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     uint32_t size = glyph_bytes[(g2_state.glyph[0] >> 1) & 3u];
     if (first >= CONS32_GLYPH_RAM_BYTES / size || bytes > CONS32_GLYPH_RAM_BYTES - first * size ||
         !g2_byte_buffer(bits, bytes)) {
         return CONS32_DEVICE_INVALID;
-    }
-    Cons32DeviceStatus status = plane_session();
-    if (status != CONS32_DEVICE_OK) {
-        return status;
     }
     return g2_copy_bytes(CONS32_GLYPH_RAM + first * size, bits, bytes);
 }
@@ -148,26 +156,28 @@ Cons32DeviceStatus g2_glyph_load(uint32_t first, const uint8_t *bits, uint32_t b
 /* The reads work in either mode (Stage 8 ruling K18). */
 Cons32DeviceStatus g2_glyph_read(uint32_t offset, uint8_t *bytes, uint32_t length)
 {
+    Cons32DeviceStatus status = g2_access();
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     if (offset > CONS32_GLYPH_RAM_BYTES || length > CONS32_GLYPH_RAM_BYTES - offset ||
         !g2_byte_buffer(bytes, length)) {
         return CONS32_DEVICE_INVALID;
-    }
-    Cons32DeviceStatus status = g2_access();
-    if (status != CONS32_DEVICE_OK) {
-        return status;
     }
     return g2_copy_bytes(bytes, CONS32_GLYPH_RAM + offset, length);
 }
 
 Cons32DeviceStatus g2_font_read(uint32_t first, uint8_t *rows, uint32_t glyphs)
 {
+    Cons32DeviceStatus status = g2_access();
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     if (first >= FONT_GLYPHS || glyphs > FONT_GLYPHS - first ||
         !g2_byte_buffer(rows, glyphs * FONT_GLYPH_BYTES)) {
         return CONS32_DEVICE_INVALID;
-    }
-    Cons32DeviceStatus status = g2_access();
-    if (status != CONS32_DEVICE_OK) {
-        return status;
     }
     return g2_copy_bytes(rows, CONS32_FONT_RAM + first * FONT_GLYPH_BYTES,
                          glyphs * FONT_GLYPH_BYTES);

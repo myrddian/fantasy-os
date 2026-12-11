@@ -24,17 +24,21 @@ static void region_write(uint32_t index, uint32_t origin, uint32_t size, uint32_
 }
 
 /* Region 0 covers the 1024 x 768 screen and the others are off, as LIBGFX v1's open and close
- * leave the table. */
-void g2_regions_reset(void)
+ * leave the table. One call writes the 16 words of regions 4 x group to 4 x group + 3. */
+void g2_regions_reset(uint32_t group)
 {
-    region_write(0, 0, CONS32_PACK_XY(1024, 768), 0, 0);
-    for (uint32_t index = 1; index < CONS32_REGION_COUNT; index++) {
-        region_write(index, 0, 0, 0, 0);
+    for (uint32_t index = 4u * group; index < 4u * group + 4u; index++) {
+        region_write(index, 0, index == 0 ? CONS32_PACK_XY(1024, 768) : 0, 0, 0);
     }
 }
 
 Cons32DeviceStatus g2_present(const Cons32G2Present *p)
 {
+    Cons32DeviceStatus status = g2_access();
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     if (!g2_word_buffer(p, sizeof(*p))) {
         return CONS32_DEVICE_INVALID;
     }
@@ -42,7 +46,6 @@ Cons32DeviceStatus g2_present(const Cons32G2Present *p)
     if (value.control > PRESENT_CONTROL_LIMIT || value.key > KEY_LIMIT) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status;
     uint32_t enabled = g2_guard_begin(&status);
     if (status == CONS32_DEVICE_OK) {
         *CONS32_PRESENT_ORIGIN = value.origin;
@@ -70,10 +73,14 @@ static bool region_valid(const Cons32G2Region *r)
 
 Cons32DeviceStatus g2_region_set(uint32_t index, const Cons32G2Region *r)
 {
+    Cons32DeviceStatus status = g2_access();
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     if (index >= CONS32_REGION_COUNT || !g2_word_buffer(r, sizeof(*r)) || !region_valid(r)) {
         return CONS32_DEVICE_INVALID;
     }
-    Cons32DeviceStatus status;
     uint32_t enabled = g2_guard_begin(&status);
     if (status == CONS32_DEVICE_OK) {
         region_write(index, CONS32_PACK_XY(r->x, r->y), CONS32_PACK_XY(r->w, r->h),

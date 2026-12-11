@@ -13,8 +13,10 @@
 /* What the twins of identity_display (plan ruling N4) both show: display_g1.c through LIBGFX on
  * a V1 machine and display_g2.c through LIBG2 on a V2 machine. Each raster is colour 0, so
  * what the checkpoints compare is the palette, the glyph plane over it, the region table, the
- * presentation registers and the Display Copper. The key is an index the raster does not hold,
- * so no scene pixel is shown on either machine. */
+ * presentation registers and the Display Copper. The key is 0, the raster's colour, so the
+ * window shows the scene, whose pixels are 0 on both machines, through scene palette entry 0
+ * wherever the glyph plane lets the raster through. A region's source or scroll changes no pixel
+ * of a raster of one colour, so the probe checks the region registers instead. */
 
 #define TWIN_ENTRIES 256u
 #define TWIN_GLYPHS 16u

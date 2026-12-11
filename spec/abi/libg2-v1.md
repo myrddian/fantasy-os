@@ -317,8 +317,8 @@ library's own, over the same addresses LIBGFX's shared code uses.
   `g2_copper_commit` may wait more than one blank, and with interrupts off returns BUSY.
 - There is no scene Copper call. Row effects on a scene are `ROWTAB` in raw list mode.
 - **Arguments and checks.** Every call tests the session first, as [the epoch](#holds-and-the-epoch)
-  says, and checks its arguments before it writes anything: a call that returns INVALID has
-  written nothing. Each run of at most 16 words, or 64 bytes of glyph RAM or Font RAM, is one
+  says (INVALID without the caller's session, CONFLICT or LOST), and then checks its arguments
+  before it writes anything: a call that returns INVALID has written nothing. Each run of at most 16 words, or 64 bytes of glyph RAM or Font RAM, is one
   [guarded span](#guarded-spans), reads included, so a call that loses the screen part way
   returns CONFLICT or LOST with the runs before it written.
   - `g2_palette_set` and `g2_palette_get` take `which` 0 or 1, `first` 0 to 255 and `count`

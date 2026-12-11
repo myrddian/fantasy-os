@@ -26,6 +26,11 @@ static bool range_valid(uint32_t which, uint32_t first, const uint32_t *rgb, uin
 Cons32DeviceStatus g2_palette_set(uint32_t which, uint32_t first, const uint32_t *rgb,
                                   uint32_t count)
 {
+    Cons32DeviceStatus status = g2_access();
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     if (!range_valid(which, first, rgb, count)) {
         return CONS32_DEVICE_INVALID;
     }
@@ -34,21 +39,18 @@ Cons32DeviceStatus g2_palette_set(uint32_t which, uint32_t first, const uint32_t
             return CONS32_DEVICE_INVALID;
         }
     }
-    Cons32DeviceStatus status = g2_access();
-    if (status != CONS32_DEVICE_OK) {
-        return status;
-    }
     return g2_copy_words(palette_at(which, first), rgb, count);
 }
 
 Cons32DeviceStatus g2_palette_get(uint32_t which, uint32_t first, uint32_t *rgb, uint32_t count)
 {
-    if (!range_valid(which, first, rgb, count)) {
-        return CONS32_DEVICE_INVALID;
-    }
     Cons32DeviceStatus status = g2_access();
+
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (!range_valid(which, first, rgb, count)) {
+        return CONS32_DEVICE_INVALID;
     }
     return g2_copy_words(rgb, palette_at(which, first), count);
 }

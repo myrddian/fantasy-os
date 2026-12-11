@@ -36,9 +36,25 @@ static void display_keep(void)
     g2_state.glyph[2] = *CONS32_GLYPH_ORIGIN;
 }
 
+/* The region table reset, a guarded span for each 16 words: at the close one that tests
+ * ownership alone, at the open one that tests the session's epoch too. */
+static Cons32DeviceStatus regions_reset(bool closing)
+{
+    Cons32DeviceStatus status = CONS32_DEVICE_OK;
+
+    for (uint32_t group = 0; group < G2_REGION_GROUPS && status == CONS32_DEVICE_OK; group++) {
+        uint32_t enabled = closing ? g2_guard_owned(&status) : g2_guard_begin(&status);
+        if (status == CONS32_DEVICE_OK) {
+            g2_regions_reset(group);
+        }
+        g2_guard_end(enabled);
+    }
+    return status;
+}
+
 /* GRAPHICS_RELEASE stops the device and discards a commit that has not started; the glyph plane
- * goes off, the region table is reset and the display controls are put back, as LIBGFX v1's
- * close leaves them. The caller holds a guarded span. */
+ * goes off and the display controls are put back, as LIBGFX v1's close leaves them. The caller
+ * holds a guarded span. */
 static void display_release(void)
 {
     *CONS32_GRAPHICS_RELEASE = 1;
@@ -48,7 +64,6 @@ static void display_release(void)
     *CONS32_PRESENT_CLIP_SIZE = g2_state.saved[5];
     *CONS32_PRESENT_KEY = g2_state.saved[6];
     *CONS32_GLYPH_CONTROL = 0;
-    g2_regions_reset();
     *CONS32_VIDEO_RASTER = g2_state.saved[1];
     *CONS32_MODE = g2_state.saved[0];
 }
@@ -60,6 +75,9 @@ static void session_end(void)
     uint32_t enabled;
     Cons32DeviceStatus status;
 
+    /* The regions go first: without GraphicsOwned, the release below ends ownership (N6). A
+     * lent session fails these spans and the next one alike. */
+    (void)regions_reset(true);
     enabled = g2_guard_owned(&status);
     if (status == CONS32_DEVICE_OK) {
         display_release();
@@ -88,6 +106,9 @@ static Cons32DeviceStatus bind(void)
     if (status == CONS32_DEVICE_OK) {
         status = gfx2_idle();
     }
+    if (status == CONS32_DEVICE_OK) {
+        status = regions_reset(false);
+    }
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
@@ -97,7 +118,6 @@ static Cons32DeviceStatus bind(void)
         *CONS32_MODE = g2_state.display_mode;
         *CONS32_PRESENT_CONTROL = 0;
         *CONS32_GLYPH_CONTROL = 0;
-        g2_regions_reset();
         display_keep();
         g2_bind_frame();
     }

@@ -99,6 +99,7 @@ static int32_t glyphs(void)
     OK(g2_glyph_cells(100u, 2u, cells, 28u));
     CHECK(GLYPH_MAP[2u * 128u + 100u] == cells[0] && GLYPH_MAP[2u * 128u + 127u] == cells[27]);
     CHECK(g2_glyph_cells(100u, 2u, cells, 29u) == CONS32_DEVICE_INVALID);
+    CHECK(g2_glyph_cells(0, 0, NULL, 0) == CONS32_DEVICE_INVALID);
     OK(g2_glyph_rows(1u, 10u, cells, 20u, 18u, 2u));
     CHECK(GLYPH_MAP[10u * 128u + 1u] == cells[0] && GLYPH_MAP[11u * 128u + 18u] == cells[37]);
     OK(g2_glyph_move(50u, 11u, 1u, 10u, 18u, 2u));
@@ -130,8 +131,8 @@ static int32_t reads(void)
     return 0;
 }
 
-/* lent: with RASTER changed by another owner (plan ruling N6), every call is CONFLICT and
- * writes nothing; with RASTER back the calls work again. */
+/* lent: with RASTER changed by another owner (plan ruling N6), every call is CONFLICT, before
+ * its arguments are checked, and writes nothing; with RASTER back the calls work again. */
 static int32_t lent(void)
 {
     uint32_t entry = RASTER_PALETTE[9];
@@ -141,6 +142,7 @@ static int32_t lent(void)
     *RASTER_REGISTER = 0;
     CHECK(g2_palette_set(0, 9u, &one, 1u) == CONS32_DEVICE_CONFLICT && RASTER_PALETTE[9] == entry);
     CHECK(g2_region_set(0, &r) == CONS32_DEVICE_CONFLICT);
+    CHECK(g2_palette_set(2u, 0, &one, 1u) == CONS32_DEVICE_CONFLICT);
     CHECK(g2_glyph_read(0, (uint8_t *)&one, 4u) == CONS32_DEVICE_CONFLICT);
     *RASTER_REGISTER = 1u;
     OK(g2_palette_set(0, 9u, &one, 1u));

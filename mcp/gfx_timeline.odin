@@ -183,10 +183,10 @@ call_gfx_timeline :: proc(system: ^machine.Machine, call: Reply, name: string, a
 	}
 	out: strings.Builder
 	defer strings.builder_destroy(&out)
-	if _, _, present := machine.gfx_timeline(system, request.set, 0, nil); !present {
-		return tool_error(call, absent_set_message(request.set))
-	}
 	if detail {
+		if _, _, present := machine.gfx_timeline(system, request.set, 0, nil); !present {
+			return tool_error(call, absent_set_message(request.set))
+		}
 		spans := make([]machine.Gfx_Timeline_Span, request.count)
 		defer delete(spans)
 		total, written, _ := machine.gfx_timeline_detail(system, request.set, request.event, request.first, spans)

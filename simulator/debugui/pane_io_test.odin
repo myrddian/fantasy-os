@@ -229,6 +229,67 @@ pane_v1_has_no_timeline :: proc(t: ^testing.T) {
 	}
 }
 
+@(test)
+timeline_lines_exact :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system, config = machine.V2_MIN_CONFIG)) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := debugview.make_view(&system)
+	defer debugview.destroy(&v)
+	zero, _ := debugview.gfx_timeline_brief(&v)
+	lines, count := gfx2_timeline_lines(zero)
+	testing.expect_value(t, count, 2)
+	testing.expect_value(t, lines[0], "TIME  C 4161  base 64  commands 1  memory 4096+0  events 4")
+	testing.expect(t, strings.has_prefix(lines[1], "TIME  top #1 END @0 band -  1 edges"), lines[1])
+
+	// A hand-built brief: the cursor in each kind of event.
+	frame := machine.Gfx_Timeline_Event{0, 64, 0, 0, 0, 0xFFFF_FFFF, 0, 0}
+	latency := machine.Gfx_Timeline_Event{161, 4096, 3, 0, 0, 0xFFFF_FFFF, 0, 0}
+	transfer := machine.Gfx_Timeline_Event{4257, 5, 4, 0, 0, 0xFFFF_FFFF, 0, 0}
+	cases := [?]struct {
+		event:   machine.Gfx_Timeline_Event,
+		ordinal: int,
+		cursor:  u32,
+		line:    string,
+	}{
+		{frame, 0, 10, "TIME  now 10/4262 (modelled)  #0 FRAME_BASE @- band - +10"},
+		{latency, 2, 200, "TIME  now 200/4262 (modelled)  #2 MEM_LATENCY @- band - +39"},
+		{transfer, 3, 4259, "TIME  now 4259/4262 (modelled)  #3 MEM_TRANSFER @- band - +2"},
+	}
+	for c in cases {
+		b := debugview.Gfx_Timeline_Brief{}
+		b.summary.cost, b.summary.cursor = 4262, c.cursor
+		b.now, b.now_ordinal = c.event, c.ordinal
+		got, n := gfx2_timeline_lines(b)
+		testing.expect_value(t, n, 2)
+		testing.expect_value(t, got[1], c.line)
+	}
+}
+
+@(test)
+timeline_now_line_exact :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/graphics-v2-fill.c32n", config = machine.V2_MIN_CONFIG) {
+		return
+	}
+	for _ in 0 ..< 600_000 {
+		state, _ := machine.inspect_gfx2(&b.system)
+		if state.frame_state == 1 && state.frame_remaining <= 4262 - 100 {
+			break
+		}
+		machine.run_clocks(&b.system, 1)
+	}
+	brief, _ := debugview.gfx_timeline_brief(&b.view)
+	lines, count := gfx2_timeline_lines(brief)
+	testing.expect_value(t, count, 4)
+	testing.expect_value(t, lines[1], "TIME  now 100/4262 (modelled)  #1 FILL @0 band - +36")
+}
+
 // SPDX-FileCopyrightText: 2026 Enzo Reyes
 // SPDX-License-Identifier: GPL-3.0-or-later
 

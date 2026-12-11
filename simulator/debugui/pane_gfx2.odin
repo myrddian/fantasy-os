@@ -46,9 +46,14 @@ gfx2_timeline_lines :: proc(b: debugview.Gfx_Timeline_Brief) -> (lines: [5]strin
 	count = 1
 	if event, has := b.now.?; has {
 		cursor, _ := s.cursor.?
-		lines[count] = fmt.tprintf("TIME  now %d/%d (modelled)  #%d %s @%d band %s +%d",
-			cursor, s.cost, b.now_ordinal, machine.gfx_opcode_name(event.header >> 24), event.index,
-			band(event.band), cursor - event.start)
+		name := machine.EVENT_KINDS[event.kind % len(machine.EVENT_KINDS)]
+		place := "@-"
+		if event.kind == 1 || event.kind == 2 {
+			name = machine.gfx_opcode_name(event.header >> 24)
+			place = fmt.tprintf("@%d", event.index)
+		}
+		lines[count] = fmt.tprintf("TIME  now %d/%d (modelled)  #%d %s %s band %s +%d",
+			cursor, s.cost, b.now_ordinal, name, place, band(event.band), cursor - event.start)
 		count += 1
 	}
 	for i in 0 ..< b.top_count {

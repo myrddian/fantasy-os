@@ -30,7 +30,7 @@ list_desktop_tools :: proc(call: Reply, shared: []Tool, empty: Schema, cursor: s
 	tools: [TOOL_COUNT + 4]Tool
 	count := 0
 	for tool in shared {
-		if desktop_shared_tool(tool.name) {
+		if desktop_shared_tool(tool.name) && !gfx_timeline_tool(tool.name) {
 			tools[count] = tool
 			count += 1
 		}
@@ -41,8 +41,15 @@ list_desktop_tools :: proc(call: Reply, shared: []Tool, empty: Schema, cursor: s
 		{"machine_resume", "Continue the live desktop at its normal frame rate.", empty},
 		{"step_native", "Advance to the next native dispatch edge and leave the desktop paused.", empty},
 	}
-	copy(tools[count:], controls[:])
-	return tools_page(call, tools[:count + len(controls)], cursor)
+	count += copy(tools[count:], controls[:])
+	// Listed last so the first page stays within the 8 KiB reply the workspace test bounds.
+	for tool in shared {
+		if gfx_timeline_tool(tool.name) {
+			tools[count] = tool
+			count += 1
+		}
+	}
+	return tools_page(call, tools[:count], cursor)
 }
 
 call_desktop_tool :: proc(

@@ -11,7 +11,7 @@ import "core:strings"
 import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 
-IO_ROWS :: 18
+IO_ROWS :: 23
 
 pane_io :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 	visible := pane_rows(body)
@@ -20,7 +20,13 @@ pane_io :: proc(ui: ^Ui, v: ^debugview.Debug_View, body: Rect) {
 		return
 	}
 	lines: [IO_ROWS + machine.SEQUENCER_CHANNELS]string
-	io, count := io_lines(debugview.io_state(v))
+	state := debugview.io_state(v)
+	brief: debugview.Gfx_Timeline_Brief
+	has_brief := false
+	if _, is_v2 := state.video.v2.?; is_v2 {
+		brief, has_brief = debugview.gfx_timeline_brief(v)
+	}
+	io, count := io_lines(state, brief, has_brief)
 	copy(lines[:count], io[:count])
 	if channels, available := debugview.sequencer_state(v); available {
 		for channel in channels {
@@ -74,7 +80,14 @@ add_line :: proc(out: ^Io_Lines, line: string) {
 }
 
 @(private = "file")
-io_lines :: proc(s: machine.IO_State) -> (lines: [IO_ROWS]string, count: int) {
+io_lines :: proc(
+	s: machine.IO_State,
+	brief: debugview.Gfx_Timeline_Brief,
+	has_brief: bool,
+) -> (
+	lines: [IO_ROWS]string,
+	count: int,
+) {
 	out: Io_Lines
 	io_head_lines(&out, s)
 	video := s.video
@@ -93,6 +106,12 @@ io_lines :: proc(s: machine.IO_State) -> (lines: [IO_ROWS]string, count: int) {
 		add_line(&out, copper_line("display", video.display_copper))
 		for line in gfx2_lines(v2) {
 			add_line(&out, line)
+		}
+		if has_brief {
+			time, time_count := gfx2_timeline_lines(brief)
+			for line in time[:time_count] {
+				add_line(&out, line)
+			}
 		}
 	} else {
 		add_line(&out, copper_line("scene", video.scene_copper))

@@ -6,6 +6,7 @@
 
 package debugview
 
+import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 // Snapshots of the CPU, the trap frame, memory, stacks and device state through the machine package.
@@ -86,6 +87,53 @@ backtrace :: proc(v: ^Debug_View) -> []Frame_Entry {
 		entries[index] = {frame, resolve(v, frame.return_address)}
 	}
 	return entries
+}
+
+// The frame timeline of the active set in brief (plan rulings F17 and F20): the summary, the
+// modelled "now" event while a frame runs, and the three costliest commands.
+Gfx_Timeline_Brief :: struct {
+	summary:     machine.Gfx_Timeline_Summary,
+	now:         Maybe(machine.Gfx_Timeline_Event),
+	now_ordinal: int,
+	top:         [3]machine.Gfx_Timeline_Event,
+	top_ordinal: [3]int,
+	top_count:   int,
+}
+
+// Reads the active set's events into a fixed buffer in context.temp_allocator. Changes nothing;
+// false on a V1 machine. top holds the longest COMMAND events, ties to the earlier one.
+gfx_timeline_brief :: proc(v: ^Debug_View) -> (brief: Gfx_Timeline_Brief, ok: bool) {
+	events := new([cpu.GFX_TIMELINE_EVENTS_MAX]machine.Gfx_Timeline_Event, context.temp_allocator)
+	summary, written, present := machine.gfx_timeline(v.machine, .Active, 0, events[:])
+	if !present {
+		return {}, false
+	}
+	brief.summary = summary
+	list := events[:written]
+	if cursor, has := summary.cursor.?; has {
+		if at := machine.gfx_timeline_event_at(list, cursor); at >= 0 {
+			brief.now, brief.now_ordinal = list[at], at
+		}
+	}
+	for event, ordinal in list {
+		if event.kind != 1 {
+			continue
+		}
+		slot := brief.top_count
+		for slot > 0 && event.duration > brief.top[slot - 1].duration {
+			slot -= 1
+		}
+		if slot >= len(brief.top) {
+			continue
+		}
+		end := min(brief.top_count, len(brief.top) - 1)
+		for at := end; at > slot; at -= 1 {
+			brief.top[at], brief.top_ordinal[at] = brief.top[at - 1], brief.top_ordinal[at - 1]
+		}
+		brief.top[slot], brief.top_ordinal[slot] = event, ordinal
+		brief.top_count = min(brief.top_count + 1, len(brief.top))
+	}
+	return brief, true
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

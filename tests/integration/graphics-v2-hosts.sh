@@ -180,7 +180,8 @@ cmp "$scratch/inspected" "$scratch/plain"
     n=3
     for call in '"video_inspect"' '"gfx_timeline"' '"gfx_timeline_detail","arguments":{"event":1}' \
         '"gfx_timeline_detail","arguments":{"event":2}' '"gfx_timeline","arguments":{"count":257}' \
-        '"gfx_timeline","arguments":{"set":"pending"}' '"video_inspect"'; do
+        '"gfx_timeline","arguments":{"set":"pending"}' '"video_inspect"' \
+        '"gfx_timeline_detail","arguments":{"set":"pending","event":0}'; do
         printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%s}}\n' "$n" "$call"
         n=$((n + 1))
     done
@@ -195,7 +196,8 @@ jq -e -s '
     ($r["6"].structuredContent.total == 0) and
     ($r["7"].isError == true and ($r["7"].content[0].text | contains("256"))) and
     ($r["8"].isError == true) and
-    ($r["9"].structuredContent == $r["3"].structuredContent)
+    ($r["9"].structuredContent == $r["3"].structuredContent) and
+    ($r["10"].isError == true and ($r["10"].content[0].text | contains("pending set is absent")))
 ' "$scratch/tl" > /dev/null
 
 # monitor_v2_timeline: the CSV exports, and the run itself is unchanged by asking for them.
@@ -216,7 +218,7 @@ if "$monitor" --graphics v2 --native "$fixture" --vblanks 4 --gfx-timeline-detai
     2> "$scratch/err"; then
     exit 1
 fi
-grep -q -- '--gfx-timeline-event' "$scratch/err"
+grep -q -- '--gfx-timeline-detail needs --gfx-timeline-event' "$scratch/err"
 # An ordinal outside the five events is an error that names the option, and writes no detail file.
 if "$monitor" --graphics v2 --native "$fixture" --vblanks 4 --gfx-timeline-event 9 \
     --gfx-timeline-detail "$scratch/e.csv" > /dev/null 2> "$scratch/err"; then

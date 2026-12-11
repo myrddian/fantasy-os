@@ -165,6 +165,13 @@ write_detail_json :: proc(out: ^strings.Builder, total, first: int, spans: []mac
 	strings.write_string(out, "]}")
 }
 
+absent_set_message :: proc(set: machine.Gfx_Set) -> string {
+	if set == .Pending {
+		return "The pending set is absent: it exists only while a commit is validating or pending"
+	}
+	return "The set is absent"
+}
+
 call_gfx_timeline :: proc(system: ^machine.Machine, call: Reply, name: string, arguments: json.Object) -> bool {
 	detail := name == "gfx_timeline_detail"
 	request, message := timeline_request(arguments, detail)
@@ -176,6 +183,9 @@ call_gfx_timeline :: proc(system: ^machine.Machine, call: Reply, name: string, a
 	}
 	out: strings.Builder
 	defer strings.builder_destroy(&out)
+	if _, _, present := machine.gfx_timeline(system, request.set, 0, nil); !present {
+		return tool_error(call, absent_set_message(request.set))
+	}
 	if detail {
 		spans := make([]machine.Gfx_Timeline_Span, request.count)
 		defer delete(spans)
@@ -187,7 +197,7 @@ call_gfx_timeline :: proc(system: ^machine.Machine, call: Reply, name: string, a
 	defer delete(events)
 	summary, written, ok := machine.gfx_timeline(system, request.set, request.first, events)
 	if !ok {
-		return tool_error(call, "The set is absent: a pending set exists only while a commit is validating or pending")
+		return tool_error(call, absent_set_message(request.set))
 	}
 	write_timeline_json(&out, summary, request.first, events[:written])
 	return structured_reply(call, strings.to_string(out))

@@ -170,6 +170,65 @@ io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
 	testing.expect(t, slice.equal(debugged_rgb[:3], color[:]))
 }
 
+@(test)
+pane_v2_has_timeline :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/graphics-v2-fill.c32n", config = machine.V2_MIN_CONFIG) {
+		return
+	}
+	testing.expect_value(t, debugview.advance(&b.view, 1_066_667), debugview.Stop.Budget)
+	debugview.pause(&b.view)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+	rows := pane_text(&b, .IO)
+	first, last, bus := -1, -1, -1
+	for line, row in rows {
+		if strings.has_prefix(line, "TIME  ") {
+			first = row if first < 0 else first
+			last = row
+		}
+		if strings.has_prefix(line, "BUS") {
+			bus = row
+		}
+	}
+	testing.expect(t, first > 0 && strings.has_prefix(rows[first - 1], "UPLOAD"))
+	testing.expect(t, last + 1 == bus)
+	expect_row(t, rows, "TIME  C 4262  base 64  commands ")
+	expect_row(t, rows, "TIME  top #1 FILL @0 band -  97 edges  2%")
+}
+
+@(test)
+pane_timeline_neutral :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/graphics-v2-fill.c32n", config = machine.V2_MIN_CONFIG) {
+		return
+	}
+	testing.expect_value(t, debugview.advance(&b.view, 1_066_667), debugview.Stop.Budget)
+	debugview.pause(&b.view)
+	before := slice.clone(b.system.devices)
+	defer delete(before)
+	for _ in 0 ..< 60 {
+		run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+		free_all(context.temp_allocator)
+	}
+	testing.expect(t, slice.equal(before, b.system.devices))
+}
+
+@(test)
+pane_v1_has_no_timeline :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, fixture("push")) {
+		return
+	}
+	debugview.pause(&b.view)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+	for line in pane_text(&b, .IO) {
+		testing.expect(t, !strings.has_prefix(line, "TIME  "))
+	}
+}
+
 // SPDX-FileCopyrightText: 2026 Enzo Reyes
 // SPDX-License-Identifier: GPL-3.0-or-later
 

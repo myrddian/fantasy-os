@@ -7,6 +7,7 @@
 package debugui
 
 import "core:fmt"
+import "cons32:simulator/debugview"
 import "cons32:simulator/machine"
 
 // The Graphics V2 lines of the I/O pane (Stage 6, Task 5). They come from the state the machine
@@ -30,6 +31,35 @@ gfx2_lines :: proc(g: machine.Gfx2_State) -> [4]string {
 		fmt.tprintf("UPLOAD %s  level %d  left %d  refused %d",
 			uploads[g.upload_state % 3], g.upload_level, g.upload_remaining, g.upload_refusals),
 	}
+}
+
+// The TIME lines (plan ruling F20): the split of C, the modelled cursor with its event, and the
+// costliest commands. Edges are the cost model's, not physical time.
+@(private)
+gfx2_timeline_lines :: proc(b: debugview.Gfx_Timeline_Brief) -> (lines: [5]string, count: int) {
+	band :: proc(word: u32) -> string {
+		return "-" if word == 0xFFFF_FFFF else fmt.tprintf("%d", word)
+	}
+	s := b.summary
+	lines[0] = fmt.tprintf("TIME  C %d  base 64  commands %d  memory 4096+%d  events %d",
+		s.cost, s.command_edges, s.memory_edges - 4096, s.events)
+	count = 1
+	if event, has := b.now.?; has {
+		cursor, _ := s.cursor.?
+		lines[count] = fmt.tprintf("TIME  now %d/%d (modelled)  #%d %s @%d band %s +%d",
+			cursor, s.cost, b.now_ordinal, machine.gfx_opcode_name(event.header >> 24), event.index,
+			band(event.band), cursor - event.start)
+		count += 1
+	}
+	for i in 0 ..< b.top_count {
+		event := b.top[i]
+		percent := u64(event.duration) * 100 / u64(max(s.cost, 1))
+		lines[count] = fmt.tprintf("TIME  top #%d %s @%d band %s  %d edges  %d%%",
+			b.top_ordinal[i], machine.gfx_opcode_name(event.header >> 24), event.index, band(event.band),
+			event.duration, percent)
+		count += 1
+	}
+	return
 }
 
 // The bus contract and refresh signals; present on both devices (contract 8 is V1).

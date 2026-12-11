@@ -41,6 +41,14 @@ DEVICE_V2_BASE_BYTES :: V2_VIDEO_OFFSET + 183680
 // The words cons32_gfx_frame writes.
 GFX_FRAME_WORDS :: 16
 
+// The frame timeline of ABI v22 (Inspection): a summary of 8 words, events of 8 words and spans
+// of 4 words. The maxima are the largest counts one set can give.
+GFX_TIMELINE_SUMMARY_WORDS :: 8
+GFX_TIMELINE_EVENT_WORDS :: 8
+GFX_TIMELINE_EVENTS_MAX :: 4099
+GFX_TIMELINE_SPAN_WORDS :: 4
+GFX_TIMELINE_SPANS_MAX :: 263170
+
 foreign cons32 {
 	// The size of the device array for a configuration, or 0 when it is not valid. The four sizes
 	// are zero for GRAPHICS_V1.
@@ -55,6 +63,14 @@ foreign cons32 {
 	// 3 and 4 the band buffers, 8-13 the working, pending and active list and descriptor banks.
 	cons32_gfx_read          :: proc "c" (state: ^u8, space, address: u32, bytes: ^u8, count: u32) -> u32 ---
 	cons32_gfx_frame         :: proc "c" (state: ^u8, words: ^[GFX_FRAME_WORDS]u32) -> u32 ---
+	// Set 8 working, 10 pending, 12 active. Return the total count and write one window of it;
+	// words may be nil when capacity is 0. Both return 0 on a V1 array.
+	cons32_gfx_timeline      :: proc "c" (
+		state: ^u8, set, first: u32, words: [^]u32, capacity: u32, summary: ^[GFX_TIMELINE_SUMMARY_WORDS]u32,
+	) -> u32 ---
+	cons32_gfx_timeline_detail :: proc "c" (
+		state: ^u8, set, event, first: u32, words: [^]u32, capacity: u32,
+	) -> u32 ---
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

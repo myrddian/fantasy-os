@@ -335,8 +335,8 @@ uint32_t cons32_gfx_timeline_detail(const uint8_t *state, uint32_t set, uint32_t
   CPU and device pair before it replaces a running machine's state.
 - The Odin bindings add `GRAPHICS_V1`, `GRAPHICS_V2`, `DEVICE_V2_BASE_BYTES`,
   `CPU_SNAPSHOT_WORDS` = 6,024, the four procedures of [Creating a machine](#creating-a-machine),
-  `cons32_gfx_read`, `cons32_gfx_frame`, `cons32_gfx_timeline` with its three
-  `CONS32_GFX_TIMELINE_*` constants, and the four signals. `DEVICE_BYTES` keeps its v21 value
+  `cons32_gfx_read`, `cons32_gfx_frame`, `cons32_gfx_timeline` and
+  `cons32_gfx_timeline_detail` with their `GFX_TIMELINE_*` constants, and the four signals. `DEVICE_BYTES` keeps its v21 value
   and names the V1 size.
 - A host built for v21 is not compatible: its CPU snapshot buffer is too small. It must be rebuilt
   even if it creates only V1 machines.

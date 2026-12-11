@@ -36,25 +36,18 @@ bool gfx_routing(uint32_t status)
            *CONS32_RASTER_BUFFER_CONTROL == gfx_state.route && (status & 3u) == gfx_state.route;
 }
 
-/* A V2 machine has no Blitter state: its transfers run inside frames. */
+/* Only the V1 driver asks: a V2 machine has no Blitter state, and its transfers run inside
+ * frames. */
 bool gfx_blitter_busy(void)
 {
-    if (GFX_V2()) {
-        return false;
-    }
     return (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0;
 }
 
-/* The caller holds IE off through the batch. A latched routing change is possible only
- * if the requested and active modes differ. An outstanding flip can still retire. A pane
- * session's raster is a surface in RAM, which no routing or flip changes. */
+/* The V1 driver's route. The caller holds IE off through the batch. A latched routing change is
+ * possible only if the requested and active modes differ. An outstanding flip can still retire.
+ * A session that is not the V1 driver's asks GFX_CURRENT instead, which never comes here. */
 bool gfx_epoch_current(void)
 {
-    /* One test keeps the V1 driver's path as short as it was: a pane session binds no driver,
-     * and the V2 driver has its own check (v2_session.c). */
-    if (gfx_state.driver != CONS32_GFX_DRIVER_V1) {
-        return gfx_state.pane || (GFX_V2() && gfx2_route_current());
-    }
     uint32_t raster = gfx_state.raster;
     uint32_t route = gfx_state.route;
     const volatile uint32_t *flips = raster ? CONS32_RASTER_FLIPS_1024 : CONS32_RASTER_FLIPS_640;
@@ -69,11 +62,11 @@ bool gfx_epoch_current(void)
 }
 
 /* A pane session draws in RAM without the Blitter, so it never waits for it, and the V2 driver's
- * transfers wait inside frames: for both, only the display can be lost. */
+ * transfers wait inside frames (detached.c). */
 Cons32DeviceStatus gfx_guard(bool blit)
 {
-    if (gfx_state.driver != CONS32_GFX_DRIVER_V1) {
-        return gfx_epoch_current() ? CONS32_DEVICE_OK : CONS32_DEVICE_CONFLICT;
+    if (gfx_state.detached) {
+        return gfx_detached_guard();
     }
     if (!gfx_epoch_current()) {
         return CONS32_DEVICE_CONFLICT;

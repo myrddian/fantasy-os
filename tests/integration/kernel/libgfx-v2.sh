@@ -91,7 +91,7 @@ jq -e -s 'map(select(.id == 2009))[0].result.structuredContent |
     .device == 2 and .v2.control == 1 and .v2.frame_state == 0 and .v2.commit_refusals == 0' \
     "$out" >/dev/null ||
     fail "video state after the session probe: $(jq -s -c 'map(select(.id == 2009))[0].result.structuredContent.v2' "$out")"
-echo "libgfx v2: sessions, the batch, the window surface and the unported calls' refusals passed"
+echo "libgfx v2: sessions, the batch, the window surface, the calls and the shared code passed"
 
 ROW='{"x":0,"y":0,"w":64,"h":1,"layer":"raster"}'
 row() {
@@ -131,7 +131,7 @@ echo "libgfx v2: the working set, commit span, fences and frame calls passed"
 # pane_binds_nothing: the pane suite, unedited, on the V2 machine.
 # The V1 suite's probes for the calls the V2 driver has. A later task adds its probe's name here
 # when it ports the calls (ruling L5 guards the V1 pixel and register reads inside each probe).
-LIBGFX_PROBES='sessions fills' sh "$(dirname "$0")/libgfx.sh" "$mcp" "$kernel" "$disk_tool" \
+LIBGFX_PROBES='sessions fills lines blits' sh "$(dirname "$0")/libgfx.sh" "$mcp" "$kernel" "$disk_tool" \
     "$system_img" "$library" "$probe"
 
 sh "$(dirname "$0")/libgfx_pane.sh" "$mcp" "$kernel" "$disk_tool" "$system_img" "$pane"

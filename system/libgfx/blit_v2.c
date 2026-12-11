@@ -173,9 +173,6 @@ Cons32DeviceStatus gfx_expand(int32_t x, int32_t y, uint32_t handle, uint32_t w,
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
-    if (GFX_V2()) {
-        return GFX2_UNPORTED;
-    }
     GfxExpand e;
     if (!gfx_expand_resolve(x, y, handle, w, h, fg, bg, &e)) {
         return CONS32_DEVICE_INVALID;
@@ -183,7 +180,10 @@ Cons32DeviceStatus gfx_expand(int32_t x, int32_t y, uint32_t handle, uint32_t w,
     if (gfx_empty(&e.box)) {
         return CONS32_DEVICE_OK;
     }
-    if (gfx_state.pane) {
+    if (gfx_state.detached) {
+        if (!gfx_state.pane) {
+            return gfx2_expand(&e, x, y, w, h);
+        }
         gfx_pane_mark(&e.box); /* a pane has no Blitter, so the CPU expands */
     }
     return gfx_expand_hardware(&e) ? expand_buffered(&e) : expand_scalar(&e);

@@ -58,6 +58,10 @@ Cons32DeviceStatus gfx2_commit_start(uint32_t part, uint32_t flip, uint32_t *sta
         CONS32_GFX2_COMMIT_STATE(*CONS32_GFX2_STATUS) == CONS32_GFX2_COMMIT_VALIDATING) {
         status = CONS32_DEVICE_BUSY;
     }
+    /* The driver's uploads have drained, so the device never defers one of its frames. */
+    if (status == CONS32_DEVICE_OK) {
+        status = gfx2_uploads_drained();
+    }
     if (status == CONS32_DEVICE_OK) {
         disarm_started();
         *stamp = arm(part, flip);

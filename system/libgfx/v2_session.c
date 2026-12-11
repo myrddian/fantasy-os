@@ -149,7 +149,9 @@ static void session_opened(void)
 Cons32DeviceStatus gfx2_open(uint32_t mode)
 {
     *CONS32_GRAPHICS_RELEASE = 1;
+    gfx_state.detached = true;
     gfx2_batch_reset();
+    gfx2_stage_reset();
     gfx2_sync_reset();
     gfx_state.job.index = mode;
     return gfx_waiting(CONS32_GFX_WAIT_NONE);
@@ -193,6 +195,7 @@ static void release(void)
     gfx_irq_restore(enabled);
     gfx_state.owner = 0;
     gfx_state.driver = 0;
+    gfx_state.detached = false;
 }
 
 Cons32DeviceStatus gfx2_close(void)

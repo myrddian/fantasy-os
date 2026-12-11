@@ -14,11 +14,14 @@
  * 47580000 + n over the binary mailbox, which the kernel does not use, and sleeps a frame at a
  * time until the host answers with the same word. The host composes the screen while the program
  * waits, so nothing is drawn past the checkpoint. Bit 16 of an answer is a test flag that the
- * harness sets only with --skew-second; it is ignored in the match and returned to the caller. */
+ * harness sets only with --skew-second; it is ignored in the match and returned to the caller.
+ * Bit 15 of a checkpoint's word tells the harness that the picture may be of one colour, which it
+ * otherwise takes for drawing that never reached the display and refuses to compare. */
 
 #define GFX_CHECKPOINT_BASE 0x47580000u
 #define GFX_CHECKPOINT_END 0x4758FFFFu
 #define GFX_CHECKPOINT_SKEW 0x00010000u
+#define GFX_CHECKPOINT_UNIFORM 0x00008000u
 
 /* Sends word and returns the host's answer to it, flags included. Other words are discarded. */
 static uint32_t gfx_checkpoint_word(uint32_t word)
@@ -35,12 +38,21 @@ static uint32_t gfx_checkpoint_word(uint32_t word)
     }
 }
 
-/* Checkpoint n, from 1 to 65,534. Returns 1 when the answer carried the skew flag, else 0. */
+/* Checkpoint n, from 1 to 32,766. Returns 1 when the answer carried the skew flag, else 0. */
 static int32_t gfx_checkpoint(uint32_t n)
 {
-    uint32_t answer = gfx_checkpoint_word(GFX_CHECKPOINT_BASE + (n & 0xFFFFu));
+    uint32_t answer = gfx_checkpoint_word(GFX_CHECKPOINT_BASE + (n & 0x7FFFu));
     return (answer & GFX_CHECKPOINT_SKEW) != 0 ? 1 : 0;
 }
+
+/* Checkpoint n over a picture that may be of one colour, for the programs that show one: they
+ * define GFX_CHECKPOINT_WITH_UNIFORM before they include this header. */
+#ifdef GFX_CHECKPOINT_WITH_UNIFORM
+static void gfx_checkpoint_uniform(uint32_t n)
+{
+    (void)gfx_checkpoint_word(GFX_CHECKPOINT_BASE + GFX_CHECKPOINT_UNIFORM + (n & 0x7FFFu));
+}
+#endif
 
 /* Tells the host that the program reached its last checkpoint. */
 static void gfx_checkpoints_end(void)

@@ -7,7 +7,8 @@
 # Usage: libgfx_identity.sh GFXDIFF MCP KERNEL DISK-TOOL SYSTEM-IMG GFXID-DIR PANE
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule) and the tests of its
 # harness, cons32-gfxdiff. GFXID-DIR holds the programs built from libgfx-identity/: shared, its
-# variants skew, fail, blank and early, drawing and batch. PANE is the pane suite's program.
+# variants skew, fail, blank, early and uniform, drawing, batch, transfers, lines and raster_copy.
+# PANE is the pane suite's program.
 set -eu
 
 gfxdiff=$1
@@ -80,24 +81,25 @@ diff_fails exit 'checkpoint 3: v1 posted 47580001, not 47580003' \
     --self "$kernel" "$scratch/fail.img" 4
 echo "libgfx identity: harness_counts passed"
 
-# v2_identity: the shared program on the oracle sizes. Until the V2 driver opens (ruling L12) the
-# V2 machine misses checkpoint 1 and the harness prints the program's refusal.
 # harness_guards: a page of one colour is not compared, on two V1 machines or on a V1 and a V2
-# one. A checkpoint posted before the V2 frame is published is compared once it is.
+# one, unless the program posts the checkpoint as one that may be uniform. A checkpoint posted
+# before the V2 frame is published is compared once it is.
 identity_disk blank
 identity_disk early
+identity_disk uniform
 diff_fails blank-self 'checkpoint 1: v1 frame is uniform, 000000' \
     --self "$kernel" "$scratch/blank.img" 5
 diff_fails blank 'checkpoint 1: v1 frame is uniform, 000000' "$kernel" "$scratch/blank.img" 5
+identical uniform-self --self "$kernel" "$scratch/uniform.img" 1
+identical uniform "$kernel" "$scratch/uniform.img" 1
 identical early "$kernel" "$scratch/early.img" 4
 echo "libgfx identity: harness_guards passed"
 
 # v2_identity: each program composes the same frames on the V1 machine and on the V2 machine with
 # the oracle sizes, and with the minimum sizes (ruling L4), which these programs do not strain.
-identity_disk drawing
-identity_disk batch
-for run in 'shared 4' 'drawing 8' 'batch 4'; do
+for run in 'shared 4' 'drawing 8' 'batch 4' 'transfers 10' 'lines 8' 'raster_copy 3'; do
     set -- $run
+    [ -f "$scratch/$1.img" ] || identity_disk "$1"
     identical "$1" "$kernel" "$scratch/$1.img" "$2"
     identical "$1-minimum" --minimum "$kernel" "$scratch/$1.img" "$2"
 done

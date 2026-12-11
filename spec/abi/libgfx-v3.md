@@ -83,14 +83,24 @@ therefore works in *batches* (*ruling G2*).
 A program that draws and then presents sees the V1 result. The model changes when the work is
 done, not what it does.
 
-**The step forms** (*ruling G13*). A `_begin` call never sleeps. `gfx_fill_begin` and
-`gfx_rect_begin` record their transfers and return `CONS32_DEVICE_OK` at once, as they do in a
-pane session. When the batch cannot take them yet, because the earlier flush has not started or
-the batch is full, they return `CONS32_DEVICE_PENDING` and `gfx_step` tries again.
-`gfx_open_begin`, `gfx_close_begin`, `gfx_present_begin` and `gfx_wait_frame_begin` are
-operations that `gfx_step` advances, with `CONS32_GFX_WAIT_FRAME` as their wait. A synchronous
-drawing call sleeps instead, and with interrupts off returns `CONS32_DEVICE_BUSY`, changing
-nothing.
+**The step forms** (*ruling G13*). A `_begin` call never sleeps. `gfx_fill_begin`,
+`gfx_rect_begin`, `gfx_line_begin` and `gfx_blit_begin` record their transfers and return
+`CONS32_DEVICE_OK` at once, as they do in a pane session. When the batch cannot take them yet,
+because the earlier flush has not started or the batch is full, they return
+`CONS32_DEVICE_PENDING` and `gfx_step` tries again. `gfx_open_begin`, `gfx_close_begin`,
+`gfx_present_begin` and `gfx_wait_frame_begin` are operations that `gfx_step` advances, with
+`CONS32_GFX_WAIT_FRAME` as their wait. A synchronous drawing call sleeps instead, and with
+interrupts off returns `CONS32_DEVICE_BUSY`, changing nothing.
+
+- **Whole or nothing.** A call records all of its transfers in one batch or none: the fills of an
+  outline, and with interrupts off every span of a `gfx_buffered_bands` call (*ruling G14*). A
+  call with more spans than a frame has transfer slots needs a wait between frames, so with
+  interrupts off it is always busy.
+- **A line the driver steps** ([the frame builder](libgfx-v3-frames.md#building-the-owner-part))
+  may take more transfers than a batch has left. Its operation then keeps what it has recorded
+  and goes on from there after the next frame starts, so no pixel is drawn twice. Once part of
+  it is recorded the call is no longer busy: with interrupts off it polls until it is done, as a
+  V1 call does.
 
 ## The calls under the V2 driver
 
@@ -103,7 +113,7 @@ those of v1 and v2 unless [What callers observe](#what-callers-observe) says oth
 | `gfx_close`, `gfx_close_begin` | Flushes, waits for publication, restores the saved presentation controls, writes GRAPHICS_RELEASE and leaves the device stopped |
 | `gfx_clip`, `gfx_blit_mode`, `gfx_damage_*`, `gfx_progress`, `gfx_cancel` | Library state, as v1 |
 | `gfx_fill`, `gfx_pixel`, `gfx_hline`, `gfx_vline` | One `FILL` transfer in the session's logic mode |
-| `gfx_rect` | Four `FILL` transfers that share no pixel, so each perimeter pixel is visited once |
+| `gfx_rect` | Up to four `FILL` transfers that share no pixel, so each perimeter pixel is visited once. A rectangle one row high or one column wide has fewer pieces, and so has one that the clip cuts |
 | `gfx_line` | One `LINE` transfer, clipped by its destination surface. It draws the [v11 line](../devices/mmio-v11.md#line), as every V1 path does |
 | `gfx_buffered_bands` | One `FILL` per clipped row span, in record order |
 | `gfx_blit`, `gfx_blit_key` | One `COPY` or `KEY` transfer between surfaces. A copy within one surface uses the V1 overlap order, so it keeps pre-copy values |
@@ -111,7 +121,7 @@ those of v1 and v2 unless [What callers observe](#what-callers-observe) says oth
 | `gfx_text`, `gfx_text_begin` | The string's glyph rows are packed into one 1-bit image in RAM, uploaded, and drawn with one `EXPAND`. In a logic mode other than replace, opaque text is a `FILL` of its box and then a transparent `EXPAND`, as in [raster text](libgfx-v2.md#raster-text) |
 | `gfx_font_reload` | Discards the driver's RAM copy of the font rows. A glyph's rows are copied from Font RAM on its first use after open or reload, as in v2 |
 | `gfx_bitmap_alloc`, `gfx_bitmap_free` | Allocates from, and returns to, the bitmap heap in VRAM. Handles, slots, generations and the stride rule are v1's |
-| `gfx_bitmap_upload`, `gfx_bitmap_upload_begin` | An upload to the bitmap's VRAM extent |
+| `gfx_bitmap_upload`, `gfx_bitmap_upload_begin` | An upload to the bitmap's VRAM extent. The stepped form takes its rows in the slices `gfx_progress` gives, as v1, and sends a chunk when its buffer is full |
 | `gfx_raster_copy` | An upload of the rows to a staging area, then one `COPY` to the raster in replace mode |
 | `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` | Entries are transfers, held apart from the batch and appended to it at submit, which flushes without waiting. See [the queue](#the-queue) |
 | `gfx_present`, `gfx_present_begin` | Flushes with the raster flip bit set and waits for publication |
@@ -188,6 +198,18 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
 16. **No pixel read-back.** No LIBGFX call reads raster or bitmap pixels, on either driver. The
     V2 device has no path from VRAM to RAM until the download window is specified, so none can be
     added before then.
+17. **The step forms of drawing end at once** (*ruling G13*). `gfx_fill_begin`, `gfx_rect_begin`,
+    `gfx_line_begin` and `gfx_blit_begin` return `CONS32_DEVICE_OK` when the call is recorded,
+    where the V1 driver returns `CONS32_DEVICE_PENDING` and draws in steps. No operation is then
+    admitted, so a `gfx_step` or `gfx_progress` that follows returns `CONS32_DEVICE_INVALID`, as
+    after any finished operation. A caller steps only while the last result was
+    `CONS32_DEVICE_PENDING`, which is correct under both drivers. The wait hint of a pending
+    drawing operation is `CONS32_GFX_WAIT_FRAME`, or `CONS32_GFX_WAIT_NONE` inside a commit's copy
+    window, never the Blitter's.
+18. **A stepped upload can end busy.** A step of `gfx_bitmap_upload_begin` that cannot send its
+    chunk, because the window is busy or a frame in flight locks the bitmap, ends the operation
+    with `CONS32_DEVICE_BUSY`, as item 7 states. The chunks sent before it stay, and the caller
+    begins the upload again.
 
 ### The queue
 
@@ -309,11 +331,12 @@ The upload calls above and the asset upload below share these rules.
   sleeps and tries again. Where it cannot sleep it returns `CONS32_DEVICE_BUSY`. Nothing of the
   chunk was written, and the caller repeats the call.
 - **Locked is a refusal.** A destination that a pending or running list references is refused by
-  the device at once. Under the driver's own frames this cannot last: the driver waits for the
-  frame to publish, after which the device is stopped and holds no lock, and tries again. With a
-  free-running [advanced list](#advanced-access) the lock never clears, and the call returns
-  `CONS32_GFX_REFUSED`. The caller uploads to a spare allocation and names it in its next commit.
-  The driver never waits on a lock that cannot clear.
+  the device at once. Under the driver's own frames this cannot last: the driver tries again
+  after each vertical blank, and the lock is gone at the latest when the frame in flight is
+  published and the device stops. With a free-running [advanced list](#advanced-access) the lock
+  never clears, and the call returns `CONS32_GFX_REFUSED`. The caller uploads to a spare
+  allocation and names it in its next commit. A session that has lost its display gets
+  `CONS32_DEVICE_CONFLICT`. The driver never waits on a lock that cannot clear.
 - **Partial effect.** Chunks sent before a failure stay in VRAM. The range is idempotent, so the
   caller repeats the whole call or the rest.
 - **Visibility.** Uploaded bytes are seen by frames flushed after the call returns. The device
@@ -402,6 +425,8 @@ LIBGFX first, or run on the V1 selection only until the cut-over.
 | G11 | Pane sessions bind no driver. Scene sessions share the working set with the owner under the V2 driver |
 | G12 | The driver paces on the vertical blank and the frame counters, because frames start and publish only at vertical blanks. It needs no kernel service for interrupt source 9 |
 | G13 | Under the V2 driver a `_begin` form never sleeps: a drawing call is recorded at once or becomes an operation that `gfx_step` retries, and open, close, present and wait_frame are stepped operations |
+| G14 | A drawing call records all its transfers in one batch or none. With interrupts off `gfx_buffered_bands` reserves every span first and is busy, recording nothing, when they do not fit. A line that the driver steps is the exception: it resumes where a full batch stopped it |
+| G15 | An upload to a locked destination is tried again after each vertical blank, not only once the frame in flight is published: a lock held by the set before the pending one ends when the pending frame starts |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

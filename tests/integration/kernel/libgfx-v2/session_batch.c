@@ -47,6 +47,33 @@ static int32_t direct_pages(void)
     return 0;
 }
 
+/* With interrupts off gfx_buffered_bands records all its spans or none. The batch holds 221 of
+ * its 223 transfers, so the three spans of the band do not fit: the batch is flushed, the next
+ * cannot open before that frame starts, and the call is busy with no span in slot 191, where the
+ * batch's 223rd transfer would be. With room, the same call records all three. */
+static int32_t bands_whole(void)
+{
+    Cons32GfxBand band = {40 * 256, 90 * 256, 0, 0, 100, 3, 0xB7};
+
+    OK(gfx_open(CONS32_GFX_BUFFERED_640, 0));
+    for (int32_t i = 0; i < 221; i++) {
+        OK(gfx_pixel(i, 0, 1));
+    }
+    uint32_t seq = *COMMIT_SEQ;
+    __builtin_di();
+    int32_t busy = gfx_buffered_bands(&band, 1);
+    __builtin_ei();
+    CHECK(busy == CONS32_DEVICE_BUSY && *COMMIT_SEQ == seq + 1u && SLOT(191)[7] != 0xB7u);
+    OK(gfx_pixel(0, 1, 2));
+    __builtin_di();
+    int32_t recorded = gfx_buffered_bands(&band, 1);
+    __builtin_ei();
+    CHECK(recorded == CONS32_DEVICE_OK && *COMMIT_SEQ == seq + 1u);
+    CHECK(SLOT(193)[7] == 0xB7u && SLOT(195)[7] == 0xB7u && SLOT(195)[3] == ((102u << 16) | 40u));
+    OK(gfx_close());
+    return 0;
+}
+
 /* The window surface of a clip, the thirteen surface slots of a batch, and a FILL larger than
  * its window, which the device clips. Checkpoint 1 follows the present. */
 int32_t session_batch(void)
@@ -83,6 +110,7 @@ int32_t session_batch(void)
     CHECK(fence == 1u && ((*GFX_STATUS >> 12) & 1u) != front);
     gfx_checkpoint(1);
     OK(gfx_close());
+    CHECK(bands_whole() == 0);
     return direct_pages();
 }
 

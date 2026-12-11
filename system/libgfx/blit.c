@@ -53,9 +53,6 @@ Cons32DeviceStatus gfx_blit_begin(const Cons32GfxBlit *request, uint32_t keyed)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
-    if (GFX_V2()) {
-        return GFX2_UNPORTED;
-    }
 
     GfxSurface source, destination;
     GfxBox box;
@@ -66,9 +63,9 @@ Cons32DeviceStatus gfx_blit_begin(const Cons32GfxBlit *request, uint32_t keyed)
     if (gfx_empty(&box)) {
         return CONS32_DEVICE_OK;
     }
-    if (gfx_state.pane) {
-        return gfx_pane_blit(&source, &destination, &box, source_x, source_y, keyed != 0,
-                             request->key);
+    if (gfx_state.detached) {
+        return gfx_detached_blit(&source, &destination, &box, source_x, source_y, keyed != 0,
+                                 request->key);
     }
 
     gfx_job_begin(GFX_BLIT);

@@ -68,7 +68,8 @@
 #define GFX2_SCENE_SLOTS 160u /* and 32 to 191 while the batch has no scene and no lessee */
 
 /* An entry the V2 driver does not have yet refuses before a V1 engine or address is reached
- * (ruling L12 extended to each call). The task that ports a call replaces its refusal. */
+ * (ruling L12 extended to each call). The task that ports a call replaces its refusal: text, the
+ * queue and the scene calls still have theirs. */
 #define GFX2_UNPORTED CONS32_DEVICE_FAULT_UNAVAILABLE
 
 /* Sequence numbers wrap: a has reached b when (a - b) mod 2^32 is below 2^31. */
@@ -158,8 +159,9 @@ typedef struct {
 /* v2_batch.c: the drawing recorded since the last flush. gfx2_reserve opens the batch, waiting
  * for the earlier flush to start, and makes room for `transfers` commands of `cost` edges in all,
  * flushing a full batch without a flip (ruling F8). Where it would wait and cannot (`sleeps` is
- * false, or interrupts are off) it returns CONS32_DEVICE_BUSY. gfx2_append adds one transfer that
- * a gfx2_reserve has made room for, and gfx2_record reserves one transfer and appends it.
+ * false, or interrupts are off) it returns CONS32_DEVICE_BUSY, as it does for more than an empty
+ * batch holds, and CONS32_DEVICE_CONFLICT once the display is lost. gfx2_append adds one transfer
+ * that a gfx2_reserve has made room for, and gfx2_record reserves one transfer and appends it.
  * gfx2_surface gives the slot, 3 to 15, of a surface for this batch, and 0 when
  * none is left: the caller flushes with gfx2_flush_full and asks again. gfx2_cost is an upper
  * bound of a transfer's edges, 1 + 32 + 8 x H + 2 x T, and 0 for an empty one; gfx2_charge adds
@@ -170,12 +172,25 @@ Cons32DeviceStatus gfx2_reserve(uint32_t transfers, uint32_t cost, bool sleeps);
 Cons32DeviceStatus gfx2_record(const Gfx2Transfer *transfer);
 void gfx2_append(const Gfx2Transfer *transfer);
 uint32_t gfx2_surface(const GfxSurface *surface, uint32_t format);
-uint32_t gfx2_cost(const Gfx2Transfer *transfer);
-uint32_t gfx2_charge(const Gfx2Transfer *transfer);
+/* gfx2_record_on reserves one transfer and gives its operands their slots in the same batch,
+ * then appends it: `source` and `destination` are the surfaces, or NULL for the slot the
+ * transfer already carries. A raster surface is a window of the back page, and the whole page is
+ * slot 1. gfx2_batch_id tells the open batch from the others, and is 0 while none is open. */
+Cons32DeviceStatus gfx2_record_on(Gfx2Transfer *transfer, const GfxSurface *source,
+                                  const GfxSurface *destination, bool sleeps);
+uint32_t gfx2_batch_id(void);
+/* Whether the open batch has a surface at this VRAM address, and whether a flushed batch whose
+ * frame is not yet published has, with the fence to wait for. */
+bool gfx2_batch_names(uint32_t base);
+bool gfx2_flight_names(uint32_t base, uint32_t *stamp);
 Cons32DeviceStatus gfx2_flush(uint32_t flags, uint32_t *fence);
 Cons32DeviceStatus gfx2_flush_step(uint32_t flags, uint32_t *fence);
 Cons32DeviceStatus gfx2_flush_full(bool sleeps);
 void gfx2_batch_reset(void);
+/* v2_cost.c: the two figures above, and a descriptor's signed 16-bit field. */
+int32_t gfx2_signed_half(uint32_t value);
+uint32_t gfx2_cost(const Gfx2Transfer *transfer);
+uint32_t gfx2_charge(const Gfx2Transfer *transfer);
 
 /* v2_fill.c: filled drawing. Each is the call after its shared checks and clipping: a fill, a
  * rectangle outline, a rectangle begun for gfx_step, its step, and the buffered bands.
@@ -185,7 +200,60 @@ Cons32DeviceStatus gfx2_rectangle_begin(uint32_t kind, const GfxBox *original,
                                         const GfxBox *clipped, uint32_t color);
 Cons32DeviceStatus gfx2_raster_step(void);
 Cons32DeviceStatus gfx2_bands(const Cons32GfxBand *bands, uint32_t count);
+GfxSurface gfx2_window_surface(const GfxBox *clip);
 uint32_t gfx2_window(const GfxBox *clip);
+
+/* v2_step.c: a drawing call that waits for the batch, as a GFX_DRAW2 operation. The caller sets
+ * the job up and gfx2_draw_start runs its first step. The steps below record the call or return
+ * CONS32_DEVICE_BUSY, and never sleep. */
+Cons32DeviceStatus gfx2_draw_start(void);
+Cons32DeviceStatus gfx2_draw_step(void);
+
+/* v2_line.c, v2_blit.c and v2_raster_copy.c: each is the call after its shared checks. */
+Cons32DeviceStatus gfx2_line_begin(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
+Cons32DeviceStatus gfx2_line_step(void);
+Cons32DeviceStatus gfx2_blit_begin(const GfxSurface *source, const GfxSurface *destination,
+                                   const GfxBox *box, int32_t source_x, int32_t source_y,
+                                   bool keyed, uint32_t key);
+Cons32DeviceStatus gfx2_blit_step(void);
+Cons32DeviceStatus gfx2_expand(const GfxExpand *e, int32_t x, int32_t y, uint32_t w, uint32_t h);
+Cons32DeviceStatus gfx2_raster_copy(int32_t x, int32_t y, const uint8_t *source, uint32_t stride,
+                                    uint32_t width, uint32_t height);
+
+/* v2_upload.c: uploads through the window, in chunks of at most 1,024 bytes. `vram` and `length`
+ * are multiples of 4. gfx2_upload sends the range and gives the bytes written. It sleeps while
+ * the window is busy (OPEN results 1 and 2) and, for a locked destination (4), until the frame in
+ * flight is published; where it cannot sleep it returns CONS32_DEVICE_BUSY. A lock that cannot
+ * clear is CONS32_GFX_REFUSED, a bad range (3) CONS32_DEVICE_IO and a refused push
+ * CONS32_DEVICE_REFUSED. gfx2_upload_step sends one chunk and never sleeps. gfx2_upload_rows
+ * uploads rows `stride` apart in RAM to rows `pitch` apart, zero-padded. gfx2_uploads_drained is
+ * OK when no upload is open or draining. gfx2_upload_direct tells bytes a block store can read
+ * in place. The gfx2_pack_ calls fill one chunk piece by piece. */
+Cons32DeviceStatus gfx2_upload(uint32_t vram, const uint8_t *bytes, uint32_t length,
+                               uint32_t *done);
+Cons32DeviceStatus gfx2_upload_step(uint32_t vram, const uint8_t *bytes, uint32_t length);
+Cons32DeviceStatus gfx2_upload_rows(uint32_t vram, const uint8_t *source, uint32_t stride,
+                                    uint32_t width, uint32_t rows, uint32_t pitch);
+Cons32DeviceStatus gfx2_uploads_drained(void);
+bool gfx2_upload_direct(const uint8_t *bytes, uint32_t length);
+void gfx2_pack_begin(uint32_t vram);
+uint32_t gfx2_pack_room(void);
+void gfx2_pack_add(const uint8_t *bytes, uint32_t count, uint32_t zeros);
+Cons32DeviceStatus gfx2_pack_send(bool sleeps);
+
+/* v2_stage.c: a word-aligned extent of raster staging for the open batch, or 0 when the batch
+ * must be flushed first. */
+uint32_t gfx2_stage(uint32_t bytes);
+void gfx2_stage_reset(void);
+
+/* v2_bitmap.c: the bitmap heap (ruling L8) and the bitmap calls after their shared checks.
+ * gfx2_bitmap_idle is gfx_bitmap_free's wait, for the bitmap at a VRAM address. */
+uint32_t gfx2_heap_base(void);
+uint32_t gfx2_heap_bytes(void);
+Cons32DeviceStatus gfx2_bitmap_idle(uint32_t base);
+Cons32DeviceStatus gfx2_bitmap_upload_begin(uint32_t handle, uint32_t stride);
+Cons32DeviceStatus gfx2_bitmap_upload(const uint8_t *bytes);
+Cons32DeviceStatus gfx2_bitmap_upload_step(const uint8_t *slice);
 
 #endif
 

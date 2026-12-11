@@ -43,8 +43,13 @@ page, and they are always referenced together.
 - The tile and map stores hold exactly what V1's tile RAM and maps hold, at the same offsets, so
   `gfx_tile_upload` and `gfx_map_upload` keep their addressing.
 - The stores, the bitmap heap and the raster pages keep their contents between sessions, as V1's
-  graphics memory does. Both staging areas are scratch: a batch allocates from the start and the
-  space is reused once its frame has started.
+  graphics memory does. Both staging areas are scratch.
+- **Raster staging** is taken in runs (*ruling F12*). A batch takes its extents, each a multiple
+  of 4 bytes, from one run of the area. Its commit names them through surfaces, so the device
+  locks their 64 KiB pages until its frame is published. The next batch therefore starts its run
+  on the larger free side of those pages, and from the start of the area once the earlier frame
+  is published. A batch whose run is used up is flushed, and a request that no free side can hold
+  waits one more frame, after which the whole megabyte is free: a full 1024 × 768 page fits.
 - The bitmap heap is larger than V1's 244 KiB of scratch, so every allocation that fits V1 fits
   V2. A program near V1's limit may get `CONS32_DEVICE_NO_SPACE` on V1 only.
 
@@ -84,6 +89,10 @@ pre-pass follows control flow, so a disarmed part is never decoded and may be ha
 
 - **Surface slots** are written with word 3 last, so a slot is either complete or has VALID
   clear at every instant another session might commit.
+- **A batch withdraws the surfaces of the one before it**: it clears VALID in each of the slots 3
+  to 15 that batch assigned, when it takes the owner part (*ruling F13*). A set's reference mask
+  is taken from every valid surface in its bank, used or not, so a stale slot would lock a
+  bitmap or a staging run against uploads for as long as any later frame was in flight.
 - **A batch without a scene.** When the owner holds scene authority and its batch has no scene,
   it also uses slots 32 to 191 for transfers: 223 a frame instead of 63. It takes slots 192 to
   254 first. A batch that reaches slots 160 to 165 overwrites the programs and the uniform
@@ -141,17 +150,34 @@ drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling 
 - **A chunk** is one accepted OPEN and its pushes, at most 1,024 bytes, in one span with
   interrupts off. The pushes are one block store to the window.
 - **OPEN results.** Result 1 or 2 is busy: the driver leaves the span and tries again after a
-  yield. Result 4 is a lock: the driver waits for the frame state IDLE, when the stopped device
-  holds no lock, and tries again. Under a free-running list of
-  [list mode](libgfx-v3.md#advanced-access) it returns `CONS32_GFX_REFUSED` instead. Result 3 is a
-  library fault and returns `CONS32_DEVICE_IO`.
+  yield. Result 4 is a lock: the driver tries again after each vertical blank. The lock is the
+  pending set's, or the active set's while the device is not stopped, so it ends when a frame
+  starts that does not name the pages, and at the latest when the frame in flight is published.
+  A stopped, idle device that still reports a lock is a library fault. Under a free-running list
+  of [list mode](libgfx-v3.md#advanced-access), with neither STOP nor ONCE in GFX_CONTROL, it
+  returns `CONS32_GFX_REFUSED` instead. Result 3 is a library fault and returns
+  `CONS32_DEVICE_IO`.
+- **The source.** A chunk's words are stored from where they lie in RAM when they are
+  word-aligned and outside the data-stack homes, which a block store may not read. Other bytes
+  are first moved into the driver's 1,024-byte chunk buffer.
 - **Alignment.** An upload is a word-aligned range of whole words. Tiles, bitmap rows, staged
   rows and assets are. A row shorter than its stride is padded with zero bytes inside the stride.
   A map upload that starts or ends on an odd entry sends that entry to scene staging, and a
   `COPY` at the head of the next scene part places its two bytes, since the driver cannot read
   the neighbouring entry back.
 - **Before a commit** the driver waits for its own uploads to drain, so the device never defers
-  one of its frames.
+  one of its frames: a commit span that finds an upload open or draining is left, as one that
+  finds the commit state VALIDATING is.
+- **Bitmaps a batch names.** An upload to a bitmap, or its free, first flushes the batch if one
+  of its surfaces is at the bitmap's address. The free then waits until no flushed batch that
+  has such a surface is still unpublished. The driver keeps the surface addresses of the last two
+  flushed batches for this, since one frame can run while one commit waits behind it.
+- **`gfx_raster_copy`** stages its rows in one of three layouts and names them with one surface.
+  Rows whose stride is a multiple of 4 and that are at least 64 bytes wide are uploaded from
+  where they are, from the word that holds their first byte: as one range when the rows are at
+  most 128 bytes apart, with the surface's stride the caller's, else a row at a time. The `COPY`
+  skips the bytes before the first pixel with its SRC_XY. All other rows are packed, each padded
+  to a multiple of 4.
 
 ## Residency
 
@@ -250,7 +276,15 @@ A committed scene-domain list is compiled into row tables, which replace the V1 
 - **Coordinates that do not fit.** A rectangle whose window-relative origin leaves the signed
   16-bit range lies wholly outside the clip and is dropped. A line with such an end point is
   stepped by the driver under the [v11 rule](../devices/mmio-v11.md#line) and issued as one
-  `FILL` for each clipped run, which draws the same pixels.
+  `FILL` for each clipped run, which draws the same pixels. A run is the pixels of one row, for a
+  line wider than it is tall, or of one column, that the clip keeps and the stepper visits one
+  after another. LIBGFX coordinates are themselves signed 16-bit values, so this arises only
+  under a clip whose left or top edge is not 0.
+- **Blits** carry the box that the shared code clipped to both surfaces and the session clip, on
+  slot 1 or a bitmap's surface, as fills do. `CONS32_GFX_RASTER` as a source is slot 1 too: the
+  draw page.
+- **An expand's source** is the bitmap as a 1 bpp surface: its base and stride, and
+  `min(8 × width, 4,096)` pixels a row, the widest a surface may be.
 - **Bitmaps** are VRAM surfaces in the bitmap heap, 8 bpp, or 1 bpp when used as an `EXPAND`
   source. Each batch assigns them slots from 3 to 15.
 - **Logic mode.** Every transfer carries the session's mode in its MODE word, except the `COPY`
@@ -300,6 +334,8 @@ the lease inside its commit span, as v2 tests it inside every scene call.
 | F9 | A direct session's first frame copies the whole front page to the back page. A direct flush with no drawing starts no frame |
 | F10 | Fills, outlines and band spans are issued on slot 1 as the boxes the library clipped. Window surfaces serve lines and expands, so a clip change costs a fill no surface slot |
 | F11 | A lost display is ONCE clear in GFX_CONTROL, or a RASTER or MODE that is not the session's |
+| F12 | Raster staging is taken in runs, one a batch, beside the pages of the run whose frame is still in flight |
+| F13 | A batch clears VALID in the surface slots of the batch before it, so a frame locks only what its own batch names |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

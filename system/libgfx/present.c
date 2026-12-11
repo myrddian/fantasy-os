@@ -64,7 +64,7 @@ Cons32DeviceStatus gfx_present_step(void)
 {
     GfxJob *job = &gfx_state.job;
     if (gfx_state.route == 0) {
-        return gfx_epoch_current() ? gfx_frame_step(job) : CONS32_DEVICE_CONFLICT;
+        return GFX_CURRENT() ? gfx_frame_step(job) : CONS32_DEVICE_CONFLICT;
     }
     if (!job->admitted) {
         Cons32DeviceStatus ready = gfx_guard(false);
@@ -141,7 +141,7 @@ Cons32DeviceStatus gfx_reveal(void)
         return status;
     }
     uint32_t enabled = gfx_irq_save();
-    if (!gfx_epoch_current()) {
+    if (!GFX_CURRENT()) {
         status = CONS32_DEVICE_CONFLICT;
     } else if (gfx_state.mode != 1u) {
         status = CONS32_DEVICE_INVALID;

@@ -89,7 +89,7 @@ Cons32DeviceStatus gfx_scene_submit(uint32_t *fence)
 static Cons32DeviceStatus scene_current(void)
 {
     Cons32DeviceStatus status = gfx_scene_owned();
-    if (status == CONS32_DEVICE_OK && !gfx_state.scene && !gfx_epoch_current()) {
+    if (status == CONS32_DEVICE_OK && !gfx_state.scene && !GFX_CURRENT()) {
         return CONS32_DEVICE_CONFLICT;
     }
     return status;

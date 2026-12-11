@@ -33,8 +33,8 @@ static uint32_t band_rows(uint32_t width)
     return rows == 0 ? 1u : rows;
 }
 
-static bool copy_valid(int32_t x, int32_t y, const uint8_t *source, uint32_t stride,
-                       uint32_t width, uint32_t height)
+bool gfx_raster_copy_valid(int32_t x, int32_t y, const uint8_t *source, uint32_t stride,
+                            uint32_t width, uint32_t height)
 {
     if (x < 0 || y < 0 || width > gfx_state.width || height > gfx_state.height ||
         (uint32_t)x > gfx_state.width - width || (uint32_t)y > gfx_state.height - height) {
@@ -124,13 +124,10 @@ Cons32DeviceStatus gfx_raster_copy(int32_t x, int32_t y, const uint8_t *source, 
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
-    if (GFX_V2()) {
-        return GFX2_UNPORTED;
+    if (gfx_state.detached) {
+        return gfx_detached_raster_copy(x, y, source, stride, width, height);
     }
-    if (gfx_state.pane) {
-        return CONS32_GFX_REFUSED;
-    }
-    if (!copy_valid(x, y, source, stride, width, height)) {
+    if (!gfx_raster_copy_valid(x, y, source, stride, width, height)) {
         return CONS32_DEVICE_INVALID;
     }
     if (width == 0 || height == 0) {

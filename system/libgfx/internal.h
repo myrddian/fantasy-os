@@ -119,7 +119,10 @@ enum GfxOperation {
     GFX_UPLOAD,
     GFX_BLIT,
     GFX_TEXT,
-    GFX_COPPER
+    GFX_COPPER,
+    /* A drawing call of the V2 driver that waits for the batch (v2_step.c): job.phase is its
+     * GFX_FILL, GFX_RECT, GFX_LINE or GFX_BLIT. */
+    GFX_DRAW2
 };
 
 typedef struct {
@@ -185,6 +188,10 @@ typedef struct {
     bool queue_open;
     /* A pane session (spec/abi/libgfx-v2.md): the raster is the console's surface in RAM. */
     bool pane;
+    /* A pane session or one of the V2 driver: the session has no V1 route, Blitter or mapped
+     * graphics memory. One test of it keeps the V1 driver's paths as short as they were when
+     * they tested `pane` alone. */
+    bool detached;
     uint32_t presents;
     GfxBox drawn;
     bool queue_raster_only;
@@ -245,6 +252,22 @@ bool gfx_blitter_busy(void);
 
 bool gfx_epoch_current(void);
 Cons32DeviceStatus gfx_guard(bool blit);
+/* detached.c: a pane session's or the V2 driver's side of the entries that tested for a pane.
+ * GFX_CURRENT is whether the session still has its display, under any driver. */
+bool gfx_detached_current(void);
+Cons32DeviceStatus gfx_detached_guard(void);
+Cons32DeviceStatus gfx_detached_rectangle(uint32_t kind, const GfxBox *original,
+                                          const GfxBox *clipped, uint32_t color);
+Cons32DeviceStatus gfx_detached_blit(const GfxSurface *source, const GfxSurface *destination,
+                                     const GfxBox *box, int32_t source_x, int32_t source_y,
+                                     bool keyed, uint32_t key);
+Cons32DeviceStatus gfx_detached_raster_copy(int32_t x, int32_t y, const uint8_t *source,
+                                            uint32_t stride, uint32_t width, uint32_t height);
+/* raster_copy.c: gfx_raster_copy's checks of its rectangle and its source. */
+bool gfx_raster_copy_valid(int32_t x, int32_t y, const uint8_t *source, uint32_t stride,
+                           uint32_t width, uint32_t height);
+#define GFX_CURRENT() (gfx_state.detached ? gfx_detached_current() : gfx_epoch_current())
+#define GFX_GUARD_UPLOAD2 0x7fffffff
 GfxOperand gfx_operand(const GfxSurface *surface, int32_t x, int32_t y);
 Cons32DeviceStatus gfx_start_blit(uint32_t operation, const GfxOperand *source,
                                   const GfxOperand *destination, uint32_t size, uint32_t color);
@@ -345,6 +368,7 @@ Cons32DeviceStatus gfx_copper_step(void);
 /* One stepper batch of a line on the CPU, in the session's clip and logic mode. */
 Cons32DeviceStatus gfx_line_cpu(GfxJob *job);
 void gfx_line_setup(GfxJob *job, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
+void gfx_line_advance(GfxJob *job);
 
 #include "pane.h"
 #include "v2_internal.h"

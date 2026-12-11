@@ -123,7 +123,7 @@ Cons32DeviceStatus gfx_prepared_start(uint32_t job)
     uint32_t enabled = gfx_irq_save();
     if (gfx_prepared_job.display) {
         status = gfx_scene_owned();
-        if (status == CONS32_DEVICE_OK && !gfx_epoch_current()) {
+        if (status == CONS32_DEVICE_OK && !GFX_CURRENT()) {
             status = CONS32_DEVICE_CONFLICT;
         }
         if (status == CONS32_DEVICE_OK && !future_frame(gfx_prepared_job.target_frame)) {

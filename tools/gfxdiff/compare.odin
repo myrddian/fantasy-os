@@ -36,8 +36,11 @@ compose :: proc(system: ^machine.Machine, frame: ^Frame) -> bool {
 }
 
 // Composes both machines at checkpoint n and compares dimensions, then bytes. Prints the first
-// difference and returns false when they differ.
-compare_checkpoint :: proc(n: string, first, second: ^machine.Machine, a, b: ^Frame) -> bool {
+// difference and returns false when they differ. A frame of one colour is refused unless the guest
+// said that this checkpoint may have one.
+compare_checkpoint :: proc(
+	n: string, first, second: ^machine.Machine, a, b: ^Frame, uniform_allowed: bool,
+) -> bool {
 	if !compose(first, a) || !compose(second, b) {
 		fmt.printfln("checkpoint %s: a frame could not be composed", n)
 		return false
@@ -46,10 +49,11 @@ compare_checkpoint :: proc(n: string, first, second: ^machine.Machine, a, b: ^Fr
 		fmt.printfln("checkpoint %s: v1 %d x %d v2 %d x %d", n, a.width, a.height, b.width, b.height)
 		return false
 	}
-	// Every checkpoint follows drawing, so a frame of one colour is a picture that never reached
-	// the display: two such frames would compare equal and prove nothing.
+	// A checkpoint follows drawing, so a frame of one colour is a picture that never reached the
+	// display, and two such frames would compare equal and prove nothing. A guest that means to
+	// show one says so in the word it posts.
 	for frame, side in ([]^Frame{a, b}) {
-		if uniform(frame) {
+		if !uniform_allowed && uniform(frame) {
 			label := "v1" if side == 0 else "v2"
 			fmt.printfln("checkpoint %s: %s frame is uniform, %06x", n, label, rgb_at(frame, 0))
 			return false

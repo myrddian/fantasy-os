@@ -103,6 +103,8 @@ static Cons32DeviceStatus advance(const uint8_t *slice)
         return gfx_state.text_step(slice);
     case GFX_COPPER:
         return gfx_copper_step();
+    case GFX_DRAW2:
+        return gfx2_draw_step();
     }
     return CONS32_DEVICE_INVALID;
 }
@@ -154,9 +156,15 @@ Cons32DeviceStatus gfx_run(const uint8_t *bytes, uint32_t *result)
         Cons32GfxProgress next = progress();
         const uint8_t *slice = next.length ? bytes + next.offset : NULL;
         status = gfx_step(slice, next.length, result);
-        if (status == CONS32_DEVICE_PENDING && gfx_state.job.wait != CONS32_GFX_WAIT_NONE &&
-            __builtin_rdctx(7) != 0) {
-            gfx_wait(gfx_state.job.wait);
+        if (status == CONS32_DEVICE_PENDING && gfx_state.job.wait != CONS32_GFX_WAIT_NONE) {
+            if (__builtin_rdctx(7) != 0) {
+                gfx_wait(gfx_state.job.wait);
+            } else if (gfx_state.job.kind == GFX_DRAW2 && !gfx_state.job.admitted) {
+                /* The V2 driver's drawing waits for a frame, which a caller with interrupts off
+                 * cannot do: nothing was recorded, and the call is busy (ruling G13). */
+                gfx_state.job.kind = GFX_NONE;
+                return CONS32_DEVICE_BUSY;
+            }
         }
     } while (status == CONS32_DEVICE_PENDING);
     return status;

@@ -20,7 +20,10 @@ import "cons32:simulator/machine"
 USAGE :: "Usage: cons32-gfxdiff [--minimum] [--self] [--skew-second] KERNEL.c32n DISK.img COUNT"
 CHECKPOINT_BASE :: u32(0x4758_0000)
 CHECKPOINT_END :: u32(0x4758_FFFF)
-CHECKPOINT_LIMIT :: 0xFFFE
+CHECKPOINT_LIMIT :: 0x7FFE
+// A guest sets this bit in a checkpoint's word when the picture there may be of one colour, which
+// the harness otherwise refuses to compare (compare.odin).
+UNIFORM_FLAG :: u32(0x0000_8000)
 // --skew-second sets this bit in the second machine's answers only, a test of the harness itself.
 SKEW_FLAG :: u32(0x0001_0000)
 VBLANK_LIMIT :: 3600
@@ -130,23 +133,28 @@ run_checkpoints :: proc(pair: ^Pair, count: int) -> bool {
 	for n in 1 ..= count {
 		word := CHECKPOINT_BASE + u32(n)
 		name := fmt.tprintf("%d", n)
-		if !reach(pair, word, name) || !settle(pair, name) {
+		posted, reached := reach(pair, word, UNIFORM_FLAG, name)
+		if !reached || !settle(pair, name) {
 			return false
 		}
-		if !compare_checkpoint(name, &pair.first, &pair.second, &pair.a, &pair.b) {
+		uniform_allowed := posted != word
+		if !compare_checkpoint(name, &pair.first, &pair.second, &pair.a, &pair.b, uniform_allowed) {
 			return false
 		}
-		answer(pair, word)
+		answer(pair, posted)
 	}
-	if !reach(pair, CHECKPOINT_END, "end") {
+	if _, reached := reach(pair, CHECKPOINT_END, 0, "end"); !reached {
 		return false
 	}
 	answer(pair, CHECKPOINT_END)
 	return true
 }
 
-reach :: proc(pair: ^Pair, word: u32, name: string) -> bool {
-	return wait_word(&pair.first, "v1", word, name) && wait_word(&pair.second, "v2", word, name)
+// Both machines post word, or both post it with the optional flag. Returns the word posted.
+reach :: proc(pair: ^Pair, word, optional: u32, name: string) -> (posted: u32, ok: bool) {
+	posted = wait_word(&pair.first, "v1", word, optional, name) or_return
+	wait_word(&pair.second, "v2", posted, 0, name) or_return
+	return posted, true
 }
 
 // Both guests now wait a frame at a time for their answer and draw nothing. Each machine runs one
@@ -194,17 +202,23 @@ answer :: proc(pair: ^Pair, word: u32) {
 	machine.send_mail(&pair.second, word | (SKEW_FLAG if pair.skew else 0))
 }
 
-// Runs system a vertical blank at a time until it posts word. Any other word, a stopped CPU or
-// VBLANK_LIMIT blanks without the word fails the checkpoint and prints why.
-wait_word :: proc(system: ^machine.Machine, label: string, word: u32, name: string) -> bool {
+// Runs system a vertical blank at a time until it posts word, with or without the bits of
+// optional. Any other word, a stopped CPU or VBLANK_LIMIT blanks without the word fails the
+// checkpoint and prints why.
+wait_word :: proc(
+	system: ^machine.Machine, label: string, word, optional: u32, name: string,
+) -> (
+	found: u32,
+	ok: bool,
+) {
 	for blanks in 0 ..= VBLANK_LIMIT {
 		if posted, present := machine.receive_mail(system); present {
-			if posted == word {
-				return true
+			if posted == word || posted == word | optional {
+				return posted, true
 			}
 			fmt.printfln("checkpoint %s: %s posted %08x, not %08x", name, label, posted, word)
 			print_console(system, label)
-			return false
+			return 0, false
 		}
 		if blanks == VBLANK_LIMIT {
 			break
@@ -214,7 +228,7 @@ wait_word :: proc(system: ^machine.Machine, label: string, word: u32, name: stri
 			state := result.state
 			fmt.printfln("checkpoint %s: %s stopped (%v, %v)", name, label, state.phase, state.fault)
 			print_console(system, label)
-			return false
+			return 0, false
 		}
 	}
 	fmt.printfln(
@@ -225,7 +239,7 @@ wait_word :: proc(system: ^machine.Machine, label: string, word: u32, name: stri
 		VBLANK_LIMIT,
 	)
 	print_console(system, label)
-	return false
+	return 0, false
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

@@ -26,6 +26,7 @@ typedef struct {
 
 typedef struct {
     bool open; /* the earlier flush has started and the owner part is this batch's */
+    uint32_t id; /* counts the batches from 1, so that staging and bitmaps tell them apart */
     uint32_t count; /* transfers recorded */
     uint32_t capacity; /* transfer slots the batch may use */
     uint32_t cost; /* an upper bound of the frame's edges so far */
@@ -33,82 +34,69 @@ typedef struct {
     SurfaceKey keys[SURFACE_SLOTS];
 } Batch;
 
+/* The surfaces of a flushed batch, which its frame names until it is published. One frame runs
+ * at a time and one more commit can wait behind it, so two batches can be in flight. */
+typedef struct {
+    uint32_t stamp, count;
+    uint32_t bases[SURFACE_SLOTS];
+} Flight;
+
 static Batch batch;
+static Flight flights[2];
 
 void gfx2_batch_reset(void)
 {
     memset(&batch, 0, sizeof(batch));
+    memset(flights, 0, sizeof(flights));
 }
 
-static int32_t signed_half(uint32_t value)
+static void flight_note(uint32_t stamp)
 {
-    return (int32_t)((value & 0xffffu) ^ 0x8000u) - 0x8000;
+    flights[0] = flights[1];
+    flights[1].stamp = stamp;
+    flights[1].count = batch.surfaces;
+    for (uint32_t i = 0; i < batch.surfaces; i++) {
+        flights[1].bases[i] = batch.keys[i].base;
+    }
 }
 
-/* The steps of a line: the longer side of its box, both ends included. */
-static uint32_t line_steps(const Gfx2Transfer *t)
+bool gfx2_batch_names(uint32_t base)
 {
-    int32_t dx = signed_half(t->end_xy) - signed_half(t->dst_xy);
-    int32_t dy = signed_half(t->end_xy >> 16) - signed_half(t->dst_xy >> 16);
-    uint32_t across = (uint32_t)(dx < 0 ? -dx : dx);
-    uint32_t down = (uint32_t)(dy < 0 ? -dy : dy);
-
-    return (across > down ? across : down) + 1u;
+    for (uint32_t i = 0; batch.open && i < batch.surfaces; i++) {
+        if (batch.keys[i].base == base) {
+            return true;
+        }
+    }
+    return false;
 }
 
-/* The bytes a row of the source holds: the rectangle's, or an EXPAND's bits from any bit offset. */
-static uint32_t source_bytes(const Gfx2Transfer *t)
+bool gfx2_flight_names(uint32_t base, uint32_t *stamp)
 {
-    uint32_t width = t->size & 0xffffu;
+    bool named = false;
 
-    if (t->op == GFX2_OP_FILL || t->op == GFX2_OP_LINE) {
-        return 0;
+    for (uint32_t flight = 0; flight < 2u; flight++) {
+        const Flight *f = &flights[flight];
+        for (uint32_t i = 0; i < f->count && !gfx2_published(f->stamp); i++) {
+            if (f->bases[i] == base) {
+                *stamp = f->stamp;
+                named = true;
+            }
+        }
     }
-    return t->op == GFX2_OP_EXPAND ? (width + 7u) / 8u + 1u : width;
+    return named;
 }
 
-/* 1 + BLIT_EDGES with T taken at its largest: a row of W bytes is ceil((1 + W) / 2) transfers at
- * any byte offset, and a logic mode reads each destination transfer before it writes it. */
-uint32_t gfx2_cost(const Gfx2Transfer *t)
+uint32_t gfx2_batch_id(void)
 {
-    uint32_t width = t->size & 0xffffu;
-    uint32_t height = t->size >> 16;
-    uint32_t passes = (t->mode & 3u) != 0 ? 2u : 1u;
-
-    if (t->op == GFX2_OP_LINE) {
-        uint32_t steps = line_steps(t);
-        return 1u + 32u + steps + 2u * passes * steps;
-    }
-    if (width == 0 || height == 0) {
-        return 0;
-    }
-    uint32_t transfers = passes * gfx_row_transfers(width);
-    if (source_bytes(t) != 0) {
-        transfers += gfx_row_transfers(source_bytes(t));
-    }
-    return 1u + 32u + 8u * height + 2u * height * transfers;
-}
-
-/* What a transfer adds to the frame's cost: its command, and its bytes in the memory term. */
-uint32_t gfx2_charge(const Gfx2Transfer *t)
-{
-    uint32_t passes = (t->mode & 3u) != 0 ? 2u : 1u;
-    uint32_t bytes;
-
-    if (t->op == GFX2_OP_LINE) {
-        bytes = passes * line_steps(t);
-    } else {
-        bytes = (t->size >> 16) * (passes * (t->size & 0xffffu) + source_bytes(t));
-    }
-    return gfx2_cost(t) + (bytes + 7u) / 8u;
+    return batch.open ? batch.id : 0;
 }
 
 /* The part of the raster a transfer can draw: its box, moved by its window's origin and kept
  * inside the window. False for a transfer to a bitmap. */
 static bool raster_box(const Gfx2Transfer *t, GfxBox *box)
 {
-    int32_t x = signed_half(t->dst_xy);
-    int32_t y = signed_half(t->dst_xy >> 16);
+    int32_t x = gfx2_signed_half(t->dst_xy);
+    int32_t y = gfx2_signed_half(t->dst_xy >> 16);
     GfxBox window = gfx_box(0, 0, gfx_state.width, gfx_state.height);
 
     if (t->destination != GFX2_SLOT_RASTER) {
@@ -123,8 +111,8 @@ static bool raster_box(const Gfx2Transfer *t, GfxBox *box)
     }
     GfxBox drawn = gfx_box(window.left + x, window.top + y, t->size & 0xffffu, t->size >> 16);
     if (t->op == GFX2_OP_LINE) {
-        int32_t end_x = window.left + signed_half(t->end_xy);
-        int32_t end_y = window.top + signed_half(t->end_xy >> 16);
+        int32_t end_x = window.left + gfx2_signed_half(t->end_xy);
+        int32_t end_y = window.top + gfx2_signed_half(t->end_xy >> 16);
         drawn.left = drawn.left < end_x ? drawn.left : end_x;
         drawn.top = drawn.top < end_y ? drawn.top : end_y;
         drawn.right = (window.left + x > end_x ? window.left + x : end_x) + 1;
@@ -189,7 +177,13 @@ static Cons32DeviceStatus batch_open(bool sleeps)
         return status;
     }
 
+    /* The earlier batch's surfaces are withdrawn, so that the sets to come lock only the VRAM
+     * their own transfers name (spec/devices/mmio-v14-upload.md#vram-pages-and-reference-masks). */
+    for (uint32_t i = 0; i < batch.surfaces; i++) {
+        CONS32_GFX2_SLOT(GFX2_SLOT_OWNER_SURFACES + i)[3] = 0;
+    }
     batch.open = true;
+    batch.id += batch.id == 0xffffffffu ? 2u : 1u;
     batch.count = 0;
     batch.surfaces = 0;
     batch.cost = FRAME_FIXED;
@@ -226,6 +220,7 @@ static Cons32DeviceStatus commit(uint32_t flip, bool step, uint32_t *stamp)
     batch.open = false;
     batch.count = 0;
     if (status == CONS32_DEVICE_OK) {
+        flight_note(*stamp);
         gfx2_sync_flushed(flip != 0);
         if (flip != 0 && gfx_state.route != 0) {
             flipped();
@@ -269,24 +264,39 @@ Cons32DeviceStatus gfx2_flush_step(uint32_t flags, uint32_t *fence)
 }
 
 /* A full batch becomes a frame without a flip, which draws the back page and leaves the display
- * as it is (ruling F8). */
+ * as it is (ruling F8). A session that has lost the display commits nothing. */
 Cons32DeviceStatus gfx2_flush_full(bool sleeps)
 {
     uint32_t stamp;
 
+    if (!gfx2_route_current()) {
+        return CONS32_DEVICE_CONFLICT;
+    }
     return commit(0, !(sleeps && __builtin_rdctx(7) != 0), &stamp);
 }
 
+static bool fits(uint32_t transfers, uint32_t cost)
+{
+    return batch.count + transfers <= batch.capacity && batch.cost + cost <= GFX2_PART_COST;
+}
+
+/* A reservation that an empty batch cannot hold is busy for good: the caller records less at a
+ * time. */
 Cons32DeviceStatus gfx2_reserve(uint32_t transfers, uint32_t cost, bool sleeps)
 {
     sleeps = sleeps && __builtin_rdctx(7) != 0;
+    if (!gfx2_route_current()) {
+        return CONS32_DEVICE_CONFLICT;
+    }
     Cons32DeviceStatus status = batch_open(sleeps);
 
-    if (status == CONS32_DEVICE_OK &&
-        (batch.count + transfers > batch.capacity || batch.cost + cost > GFX2_PART_COST)) {
+    if (status == CONS32_DEVICE_OK && !fits(transfers, cost)) {
         status = gfx2_flush_full(sleeps);
         if (status == CONS32_DEVICE_OK) {
             status = batch_open(sleeps);
+        }
+        if (status == CONS32_DEVICE_OK && !fits(transfers, cost)) {
+            status = CONS32_DEVICE_BUSY;
         }
     }
     return status;
@@ -302,6 +312,40 @@ Cons32DeviceStatus gfx2_record(const Gfx2Transfer *transfer)
     return status;
 }
 
+/* The slot of an operand: the one the transfer already carries when it has no surface of its
+ * own. */
+static uint32_t operand_slot(const GfxSurface *surface, uint32_t format, uint32_t given)
+{
+    return surface == NULL ? given : gfx2_surface(surface, format);
+}
+
+/* A batch with no surface slot left for the operands is flushed, and the new one has them. */
+Cons32DeviceStatus gfx2_record_on(Gfx2Transfer *t, const GfxSurface *source,
+                                  const GfxSurface *destination, bool sleeps)
+{
+    uint32_t format = t->op == GFX2_OP_EXPAND ? GFX2_FORMAT_1BPP : GFX2_FORMAT_8BPP;
+    Cons32DeviceStatus status = gfx2_reserve(1, gfx2_charge(t), sleeps);
+
+    for (uint32_t attempt = 0; status == CONS32_DEVICE_OK; attempt++) {
+        uint32_t from = operand_slot(source, format, t->source);
+        uint32_t to = operand_slot(destination, GFX2_FORMAT_8BPP, t->destination);
+        if ((source == NULL || from != 0) && to != 0) {
+            t->source = from;
+            t->destination = to;
+            append(t, true);
+            return CONS32_DEVICE_OK;
+        }
+        if (attempt != 0) {
+            return CONS32_DEVICE_IO;
+        }
+        status = gfx2_flush_full(sleeps);
+        if (status == CONS32_DEVICE_OK) {
+            status = gfx2_reserve(1, gfx2_charge(t), sleeps);
+        }
+    }
+    return status;
+}
+
 /* A surface the batch already names keeps its slot. The slot is written at once: the part is
  * disarmed, and gfx2_slot_write keeps it complete or invalid for any other session's commit. */
 uint32_t gfx2_surface(const GfxSurface *surface, uint32_t format)
@@ -311,6 +355,11 @@ uint32_t gfx2_surface(const GfxSurface *surface, uint32_t format)
                       GFX2_SURFACE_WORD3(format, role)};
     uint32_t words[CONS32_GFX2_SLOT_WORDS] = {key.base, key.size, key.stride, key.word3};
 
+    /* The whole page is the raster surface itself. */
+    if (surface->raster && surface->base == 0 && surface->width == gfx_state.width &&
+        surface->height == gfx_state.height) {
+        return GFX2_SLOT_RASTER;
+    }
     if (!batch.open) {
         return 0;
     }

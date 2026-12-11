@@ -104,7 +104,7 @@ Cons32DeviceStatus gfx_damage_read(Cons32GfxRect *areas, uint32_t capacity, uint
     }
 
     uint32_t enabled = gfx_irq_save();
-    bool current = gfx_epoch_current();
+    bool current = GFX_CURRENT();
     gfx_irq_restore(enabled);
     if (!current) {
         return CONS32_DEVICE_CONFLICT;
@@ -148,7 +148,7 @@ Cons32DeviceStatus gfx_damage_ack(uint32_t generation)
 
     uint32_t enabled = gfx_irq_save();
     /* Keep the epoch check and acknowledgement atomic with respect to raw guest writers. */
-    bool current = gfx_epoch_current();
+    bool current = GFX_CURRENT();
     if (current) {
         draw_damage()->count = 0;
         gfx_damage_advance();

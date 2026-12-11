@@ -9,6 +9,9 @@
 #include <cons32_gfx.h>
 #include <kernel.h>
 
+#ifdef GFXID_UNIFORM
+#define GFX_CHECKPOINT_WITH_UNIFORM 1
+#endif
 #include "../libgfx/checkpoint.h"
 
 /* The first identity program (Graphics V2 Stage 7, Task 2): calls of the shared code and of a
@@ -23,7 +26,8 @@
  * exits 1 after checkpoint 2, before gfx_checkpoints_end. GFXID_BLANK posts checkpoint 1 over a
  * page of one colour, which the harness must refuse to compare. GFXID_EARLY posts each checkpoint
  * after a gfx_flush that does not wait, so on a V2 machine the frame is not yet published and the
- * harness must wait for it. */
+ * harness must wait for it. GFXID_UNIFORM posts the same page of one colour as GFXID_BLANK, but
+ * as a checkpoint that may be uniform, which the harness must compare, and ends there. */
 
 #define OK(call) do { if ((call) != CONS32_DEVICE_OK) return __LINE__; } while (0)
 #ifdef GFXID_EARLY
@@ -54,7 +58,7 @@ static int32_t draw_fills(int32_t skew)
     OK(gfx_fill(200, 100, 33, 17, 2));
     OK(gfx_rect(300, 150, 64, 48, 3));
     OK(gfx_hline(10, 300, 600, 4));
-    OK(gfx_vline(20, 320, 100, 5));
+    OK(gfx_line(20, 320, 400, 420, 5));
     if (skew) {
         OK(gfx_pixel(7, 9, 3));
     }
@@ -108,6 +112,14 @@ static int32_t run(void)
     OK(gfx_fill(0, 0, 1024, 768, 0));
     OK(SHOW());
     (void)gfx_checkpoint(1);
+#endif
+#ifdef GFXID_UNIFORM
+    OK(gfx_fill(0, 0, 1024, 768, 0));
+    OK(SHOW());
+    gfx_checkpoint_uniform(1);
+    gfx_checkpoints_end();
+    OK(gfx_close());
+    return 0;
 #endif
     int32_t result = draw_palette();
     if (result != 0) {

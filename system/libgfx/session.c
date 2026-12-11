@@ -222,7 +222,9 @@ static Cons32DeviceStatus close_step(void)
 Cons32DeviceStatus gfx_session_step(void)
 {
     GfxJob *job = &gfx_state.job;
-    if (GFX_V2()) {
+    /* Pane and scene sessions end these operations at once, so a detached session that steps
+     * one is the V2 driver's. */
+    if (gfx_state.detached) {
         return gfx2_session_step();
     }
     if (job->kind == GFX_FRAME) {

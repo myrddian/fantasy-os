@@ -84,33 +84,50 @@ Cons32DeviceStatus gfx2_fill(const GfxBox *clipped, uint32_t color)
 }
 
 /* gfx_fill_begin and gfx_rect_begin never sleep. The call is recorded at once when the batch has
- * room. Otherwise it becomes an operation whose steps try again. */
+ * room. Otherwise it is an operation whose steps try again (v2_step.c). */
 Cons32DeviceStatus gfx2_rectangle_begin(uint32_t kind, const GfxBox *original,
                                         const GfxBox *clipped, uint32_t color)
 {
-    Cons32DeviceStatus status = draw(kind, original, clipped, color, false);
-
-    if (status != CONS32_DEVICE_BUSY) {
-        return status;
-    }
-    gfx_job_begin(kind);
+    gfx_job_begin(GFX_DRAW2);
+    gfx_state.job.phase = kind;
     gfx_state.job.bounds = *clipped;
     gfx_state.job.original = *original;
     gfx_state.job.color = color;
-    return gfx_waiting(GFX2_WAIT_HINT());
+    return gfx2_draw_start();
 }
 
 Cons32DeviceStatus gfx2_raster_step(void)
 {
-    GfxJob *job = &gfx_state.job;
-    Cons32DeviceStatus status = draw(job->kind, &job->original, &job->bounds, job->color, false);
+    const GfxJob *job = &gfx_state.job;
 
-    return status == CONS32_DEVICE_BUSY ? gfx_waiting(GFX2_WAIT_HINT()) : status;
+    return draw(job->phase, &job->original, &job->bounds, job->color, false);
+}
+
+/* What a walk of the bands does with each span: counts it and its cost, appends it to a batch
+ * that has room for the whole call, or records it, which may wait. */
+typedef struct {
+    bool append;
+    uint32_t count, cost;
+} BandWalk;
+
+static Cons32DeviceStatus span_draw(const GfxBox *span, uint32_t color, BandWalk *walk)
+{
+    Gfx2Transfer fill = fill_transfer(span, color);
+
+    if (walk == NULL) {
+        return gfx2_record(&fill);
+    }
+    if (walk->append) {
+        gfx2_append(&fill);
+    }
+    walk->count++;
+    walk->cost += gfx2_charge(&fill);
+    return CONS32_DEVICE_OK;
 }
 
 /* One band's row spans, by V1's arithmetic (spans.c): edges in 24.8 fixed point, rounded at the
  * half, and each span kept inside the session clip. */
-static Cons32DeviceStatus band_spans(const Cons32GfxBand *band)
+static Cons32DeviceStatus band_spans(const Cons32GfxBand *band, BandWalk *walk)
 {
     const GfxBox *clip = &gfx_state.clip;
     int32_t y = band->y > clip->top ? band->y : clip->top;
@@ -127,7 +144,7 @@ static Cons32DeviceStatus band_spans(const Cons32GfxBand *band)
         span.left = span.left < clip->left ? clip->left : span.left;
         span.right = span.right > clip->right ? clip->right : span.right;
         if (span.left < span.right) {
-            Cons32DeviceStatus status = gfx2_fill(&span, band->color);
+            Cons32DeviceStatus status = span_draw(&span, band->color, walk);
             if (status != CONS32_DEVICE_OK) {
                 return status;
             }
@@ -138,28 +155,56 @@ static Cons32DeviceStatus band_spans(const Cons32GfxBand *band)
     return CONS32_DEVICE_OK;
 }
 
-Cons32DeviceStatus gfx2_bands(const Cons32GfxBand *bands, uint32_t count)
+static Cons32DeviceStatus bands_walk(const Cons32GfxBand *bands, uint32_t count, BandWalk *walk)
 {
     Cons32DeviceStatus status = CONS32_DEVICE_OK;
 
     for (uint32_t i = 0; i < count && status == CONS32_DEVICE_OK; i++) {
-        status = band_spans(bands + i);
+        status = band_spans(bands + i, walk);
+    }
+    return status;
+}
+
+/* A caller that can sleep records span by span, and a full batch becomes a frame on the way.
+ * With interrupts off the call cannot wait, so all its spans are reserved first: it records
+ * every span or, busy, none of them (ruling G13). */
+Cons32DeviceStatus gfx2_bands(const Cons32GfxBand *bands, uint32_t count)
+{
+    BandWalk walk = {false, 0, 0};
+
+    if (__builtin_rdctx(7) != 0) {
+        return bands_walk(bands, count, NULL);
+    }
+    (void)bands_walk(bands, count, &walk);
+    if (walk.count == 0) {
+        return CONS32_DEVICE_OK;
+    }
+    Cons32DeviceStatus status = gfx2_reserve(walk.count, walk.cost, false);
+    if (status == CONS32_DEVICE_OK) {
+        walk.append = true;
+        status = bands_walk(bands, count, &walk);
     }
     return status;
 }
 
 /* The clip as a surface of the raster back page: BASE its first byte in the page, and the
  * clip's width and height (libgfx-v3-frames.md#building-the-owner-part). Coordinates relative to
- * it are clipped by the device as V1 clips them. The batch must be open: gfx2_reserve first. */
-uint32_t gfx2_window(const GfxBox *clip)
+ * it are clipped by the device as V1 clips them. */
+GfxSurface gfx2_window_surface(const GfxBox *clip)
 {
     GfxSurface window = {
         (uint32_t)clip->top * gfx_state.width + (uint32_t)clip->left, gfx_state.width,
         (uint32_t)(clip->right - clip->left), (uint32_t)(clip->bottom - clip->top), true};
 
-    if (window.width == gfx_state.width && window.height == gfx_state.height) {
-        return GFX2_SLOT_RASTER;
-    }
+    return window;
+}
+
+/* The window's slot in the open batch, slot 1 for the whole page, or 0 when the batch has no
+ * surface slot left. */
+uint32_t gfx2_window(const GfxBox *clip)
+{
+    GfxSurface window = gfx2_window_surface(clip);
+
     return gfx2_surface(&window, GFX2_FORMAT_8BPP);
 }
 

@@ -104,6 +104,23 @@ static int32_t finish(uint32_t *result)
     return CONS32_DEVICE_PENDING;
 }
 
+/* The synchronous drawing calls with interrupts off while the earlier flush has not started:
+ * each is busy, records nothing and leaves no operation behind (ruling G13). */
+static int32_t busy_calls(void)
+{
+    static const uint8_t bytes[16] = {1, 2, 3};
+    Cons32GfxBlit copy = {0, 0, 0, 0, 30, 30, 8, 8, 0};
+    Cons32GfxBand band = {40 * 256, 90 * 256, 0, 0, 100, 3, 7};
+
+    CHECK(gfx_rect(20, 20, 9, 9, 7) == CONS32_DEVICE_BUSY);
+    CHECK(gfx_line(0, 0, 9, 9, 7) == CONS32_DEVICE_BUSY);
+    CHECK(gfx_blit(&copy) == CONS32_DEVICE_BUSY);
+    CHECK(gfx_blit_key(&copy) == CONS32_DEVICE_BUSY);
+    CHECK(gfx_buffered_bands(&band, 1) == CONS32_DEVICE_BUSY);
+    CHECK(gfx_raster_copy(0, 0, bytes, 4, 4, 4) == CONS32_DEVICE_BUSY);
+    return 0;
+}
+
 /* The _begin forms never sleep: a call is recorded at once, or is an operation that gfx_step
  * finishes. With interrupts off a call that would have to wait returns BUSY and changes nothing. */
 static int32_t step_forms(void)
@@ -124,8 +141,10 @@ static int32_t step_forms(void)
     __builtin_di();
     int32_t fill = gfx_fill(8, 0, 8, 8, 5);
     int32_t flush = gfx_flush(CONS32_GFX_FLIP, &fence);
+    int32_t others = busy_calls();
     __builtin_ei();
     CHECK(fill == CONS32_DEVICE_BUSY && flush == CONS32_DEVICE_BUSY && *COMMIT_SEQ == seq);
+    CHECK(others == 0);
     CHECK(gfx_fill_begin(16, 0, 8, 8, 6) == CONS32_DEVICE_PENDING);
     CHECK(gfx_fill(0, 0, 1, 1, 1) == CONS32_DEVICE_BUSY);
     CHECK(finish(NULL) == CONS32_DEVICE_OK && gfx2_started(first));
@@ -133,6 +152,9 @@ static int32_t step_forms(void)
     fill = gfx_fill(8, 0, 8, 8, 5);
     __builtin_ei();
     CHECK(fill == CONS32_DEVICE_OK && *COMMIT_SEQ == seq);
+    /* The new batch holds the fill that waited and this one, and nothing of the busy calls. */
+    CHECK(LIST[1] == 0x350000C0u && SLOT(192)[3] == 16u && SLOT(192)[7] == 6u);
+    CHECK(LIST[2] == 0x350000C1u && SLOT(193)[3] == 8u && SLOT(193)[7] == 5u);
 
     /* A flush with the flip is a publication too: the session's second, and the present its
      * third. The damage lists follow the page each one frees. */

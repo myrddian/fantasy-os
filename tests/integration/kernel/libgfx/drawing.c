@@ -35,12 +35,12 @@ static int32_t line_octants(void)
     for (uint32_t i = 0; i < 8; ++i) {
         int32_t x = 20 + 14 * (int32_t)i;
         OK(gfx_line(x + ends[i][0], 30 + ends[i][1], x, 30, 41 + i));
-        CHECK(PIXEL_640(x + middle[i][0], 30 + middle[i][1]) == 41u + i &&
-              PIXEL_640(x + ends[i][0], 30 + ends[i][1]) == 41u + i);
+        V1(PIXEL_640(x + middle[i][0], 30 + middle[i][1]) == 41u + i &&
+           PIXEL_640(x + ends[i][0], 30 + ends[i][1]) == 41u + i);
     }
     OK(gfx_line(-3, 3, 35, 3, 49));
-    CHECK(PIXEL_640(0, 3) == 49 && PIXEL_640(35, 3) == 49 && PIXEL_640(36, 3) != 49);
-    for (uint32_t x = 0; x < 36; ++x) {
+    V1(PIXEL_640(0, 3) == 49 && PIXEL_640(35, 3) == 49 && PIXEL_640(36, 3) != 49);
+    for (uint32_t x = 0; x < 36 && probe_v1(); ++x) {
         CHECK(PIXEL_640(x, 3) == 49);
     }
     CHECK(gfx_line(-32769, 0, 0, 0, 1) == CONS32_DEVICE_INVALID);
@@ -51,12 +51,13 @@ static int32_t line_octants(void)
 static int32_t overlap(void)
 {
     uint32_t y = 60;
-    for (uint32_t x = 0; x < 80; ++x) {
+    int32_t v1 = probe_v1();
+    for (uint32_t x = 0; x < 80 && v1; ++x) {
         PIXEL_640(x, y) = (uint8_t)x;
     }
     Cons32GfxBlit copy = {0, 0, 0, 60, 5, 60, 72, 1, 0};
     OK(gfx_blit(&copy));
-    for (uint32_t x = 0; x < 72; ++x) {
+    for (uint32_t x = 0; x < 72 && v1; ++x) {
         CHECK(PIXEL_640(x + 5, y) == x);
     }
 
@@ -64,19 +65,24 @@ static int32_t overlap(void)
     copy.destination_x = 0;
     copy.key = 35;
     OK(gfx_blit_key(&copy));
-    for (uint32_t x = 0; x < 72; ++x) {
+    for (uint32_t x = 0; x < 72 && v1; ++x) {
         CHECK(PIXEL_640(x, y) == (x == 35 ? 30 : x));
     }
     return 0;
 }
 
 /* A direct session's CPU paths apply the logic mode (ruling B-R18): XOR fills, copies, keyed
- * copies, lines and outlines change the pixels once and restore them when drawn again. */
+ * copies, lines and outlines change the pixels once and restore them when drawn again. The
+ * pixels are read and written under the V1 driver alone (Stage 7 ruling L5): under the V2 driver
+ * the calls run, and the identity programs compare what they draw. */
 static int32_t direct_logic(void)
 {
     Cons32GfxBlit copy = {0, 0, 0, 100, 20, 110, 8, 1, 0};
+    int32_t v1 = probe_v1();
     OK(gfx_fill(0, 100, 40, 20, 0x30));
-    PIXEL_640(3, 100) = 0x0C;
+    if (v1) {
+        PIXEL_640(3, 100) = 0x0C;
+    }
     OK(gfx_blit_mode(CONS32_GFX_XOR));
     for (uint32_t pass = 0; pass < 2u; ++pass) {
         OK(gfx_fill(4, 104, 9, 3, 0x0F));
@@ -86,7 +92,7 @@ static int32_t direct_logic(void)
         copy.key = 0;
         OK(gfx_line(0, 115, 20, 119, 0x03));
         OK(gfx_rect(25, 101, 10, 8, 0xC0));
-        if (pass == 0) {
+        if (pass == 0 && v1) {
             CHECK(PIXEL_640(4, 104) == 0x3F && PIXEL_640(12, 106) == 0x3F);
             CHECK(PIXEL_640(13, 106) == 0x30);
             /* The copy XORs 0x30 to 0; the keyed copy then XORs back only the unkeyed 0x0C. */
@@ -97,7 +103,7 @@ static int32_t direct_logic(void)
         }
     }
     OK(gfx_blit_mode(CONS32_GFX_REPLACE));
-    for (uint32_t y = 100; y < 120; ++y) {
+    for (uint32_t y = 100; y < 120 && v1; ++y) {
         for (uint32_t x = 0; x < 40; ++x) {
             CHECK(PIXEL_640(x, y) == (x == 3 && y == 100 ? 0x0C : 0x30));
         }

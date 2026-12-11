@@ -11,28 +11,44 @@
 /* The calls a later task ports. Each reaches a V1 engine, a retired register or V1 graphics
  * memory under the V1 driver, so under the V2 driver it refuses before that: on this machine a
  * retired address is a bus refusal that ends the program, and scratch is the working bank. */
+static int32_t unported_calls(void)
+{
+    static const uint8_t bytes[32] = {1, 2, 3, 4};
+    Cons32GfxBlit copy = {0, 0, 0, 0, 16, 16, 8, 8, 0};
+
+    UNPORTED(gfx_text(0, 0, bytes, 4, 1, 2));
+    UNPORTED(gfx_text_begin(0, 0, 4, 1, 2));
+    UNPORTED(gfx_queue_begin());
+    UNPORTED(gfx_queue_add(&copy, CONS32_GFX_QUEUE_COPY));
+    CHECK(gfx_queue_submit(0) == CONS32_DEVICE_INVALID);
+    OK(gfx_font_reload());
+    return 0;
+}
+
+/* The calls of Task 5 once each, with the checks they share with the V1 driver. The identity
+ * programs compare what they draw. */
 static int32_t raster_calls(void)
 {
     static const uint8_t bytes[32] = {1, 2, 3, 4};
     Cons32GfxBlit copy = {0, 0, 0, 0, 16, 16, 8, 8, 0};
     uint32_t handle = 0;
 
-    UNPORTED(gfx_line(0, 0, 5, 5, 1));
-    UNPORTED(gfx_line_begin(0, 0, 5, 5, 1));
-    UNPORTED(gfx_blit(&copy));
-    UNPORTED(gfx_blit_key(&copy));
-    UNPORTED(gfx_blit_begin(&copy, 0));
-    UNPORTED(gfx_expand(0, 0, 0, 8, 8, 1, 2));
-    UNPORTED(gfx_text(0, 0, bytes, 4, 1, 2));
-    UNPORTED(gfx_text_begin(0, 0, 4, 1, 2));
-    UNPORTED(gfx_bitmap_alloc(8, 8, &handle));
-    UNPORTED(gfx_bitmap_free(1));
-    UNPORTED(gfx_bitmap_upload(1, bytes, 8, 8));
-    UNPORTED(gfx_raster_copy(0, 0, bytes, 4, 4, 4));
-    UNPORTED(gfx_queue_begin());
-    UNPORTED(gfx_queue_add(&copy, CONS32_GFX_QUEUE_COPY));
-    CHECK(gfx_queue_submit(0) == CONS32_DEVICE_INVALID && handle == 0);
-    OK(gfx_font_reload());
+    OK(gfx_line(0, 0, 5, 5, 1));
+    OK(gfx_line_begin(5, 5, 0, 9, 1));
+    OK(gfx_blit(&copy));
+    OK(gfx_blit_key(&copy));
+    OK(gfx_blit_begin(&copy, 0));
+    CHECK(gfx_expand(0, 0, 0, 8, 8, 1, 2) == CONS32_DEVICE_INVALID);
+    OK(gfx_bitmap_alloc(8, 4, &handle));
+    CHECK(gfx_bitmap_upload(handle, bytes, 31, 8) == CONS32_DEVICE_INVALID);
+    OK(gfx_bitmap_upload(handle, bytes, 32, 8));
+    OK(gfx_expand(3, 3, handle, 64, 4, 1, 2));
+    copy.source = handle;
+    OK(gfx_blit(&copy));
+    OK(gfx_raster_copy(0, 0, bytes, 4, 4, 4));
+    CHECK(gfx_raster_copy(1021, 0, bytes, 4, 4, 4) == CONS32_DEVICE_INVALID);
+    OK(gfx_bitmap_free(handle));
+    CHECK(gfx_bitmap_free(handle) == CONS32_DEVICE_INVALID);
     return 0;
 }
 
@@ -101,15 +117,44 @@ static int32_t shared_calls(void)
     return 0;
 }
 
+/* More shared code: the glyph font and map, and a prepared display bank, which the sequencer
+ * copies into the display stage that peripherals v14 keeps (ruling L7). */
+static int32_t prepared_calls(void)
+{
+    static const uint8_t glyph[16] = {0x81, 0x42, 0x24, 0x18};
+    static Cons32GfxDisplayBank bank;
+    Cons32GfxPreparedStatus status = {0, 0, 0, 0, 0};
+    uint32_t cells[4] = {0x101u, 0x102u, 0x103u, 0x104u};
+    uint32_t job = 0;
+
+    OK(gfx_glyph_load(200, glyph, 16));
+    OK(gfx_glyph_rows(10, 60, cells, 4, 4, 1));
+    OK(gfx_glyph_move(10, 61, 10, 60, 4, 1));
+    CHECK(CONS32_GLYPH_MAP[61u * 128u + 13u] == 0x104u);
+
+    OK(gfx_display_capture(&bank));
+    bank.palette[7] = 0x0D0E0Fu;
+    OK(gfx_display_prepare(&bank, *CONS32_VIDEO_FRAME + 6u, &job));
+    OK(gfx_prepared_status(job, &status));
+    CHECK(status.state == CONS32_GFX_PREPARED_STAGED);
+    OK(gfx_prepared_start(job));
+    OK(gfx_prepared_wait(job, 2000, &status));
+    CHECK(status.state == CONS32_GFX_PREPARED_DONE && status.published == 1u);
+    OK(gfx_prepared_close(job));
+    CHECK(gfx_prepared_close(job) == CONS32_DEVICE_INVALID);
+    CHECK(CONS32_SCENE_PALETTE[7] == 0x0D0E0Fu);
+    return 0;
+}
+
 int32_t session_calls(void)
 {
     OK(gfx_open(CONS32_GFX_BUFFERED_1024, 0));
-    int32_t result = raster_calls();
-    if (result == 0) {
-        result = scene_calls();
-    }
-    if (result == 0) {
-        result = shared_calls();
+    static int32_t (*const groups[])(void) = {unported_calls, raster_calls, scene_calls,
+                                              shared_calls, prepared_calls};
+    int32_t result = 0;
+
+    for (uint32_t i = 0; result == 0 && i < sizeof(groups) / sizeof(groups[0]); i++) {
+        result = groups[i]();
     }
     if (result != 0) {
         return result;

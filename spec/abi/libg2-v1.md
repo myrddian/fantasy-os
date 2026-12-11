@@ -14,8 +14,9 @@ names. The [implementation plan](../../docs/superpowers/plans/2026-12-11-graphic
 builds it task by task: so far `g2_open`, `g2_close` and `g2_caps` (Task 2), and
 `g2_frame_wait`, `g2_frame_status` and the owner part that `g2_submit` will write (Task 3), and
 the palette and display calls (Task 4), the assets (Task 5), raw list mode (Task 6) and the
-draw list with a single-pass `g2_submit` and `g2_list_init` (Task 7A). The header declares every
-call of this page.
+draw list with a single-pass `g2_submit` and `g2_list_init` (Task 7A), and its passes, incremental
+writes, `g2_list_measure` and the submit flags (Task 7B). The header declares every call of this
+page.
 
 ## Names and build
 
@@ -166,7 +167,10 @@ committed frame is unpublished, and closes nothing.
 
 **`g2_submit`.** Flags: `CONS32_G2_FLIP` (1) presents the raster; `CONS32_G2_WAIT` (2) returns
 only at publication; `CONS32_G2_NOWAIT` (4) returns BUSY where the call would sleep, as with
-interrupts off. The steps:
+interrupts off; `CONS32_G2_REBUILD` (8) writes every word of the owner part
+([incremental writes](#incremental-writes)). `CONS32_G2_WAIT` with `CONS32_G2_NOWAIT`, or with
+interrupts off, returns BUSY before anything is written, since the wait for the publication
+would have to sleep. The steps:
 
 1. **The epoch test.** CONFLICT while another task has the screen, LOST after it came back.
 2. **The slot.** It waits until the session's previous commit has started
@@ -204,8 +208,9 @@ v3's: 0, 1 to `0x7fffffff` milliseconds, or `0xffffffff`.
 published, the cost and the remaining edges of the frame in flight, the deferred flag, and of
 the last submit its passes, commands drawn, transfers, summed cost, text bytes uploaded and
 bank words written, and one reserved word. `bank_words` counts the words the submit's owner
-parts wrote: 16 for each descriptor slot, one for each list word (the closing `JUMP 512`
-included) and one for each surface slot withdrawn. The gate words that the commit span writes
+parts wrote: 16 for each descriptor slot written whole (one the shadow does not know), one for
+each other descriptor word written, one for each list word (the closing `JUMP 512` included)
+and one for each surface slot withdrawn. The gate words that the commit span writes
 are not counted. The state, cost, remaining and deferred words are the device's FRAME state,
 FRAME_COST, FRAME_REMAINING and DEFERRED as the call reads them.
 
@@ -466,9 +471,13 @@ typedef struct { Cons32G2Cmd *first; uint32_t lib[4]; } Cons32G2List;
   live asset with a 1 bpp surface; a line coordinate outside −16,384 to 16,383; a node that is
   not a whole word-aligned command in RAM; a `list` or `fence` pointer that is not a word in RAM;
   submit flags outside the four. A hidden command is not checked. A size of 0 draws nothing.
-  A list that a program changes while its `g2_submit` runs (which it must not) is INVALID when
-  the change is seen: the emit's walk is bounded as the measure's is and must append exactly
-  what the measure counted, or nothing is committed.
+  A list that a program changes while its `g2_submit` runs (which it must not) is drawn as the
+  submit's walk found it, or is INVALID when the change is seen. A submit walks the list once,
+  emitting every command, before it waits or writes anything; a list of more than one pass is
+  walked again pass by pass, each walk bounded by what the first counted for that pass, and a
+  pass that is not exactly what was counted (its nodes, commands and transfers, and the node
+  after it) is INVALID and is not committed. Passes already committed stay committed, without
+  the flip, so the picture on screen does not change.
 - **Clipping, exactly.** `CLIP` keeps what of its rectangle lies on the page. A `FILL` is its
   rectangle cut by the clip. A `COPY` or `KEY` is cut as LIBGFX's `gfx_blit` cuts one: by the
   clip and by the source surface placed at `(x − sx, y − sy)`, the source point following the
@@ -482,13 +491,14 @@ typedef struct { Cons32G2Cmd *first; uint32_t lib[4]; } Cons32G2List;
   field, so the front page can never be one.
 - **Surfaces.** An asset source is a surface of the asset's start address, its size and stride
   as `g2_asset_surface` gave them; windows and assets that are the same surface share one slot.
-- **In this version of the library (plan Task 7A).** A list that needs more than one pass
-  returns NO_SPACE and commits nothing; a `TEXT` command that is not hidden returns NO_SPACE.
-  `CONS32_G2_WAIT` and `CONS32_G2_REBUILD` are accepted and change nothing yet, and every submit
-  writes every word of its owner part. Plan Tasks 7B and 8 replace these lines.
-- **`g2_list_init(Cons32G2List *list)`** zeroes the library words. `g2_list_measure(list,
-  Cons32G2Measure *out)` reports the passes, transfers and cost a submit would take, without
-  touching the device.
+- **In this version of the library (plan Task 7B).** A `TEXT` command that is not hidden returns
+  NO_SPACE. Plan Task 8 replaces this line.
+- **`g2_list_init(Cons32G2List *list)`** zeroes the library words. `g2_list_measure(const
+  Cons32G2List *list, Cons32G2Measure *out)` reports the passes, commands drawn, transfers and
+  cost a submit would take, without touching the device: the cost is the sum of each pass's
+  upper bound, the 4,168 edges of an empty frame included. It makes the submit's walk and gives
+  its results, INVALID and NO_SPACE included; it needs the caller's open session, for the raster
+  mode, and is INVALID without one.
 
 ### Text commands
 
@@ -529,7 +539,9 @@ decoded commands and 8,000,000 edges: the owner part's share under the frame bui
 - Each pass must start before the next is written, so a k-pass list takes at least k blanks.
   With interrupts off, or with `CONS32_G2_NOWAIT`, a list of more than one pass returns BUSY.
 - More than 8 passes returns NO_SPACE with nothing committed.
-- A submit measures first, so a list is known to fit before its first pass is committed.
+- A submit measures first, so a list is known to fit before its first pass is committed. The
+  measure is the walk that builds the first pass: each command is emitted once a submit, and
+  again for each pass after the first.
 
 ### Incremental writes
 
@@ -550,7 +562,9 @@ the library last wrote there.**
   (`g2_open`, `g2_raw_end`, `g2_restore`), after a submit of more than one pass, whose
   later passes overwrote the part, after any failed guarded span, and after a submit that
   returns anything but OK once it has written a bank word. The library keeps a generation for
-  this and checks it first. The kernel's zeroing at a handover is seen as LOST, and the
+  this and checks it first: a part is compared with the shadow as it is built, so nothing
+  invalidates the shadow between a part's build and its commit, and `CONS32_G2_REBUILD`
+  invalidates it before the walk. The kernel's zeroing at a handover is seen as LOST, and the
   `g2_restore` that LOST requires runs `gfx2_set_init`.
 - **A shadow word changes only when its span has written it.** So the shadow never claims a
   word the bank does not hold.

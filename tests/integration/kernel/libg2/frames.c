@@ -124,6 +124,7 @@ static int32_t status_words(void)
     Cons32G2Frame before, after;
     uint32_t fence = 0;
 
+    g2_shadow_invalidate(); /* every word of the part is written, as bank_words counts below */
     OK(long_part(&fence));
     OK(g2_frame_wait(fence, CONS32_G2_STARTED, FOREVER));
     OK(g2_frame_status(&before));
@@ -190,6 +191,7 @@ static int32_t lease_refused(void)
     CHECK(part(1u, 4u, 4u, &fence) == CONS32_DEVICE_BUSY && *COMMIT_SEQ == sequence);
     CHECK(SLOT(OWNER_TRANSFER(0))[6] == SENTINEL && LIST[1] == SENTINEL && LIST[2] == SENTINEL);
     CHECK(TaskWait(child) == 0 && SceneLessee() == 0);
+    g2_shadow_invalidate(); /* the probe wrote the bank behind the library */
 
     g2_part_open();
     CHECK(g2_part_fits(223u, 13u, 0) && !g2_part_fits(224u, 0, 0) && !g2_part_fits(0, 14u, 0));
@@ -246,6 +248,7 @@ static int32_t refused_from(uint32_t from)
     SLOT(OWNER_TRANSFER(0))[6] = SENTINEL;
     SLOT(OWNER_TRANSFER(1))[6] = SENTINEL;
     LIST[1] = SENTINEL;
+    g2_shadow_invalidate(); /* the probe wrote the bank behind the library */
     uint32_t sequence = *COMMIT_SEQ;
     uint32_t control = *GFX_CONTROL;
     g2_probe_fail_from(from);

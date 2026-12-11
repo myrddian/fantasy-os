@@ -112,19 +112,44 @@ Cons32DeviceStatus g2_wait_published(uint32_t stamp);
  * blanks. */
 Cons32DeviceStatus g2_slot_wait(bool sleeps);
 
-/* part.c: the owner part of one device frame (spec/abi/libg2-v1.md#guarded-spans). The caller
- * has waited for the slot. g2_part_open starts an empty part; g2_part_fits says whether it can
- * take `transfers` more transfers, `surfaces` more surface slots and `cost` more edges (an upper
- * bound, gfx2_charge's); g2_part_add appends one transfer that fits; g2_part_surface gives the
- * slot, 3 to 15, of a surface, or 0 when none is left or the part has failed. Every slot and
- * every run of at most 16 list words is written in a guarded span. Once a span fails, or while
- * the scene is leased, the part writes nothing more and g2_part_commit returns that status
- * (CONFLICT, LOST or BUSY); otherwise it closes the part with JUMP 512 and commits it with
- * g2_commit. g2_part_append is g2_part_add with the transfer's charge given. A transfer past the
- * part's G2_PASS_TRANSFERS is not written and makes the commit INVALID. */
+/* part.c: the owner part of one device frame (spec/abi/libg2-v1.md#guarded-spans), built in RAM
+ * (`g2_part`) and written by g2_part_commit. g2_part_open starts an empty part; g2_part_fits says
+ * whether it can take `transfers` more transfers, `surfaces` more surface slots and `cost` more
+ * edges (an upper bound, gfx2_charge's); g2_part_add appends one transfer that fits, whose
+ * operands are slots; g2_part_surface gives the slot, 3 to 15, of a surface, or 0 when none is
+ * left. g2_part_append is g2_part_add with the transfer's charge given; a transfer past
+ * G2_PASS_TRANSFERS is not kept and makes the commit INVALID. g2_part_commit waits for nothing:
+ * the caller has waited for the slot. It writes the part through the shadow (shadow.c), in
+ * guarded spans, closes it with JUMP 512 and commits it with g2_commit. Once a span fails, or
+ * while the scene is leased, nothing more is written and it returns that status (CONFLICT, LOST
+ * or BUSY). g2_part_slot is the transfer slot of the part's n-th transfer. */
 typedef struct {
     uint32_t base, size, stride, word3;
-} G2SurfaceKey; /* a surface as the part and the list's measure tell surfaces apart */
+} G2SurfaceKey; /* a surface as the part tells surfaces apart */
+
+/* The words of a transfer slot the library sets (Gfx2Transfer's, in descriptor order); words 10
+ * to 15 are zero. A surface slot sets 4. */
+#define G2_SLOT_USED 10u
+#define G2_SURFACE_USED 4u
+
+/* What a pass holds so far: transfers, surface slots and an upper bound of its edges. */
+typedef struct {
+    uint32_t count, surfaces, cost;
+    G2SurfaceKey keys[GFX2_OWNER_SURFACES];
+} G2PassHead;
+
+/* A pass in RAM: each transfer's list word, and its slot words unless the shadow already holds
+ * them (`same`), as the shadow of `generation` did when the transfer was stored. */
+typedef struct {
+    G2PassHead head;
+    Cons32DeviceStatus status; /* OK, BUSY when refused, INVALID past G2_PASS_TRANSFERS */
+    uint32_t generation;
+    uint32_t slot[G2_PASS_TRANSFERS][G2_SLOT_USED];
+    uint32_t list[G2_PASS_TRANSFERS];
+    uint8_t same[G2_PASS_TRANSFERS];
+} G2Part;
+
+extern G2Part g2_part;
 
 void g2_part_open(void);
 bool g2_part_fits(uint32_t transfers, uint32_t surfaces, uint32_t cost);
@@ -133,6 +158,25 @@ void g2_part_append(const Gfx2Transfer *t, uint32_t charge);
 uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_t stride,
                          uint32_t word3);
 Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence);
+uint32_t g2_part_slot(uint32_t n);
+/* Stores transfer `n` of the part, its operands already slots. */
+void g2_part_put(G2Part *part, uint32_t n, const Gfx2Transfer *t);
+
+/* shadow.c: the RAM shadow of the owner part (spec/abi/libg2-v1.md#incremental-writes, design
+ * ruling V13). g2_shadow_write writes the words of `part` that differ from what the library last
+ * wrote there, all of a slot or list word it does not know, each slot and each run of at most
+ * G2_SPAN_WORDS list words in one guarded span opened only when a word of it changes, and adds
+ * the words written to `*words`. A shadow word changes only once its span has written it.
+ * g2_shadow_invalidate forgets every word and raises the generation, so the next write writes
+ * all: every gfx2_set_init (g2_bind_frame), a failed span, a multi-pass submit, a submit failing
+ * after a bank write and CONS32_G2_REBUILD call it, never between a part's open and its commit:
+ * a part built against an older generation is INVALID. g2_shadow_holds is whether the shadow
+ * holds transfer slot `n` as `t` would set it. */
+#define G2_SPAN_WORDS 16u
+Cons32DeviceStatus g2_shadow_write(const G2Part *part, uint32_t *words);
+void g2_shadow_invalidate(void);
+uint32_t g2_shadow_generation(void);
+bool g2_shadow_holds(uint32_t n, const Gfx2Transfer *t);
 
 /* What every frame costs before its transfers, as the frame builder bounds it (FRAME_FIXED in
  * system/libgfx/v2_batch.c). */
@@ -165,20 +209,49 @@ typedef struct {
 void g2_emit_begin(G2Clip *clip);
 Cons32DeviceStatus g2_emit(const Cons32G2Cmd *cmd, G2Clip *clip, G2Emit *out);
 
-/* list.c: the walk of a draw list. It counts every node, hidden ones and CLIP included, and a
- * list of more than G2_WALK_LIMIT nodes, or a node that is not a whole word-aligned command in
- * RAM, is INVALID, so a cyclic list ends. g2_list_fit measures what a list takes and gives OK when it
- * fits one pass, NO_SPACE when it does not; g2_list_emit appends its transfers to the open part.
- * The emit's walk is bounded too, and it returns OK only when it appended exactly what `fit`
- * counted: a list changed during the submit is INVALID and its part must not be committed. */
+/* list_pass.c: passes (spec/abi/libg2-v1.md#passes). g2_pass_reset empties a pass head;
+ * g2_pass_take adds a command's transfers to the pass when they fit its transfers, surfaces and
+ * cost, storing them in `store` unless it is NULL, and is false otherwise. */
+void g2_pass_reset(G2PassHead *head);
+bool g2_pass_take(G2PassHead *head, G2Part *store, const G2Emit *emit);
+
+/* list.c and list_pass.c: the walk of a draw list. It counts every node, hidden ones and CLIP
+ * included, and a list of more than G2_WALK_LIMIT nodes, or a node that is not a whole
+ * word-aligned command in RAM, is INVALID, so a cyclic list ends. g2_list_plan walks the list
+ * once, emits every command, cuts it into passes and stores the first in `store` (NULL for a
+ * measure): NO_SPACE past G2_PASS_LIMIT passes. A pass mark is where a pass starts: its first
+ * node, the clip there, and the nodes, commands and transfers it takes. g2_list_pass emits pass
+ * `p` (1 on) of the planned list again into g2_part, bounded by its mark, and is OK only when it
+ * emitted exactly what the plan counted and ends where the next pass starts: a list changed
+ * during the submit is INVALID and the pass must not be committed. */
 #define G2_WALK_LIMIT 16384u
+#define G2_PASS_LIMIT 8u
 
 typedef struct {
-    uint32_t commands, transfers, surfaces, cost;
-} G2Fit;
+    const Cons32G2Cmd *first;
+    G2Clip clip;
+    uint32_t nodes, commands, transfers;
+} G2PassMark;
 
-Cons32DeviceStatus g2_list_fit(const Cons32G2List *list, G2Fit *out);
-Cons32DeviceStatus g2_list_emit(const Cons32G2List *list, const G2Fit *fit);
+typedef struct {
+    uint32_t passes, commands, transfers, cost;
+    G2Part *store; /* the first pass's buffer, or NULL */
+    G2PassHead *open; /* the pass being counted */
+    G2PassHead head; /* passes after a stored first one */
+    G2PassMark mark[G2_PASS_LIMIT];
+} G2Plan;
+
+Cons32DeviceStatus g2_list_plan(const Cons32G2List *list, G2Part *store, G2Plan *plan);
+Cons32DeviceStatus g2_list_pass(const G2Plan *plan, uint32_t p);
+/* list_pass.c: the plan's bookkeeping for the walk. g2_plan_begin starts pass 0 at the list's
+ * first node; g2_plan_take places a command's transfers, starting a new pass at `cmd`, node
+ * `index` of the list, when they do not fit; a command that does not fit an empty pass, or a
+ * pass past G2_PASS_LIMIT, makes the plan's passes G2_PASS_LIMIT + 1 (NO_SPACE). g2_plan_end
+ * closes the last pass of a list of `nodes` nodes. */
+void g2_plan_begin(G2Plan *plan, const Cons32G2List *list, G2Part *store, const G2Clip *clip);
+Cons32DeviceStatus g2_plan_take(G2Plan *plan, const Cons32G2Cmd *cmd, uint32_t index,
+                                const G2Clip *clip, const G2Emit *emit);
+void g2_plan_end(G2Plan *plan, uint32_t nodes);
 
 /* asset.c: the asset heap (spec/abi/libg2-v1.md#assets, Stage 7 ruling L17), first fit over
  * G2_ASSET_BASE to VRAM_SIZE - 1 with G2_ASSET_LIMIT handles. A handle is a generation above

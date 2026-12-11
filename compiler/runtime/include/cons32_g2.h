@@ -127,7 +127,7 @@ Cons32DeviceStatus g2_frame_status(Cons32G2Frame *out);
 
 /* The draw list and text. */
 Cons32DeviceStatus g2_list_init(Cons32G2List *list);
-Cons32DeviceStatus g2_list_measure(Cons32G2List *list, Cons32G2Measure *out);
+Cons32DeviceStatus g2_list_measure(const Cons32G2List *list, Cons32G2Measure *out);
 Cons32DeviceStatus g2_text_atlas(uint32_t lines);
 Cons32DeviceStatus g2_font_reload(void);
 

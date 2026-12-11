@@ -5,7 +5,7 @@
 # See LICENSE for the terms governing use, modification, and redistribution.
 
 # Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH FRAMES DISPLAY
-#                 FONT CC MONITOR ASSETS RAW LIST
+#                 FONT CC MONITOR ASSETS RAW LIST PASSES
 # LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). LIBRARY is build/libg2.o, read with
 # SYMBOLS (build/ld-symbols) for its names. SESSION is the session probe
 # (tests/integration/kernel/libg2/session.c), run on a V1 machine and on a V2 machine with the
@@ -15,7 +15,8 @@
 # probe (libg2/assets.c), run as the boot session under MONITOR (build/cons32-monitor), which
 # saves a snapshot for its VRAM. RAW is the raw list mode probe (libg2/raw.c), run the same way
 # with the monitor's last frame for its picture, and so is LIST, the draw list probe
-# (libg2/list.c).
+# (libg2/list.c). PASSES is the passes and incremental writes probe (libg2/passes.c), run as the
+# boot session.
 set -eu
 
 mcp=$1
@@ -34,6 +35,7 @@ monitor=${13}
 assets=${14}
 raw=${15}
 list=${16}
+passes=${17}
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -52,8 +54,8 @@ STEP_CLOCKS=50000000
 "$symbols" "$library" >"$scratch/syms" || fail "cannot read $library"
 others=$(awk '$2 == "G" && $3 != "UND" && $5 !~ /^g2_/ { print $5 }' "$scratch/syms" | tr '\n' ' ')
 [ -z "$others" ] || fail "libg2.o exports names outside g2_: $others"
-for name in g2_open g2_close g2_caps g2_submit g2_list_init g2_frame_wait g2_frame_status \
-    g2_palette_set g2_palette_get \
+for name in g2_open g2_close g2_caps g2_submit g2_list_init g2_list_measure g2_frame_wait \
+    g2_frame_status g2_palette_set g2_palette_get \
     g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move g2_glyph_load \
     g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable g2_asset_alloc g2_asset_free \
     g2_asset_info g2_asset_upload g2_asset_surface g2_raw_begin g2_raw_words g2_raw_slot \
@@ -222,6 +224,20 @@ for sample in '0 0 55cc22' '1023 7 55cc22' '15 767 55cc22' '16 8 1144aa' '215 20
         fail "front_source: pixel ($1, $2) is $(list_pixel "$1" "$2"), not $3"
 done
 echo "libg2: the draw list passed"
+
+# Passes, incremental writes and the submit flags: whole_or_nothing, pass_limits, incremental,
+# history_free, shadow_invalidated, submit_irq_off and submit_wait, as the boot session.
+cp "$system_img" "$scratch/passes.img"
+"$disk_tool" "$scratch/passes.img" put "$passes" /BIN/TST/G2PASS
+printf 'SESSION=/BIN/TST/G2PASS\n' >"$scratch/boot.cfg"
+"$disk_tool" "$scratch/passes.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
+"$monitor" --native "$kernel" --disk "$scratch/passes.img" --disk-volatile --graphics v2 \
+    --tram-input-kib 512 --tram-map-kib 64 --vblanks 3000 \
+    --text "$scratch/passes.txt" >"$scratch/passes.log" ||
+    fail "cons32-monitor failed: $(cat "$scratch/passes.log")"
+grep -F -q 'LIBG2 passes checks passed' "$scratch/passes.txt" ||
+    fail "the passes probe did not pass: $(grep -v '^ *$' "$scratch/passes.txt")"
+echo "libg2: passes, incremental writes and the submit flags passed"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes
 # SPDX-License-Identifier: GPL-3.0-or-later

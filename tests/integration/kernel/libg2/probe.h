@@ -60,6 +60,9 @@ uint32_t g2_probe_spans(void);
 bool g2_probe_settling(void);
 /* g2_probe_on_wait: `call` runs at the start of each slot wait, NULL for none. */
 void g2_probe_on_wait(void (*call)(void));
+/* The library's shadow of the owner part forgets every word, so the next part writes all: for a
+ * probe that wrote the bank behind the library. */
+void g2_shadow_invalidate(void);
 
 /* session.c: MODE, RASTER and the five presentation registers, and whether they read as given
  * with the device stopped and idle. */

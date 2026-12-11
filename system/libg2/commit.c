@@ -56,7 +56,8 @@ Cons32DeviceStatus g2_commit(uint32_t part, uint32_t flip, uint32_t *stamp)
 
 /* The working set's layout with the frame descriptor naming the session's raster pair and the
  * scene pair, both valid and neither flipped, and slots 1 and 2 the raster's back and front
- * surfaces. The owner part's surface slots of an earlier session are withdrawn. */
+ * surfaces. The owner part's surface slots of an earlier session are withdrawn. gfx2_set_init
+ * leaves the owner part's words unknown to the shadow. */
 void g2_bind_frame(void)
 {
     bool high = g2_state.mode == CONS32_G2_1024;
@@ -67,6 +68,7 @@ void g2_bind_frame(void)
         GFX2_SURFACE_WORD3(GFX2_FORMAT_8BPP, GFX2_ROLE_RASTER_BACK)};
 
     gfx2_set_init();
+    g2_shadow_invalidate();
     if (!high) {
         CONS32_GFX2_SLOT(GFX2_SLOT_FRAME)[0] = GFX2_RASTER_640_0;
         CONS32_GFX2_SLOT(GFX2_SLOT_FRAME)[1] = GFX2_RASTER_640_1;

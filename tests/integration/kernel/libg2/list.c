@@ -8,11 +8,11 @@
 
 #include <string.h>
 
-/* LIBG2's draw list and g2_submit (spec/abi/libg2-v1.md#the-draw-list), run as the boot session:
- * list_rules, list_changed, walk_bound, sixty_hertz and front_source. front_source draws last, so the
- * monitor's last frame is its picture, which the suite samples. A COPY's destination is always
- * the raster back page: a command has no destination field, so the front page cannot be named
- * as one. */
+/* LIBG2's draw list and g2_submit (spec/abi/libg2-v1.md#the-draw-list), run as the boot
+ * session: list_rules, list_changed, walk_bound, sixty_hertz and front_source. front_source draws
+ * last, so the monitor's last frame is its picture, which the suite samples. A COPY's
+ * destination is always the raster back page: a command has no destination field, so the front
+ * page cannot be named as one. */
 
 #define NODES (16384u + 1u)
 #define FOREVER 0xffffffffu
@@ -133,7 +133,7 @@ static int32_t bad_commands(void)
     return 0;
 }
 
-/* list_rules: what a list may hold, the one-pass limit of plan Task 7A and the counts. */
+/* list_rules: what a list may hold and the counts (passes.c tests the pass limits). */
 static int32_t list_rules(void)
 {
     Cons32G2Frame frame;
@@ -144,8 +144,6 @@ static int32_t list_rules(void)
     for (uint32_t i = 0; i < 224u; i++) {
         cmds[i] = fill_cmd((int16_t)(4u * (i % 200u)), (int16_t)(i / 2u), 4, 4, i & 255u);
     }
-    link(224u);
-    CHECK(refused(CONS32_G2_FLIP, CONS32_DEVICE_NO_SPACE) == 0);
     link(223u);
     OK(g2_submit(&list, CONS32_G2_FLIP, &fence));
     OK(g2_frame_status(&frame));
@@ -174,45 +172,59 @@ static int32_t list_rules(void)
     return 0;
 }
 
-/* list_changed: a list relinked into a cycle, grown, cut short or given a bad command while
- * g2_submit waits for the slot, between its measure and its emit, is INVALID and commits
- * nothing; the walk ends. The next submit of a good list draws. */
+/* list_changed: a 2-pass list relinked into a cycle, grown, cut short or given a bad command
+ * after its walk, while g2_submit waits for the first pass's slot, is INVALID when the second
+ * pass is emitted again: the first pass is committed without the flip, the front page is not
+ * flipped, no fence is returned and the walk ends. The next submit of a good list draws. */
+#define G2_PASS 223u /* the first pass's transfers */
+#define SECOND (G2_PASS + 3u)
+
 static void to_cycle(void)
 {
-    cmds[2].next = &cmds[0];
+    cmds[SECOND - 1u].next = &cmds[G2_PASS];
 }
 
 static void grown(void)
 {
-    cmds[3].next = &cmds[4];
+    cmds[SECOND - 1u].next = &cmds[SECOND];
 }
 
 static void cut(void)
 {
-    cmds[1].next = NULL;
+    cmds[G2_PASS + 1u].next = NULL;
 }
 
 static void spoiled(void)
 {
-    cmds[2].op = 9u;
+    cmds[G2_PASS + 1u].op = 9u;
 }
 
 static int32_t list_changed(void)
 {
     static void (*const changes[4])(void) = {to_cycle, grown, cut, spoiled};
+    Cons32G2Frame frame;
     uint32_t fence;
 
     for (uint32_t c = 0; c < 4u; c++) {
-        for (uint32_t i = 0; i < 6u; i++) {
-            cmds[i] = fill_cmd((int16_t)(20u * i), 300, 16, 16, 5u);
+        for (uint32_t i = 0; i <= SECOND; i++) {
+            cmds[i] = fill_cmd((int16_t)(4u * (i % 200u)), 300, 4, 4, 5u);
         }
-        link(4u);
+        link(SECOND);
+        OK(g2_frame_status(&frame));
+        OK(g2_frame_wait(frame.issued, CONS32_G2_PUBLISHED, FOREVER));
+        uint32_t sequence = *COMMIT_SEQ;
+        uint32_t front = *GFX_STATUS & 0x1000u;
+        fence = 0;
         g2_probe_on_wait(changes[c]);
-        int32_t result = refused(CONS32_G2_FLIP, CONS32_DEVICE_INVALID);
+        Cons32DeviceStatus status = g2_submit(&list, CONS32_G2_FLIP, &fence);
         g2_probe_on_wait(NULL);
-        CHECK(result == 0);
+        CHECK(status == CONS32_DEVICE_INVALID && fence == 0 && *COMMIT_SEQ == sequence + 1u);
+        OK(g2_frame_wait(sequence + 1u, CONS32_G2_PUBLISHED, FOREVER));
+        CHECK((*GFX_STATUS & 0x1000u) == front);
     }
-    cmds[2].op = CONS32_G2_OP_FILL;
+    for (uint32_t i = 0; i < 6u; i++) {
+        cmds[i] = fill_cmd((int16_t)(20u * i), 300, 16, 16, 5u);
+    }
     link(6u);
     OK(g2_submit(&list, CONS32_G2_FLIP, &fence));
     OK(g2_frame_wait(fence, CONS32_G2_PUBLISHED, FOREVER));

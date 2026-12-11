@@ -2853,6 +2853,36 @@ without a call, and tests `TaskId` once a submit. The two emits remain, as does 
 write: Task 7B's single emit into the pass buffer and its shadow (only changed words, spans only
 around them) are the next levers.
 
+## LIBG2 draw list, passes and incremental writes (Graphics V2 library Task 7B, 2026-12-12)
+
+The CPU cost of one `g2_submit`, timed with `TimeEdges` around the call after the previous frame
+is published, least of three (V2 machine, oracle sizes, 1024 mode; the first four fills cover
+the page, the rest are 16 by 16). The 7A column is Task 7A's library (c6a72658) timed by the same
+program, which matches the FRAME_REMAINING figures above. Every 7A submit wrote every word, so
+its three columns are one. In 7B a submit walks the list once and builds its first pass in RAM,
+comparing each transfer with the shadow as it is stored, then writes only the words that
+differ, each slot or 16-word list run in a guarded span only when a word of it changed.
+`REBUILD` writes every word, as 7A did; "moved" moves one fill by a pixel each submit.
+
+| List | 7A | 7B `REBUILD` | 7B unchanged | 7B moved |
+| --- | ---: | ---: | ---: | ---: |
+| 20 fills | 129,956 | 124,150 | 77,163 | 78,361 |
+| 223 fills | 1,315,832 | 1,255,777 | 731,143 | 732,341 |
+| 10 fills and 213 hidden commands | 108,093 | 108,749 | 85,210 | 85,210 |
+| 1 fill | | 17,707 | 14,851 | 14,851 |
+
+**Where it goes.** The walk alone (`g2_list_measure`, which emits and places every command
+without storing it) is 46,103 edges for 20 fills, 508,678 for 223 and 63,727 for 10 fills and
+213 hidden: about 2,280 edges a drawn fill and 200 a hidden node. An unchanged 223-fill submit
+spends 70 % of its time in that walk, about 1,000 edges a fill storing the list word, comparing
+the slot with the shadow and comparing the list words, and about 11,000 edges once a submit on
+the commit span (the copy window is 5,120) and the tests. The emit itself (`g2_emit`, the
+charge, the clip) is the next lever for long static lists; the design's later "unchanged run"
+mark would remove it.
+
+**Passes.** A list of k passes walks once and then once more for each pass after the first,
+and writes each pass after the previous one has started; the shadow is invalid after it.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

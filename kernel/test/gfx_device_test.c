@@ -4,14 +4,13 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "test.h"
+#include "gfx2_fixture.h"
 
-#include "../gfx_device.h"
+#include "../gfx_device_internal.h"
 #include "../irq_span.h"
 #include "../seq_internal.h"
 #include "../vcon.h"
 
-#include <cons32_gfx2.h>
 
 /* The kernel's device layer (kernel/gfx_device*.c, spec/abi/kernel-v9.md). Detection runs on both
  * machines; the other tests are V2's and pass at once on a V1 machine, whose behaviour the
@@ -21,10 +20,6 @@
 #define ORIGIN CONS32_PACK_XY(-4, 2)
 #define CLIP_ORIGIN CONS32_PACK_XY(8, 6)
 #define CLIP_SIZE CONS32_PACK_XY(613, 409)
-#define FILL_BASE 0x600000u /* VRAM no display page uses: the kernel v8 save reserve */
-#define FILL_SIZE CONS32_PACK_XY(1024, 512)
-#define FILL_OP 0x35000020u /* FILL with the transfer descriptor in slot 32 */
-#define SURFACE_8BPP_VALID 0x80000003u
 #define STEP_CLOCKS 4000u /* a lock span's step, as the borrow's (graphics_lend.c) */
 #define OWNER_EXIT 23
 #define LOG_WIDTH 80
@@ -112,36 +107,6 @@ bool test_gfx_device_release_v2(void)
     return released && run_task(&acquirer, "acquirer") == 0;
 }
 
-/* Builds and commits one FILL of 1024 x 512 bytes at FILL_BASE, about 598,000 edges: FRAME_BASE
- * 64, the FILL's 1 + 32 + 8 x 512 + 2 x 262,144, END 1, L_FRAME 4,096 and 524,288 / 8 bytes. It
- * starts at the first vertical blank after control is written, so ONCE runs it once and 0 every
- * vertical blank. False when the device does not accept it. */
-static bool commit_fill(uint32_t control)
-{
-    volatile uint32_t *surface = CONS32_GFX2_SLOT(1);
-    volatile uint32_t *fill = CONS32_GFX2_SLOT(32);
-
-    gfx_device_zero_set();
-    surface[0] = FILL_BASE;
-    surface[1] = FILL_SIZE;
-    surface[2] = 1024u;
-    surface[3] = SURFACE_8BPP_VALID;
-    fill[1] = 1;
-    fill[6] = FILL_SIZE;
-    fill[7] = 7;
-    CONS32_GFX2_LIST[0] = FILL_OP;
-    *CONS32_GFX2_CONTROL = CONS32_GFX2_STOP | CONS32_GFX2_ONCE;
-    *CONS32_GFX2_COMMIT = 1;
-    while (CONS32_GFX2_COMMIT_STATE(*CONS32_GFX2_STATUS) == CONS32_GFX2_COMMIT_VALIDATING) {
-        TaskYield();
-    }
-    if (CONS32_GFX2_COMMIT_STATE(*CONS32_GFX2_STATUS) != CONS32_GFX2_COMMIT_PENDING) {
-        return false;
-    }
-    *CONS32_GFX2_CONTROL = control;
-    return true;
-}
-
 /* The settle of a device that never quiets, printing on a console of LOG_WIDTH x 3: false, with
  * ruling K5's line on the first row and nothing on the second. */
 static bool settle_logs_once(void)
@@ -165,7 +130,7 @@ static bool settle_logs_once(void)
     return ConFree(id) == 0 && !settled && once;
 }
 
-/* A frame of about 598,000 edges runs: the settle returns true after its publication, not before.
+/* The fixture's frame of about 598,000 edges runs: the settle returns true after its publication, not before.
  * A list that runs at every vertical blank never lets the device be quiet: false after 64 blanks,
  * with one line printed, and quiet once a release has stopped it. */
 bool test_gfx_device_settle_v2(void)
@@ -174,16 +139,17 @@ bool test_gfx_device_settle_v2(void)
         return true;
     }
     uint32_t published = *CONS32_GFX2_FRAME_PUBLISHED;
-    if (!commit_fill(CONS32_GFX2_ONCE)) {
+    if (!gfx2_fill_commit(CONS32_GFX2_ONCE)) {
         return false;
     }
     WaitFrame();
     bool running = !gfx_device_quiet() && *CONS32_GFX2_FRAME_PUBLISHED == published;
     bool once = gfx_device_settle() && *CONS32_GFX2_FRAME_PUBLISHED == published + 1u;
-    if (!running || !once || !commit_fill(0)) {
+    if (!running || !once || !gfx2_fill_commit(0)) {
         return false;
     }
-    bool free_running = settle_logs_once();
+    uint32_t frame = *CONS32_VIDEO_FRAME;
+    bool free_running = settle_logs_once() && *CONS32_VIDEO_FRAME - frame >= GFX_SETTLE_FRAMES;
     gfx_device_release();
     bool stopped = gfx_device_settle() && gfx_device_quiet();
     gfx_device_zero_set();

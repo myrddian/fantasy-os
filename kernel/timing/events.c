@@ -76,20 +76,22 @@ void frame_interrupt(void)
     }
 }
 
-/* A V2 machine has no Blitter: peripherals v14 retires BLIT_STATUS, and source 7 never rises.
- * Task 11 of the V2 library plan gives BlitWait its V2 rule (kernel v9 §BlitWait). */
 static bool blitter_busy(void)
 {
-    return !gfx_device_v2 && !gfx_device_quiet();
+    return !gfx_device_quiet();
 }
 
-/* Returns 0 once the Blitter is idle (spec/abi/kernel-v6.md), at once on a V2 machine. The caller
- * sleeps until source 7 and looks again, so a blit that another task started meanwhile is waited
- * for too. The idle task cannot sleep and polls instead. */
+/* Returns 0 once the Blitter is idle (spec/abi/kernel-v6.md). The caller sleeps until source 7
+ * and looks again, so a blit that another task started meanwhile is waited for too. The idle task
+ * cannot sleep and polls instead. A V2 machine has no Blitter, and source 7 never rises there:
+ * BlitWait waits for a quiet device (graphics_wait.c, kernel v9 §BlitWait). */
 int32_t BlitWait(void)
 {
     Task *task;
 
+    if (gfx_device_v2) {
+        return blit_wait_v2();
+    }
     kernel_lock();
     task = sched_current();
     if (task->entry->id == 0) {
@@ -223,6 +225,7 @@ void event_task_end(Task *task)
 {
     unlink_waiter(&frames, &frame_tail, task);
     unlink_waiter(&blits, &blit_tail, task);
+    graphics_wait_task_end(task);
     if (sound_waiter == task) {
         sound_waiter = NULL;
     }

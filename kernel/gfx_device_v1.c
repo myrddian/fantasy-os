@@ -4,9 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "gfx_device.h"
-
-#include "graphics_lend.h"
+#include "gfx_device_internal.h"
 
 /* The V1 device's half of the layer: the Blitter's registers of peripherals v13 and earlier,
  * which peripherals v14 retires. The writes and the settle are kernel v6's, moved here unchanged. */
@@ -40,7 +38,7 @@ bool gfx_v1_quiet(void)
 bool gfx_v1_settle(void)
 {
     BlitWait();
-    save_wait_drained();
+    gfx_device_wait_drained();
     WaitFrame();
     for (uint32_t frames = 0; frames < SETTLE_FRAMES; frames++) {
         if ((*CONS32_VIDEO_STATUS & 3u) != VIDEO_RENDER_BUSY) {

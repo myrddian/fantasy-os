@@ -120,6 +120,11 @@ int32_t PipeToFile(int32_t input, const char *path, bool append, bool report_err
 int32_t PipeOutput(int32_t id);
 bool PipeOutputAttached(void);
 
+/* Exports on kernel ABI v9 (spec/abi/kernel-v9.md). GraphicsWait returns FRAME_PUBLISHED once it
+ * differs from published, sleeping until source 10 or an epoch change meanwhile; at once from the
+ * idle task or with interrupts off. On a V1 machine it is WaitFrame and returns 0. */
+uint32_t GraphicsWait(uint32_t published);
+
 /* Console input: key and character events go to the foreground task, in one queue
  * (spec/abi/kernel-v1.md#console-input). GetChar takes the next character and skips key events,
  * GetEvent takes the next event word of either kind. GetEvent readers poll with EventAvail, which

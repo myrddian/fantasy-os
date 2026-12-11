@@ -121,19 +121,22 @@ static int32_t raw_once(void)
     return 0;
 }
 
-/* raw_repeat's every-blank check: each blank starts the list and publishes it (source 10). */
+/* raw_repeat's every-blank check: each blank starts the list and publishes it. The kernel
+ * enables source 10 and acknowledges it (kernel v9 §Interrupts), so PENDING bit 10 reads clear
+ * and FRAME_PUBLISHED counts the publications. */
 static int32_t every_blank(void)
 {
     WaitFrame();
     uint32_t frame = *CONS32_VIDEO_FRAME;
     uint32_t started = *FRAME_STARTED;
+    uint32_t published = *FRAME_PUBLISHED;
 
     for (uint32_t blank = 0; blank < 8u; blank++) {
-        *CONS32_IRQ_ACK = IRQ_PUBLISHED;
         WaitFrame();
-        CHECK((*CONS32_IRQ_PENDING & IRQ_PUBLISHED) != 0);
+        CHECK((*CONS32_IRQ_PENDING & IRQ_PUBLISHED) == 0);
     }
     CHECK(*FRAME_STARTED - started == *CONS32_VIDEO_FRAME - frame);
+    CHECK(*FRAME_PUBLISHED - published == *FRAME_STARTED - started);
     CHECK(*FRAME_STARTED - started >= 8u);
     return 0;
 }

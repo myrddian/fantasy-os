@@ -133,6 +133,9 @@ void sched_start(void)
         IRQ_TIMER_0 | IRQ_TIMER_1 | CONS32_IRQ_SOUND | CONS32_IRQ_VBLANK | CONS32_IRQ_BLIT;
     seq_init();
     gfx_device_init();
+    if (gfx_device_v2) {
+        *CONS32_IRQ_ENABLE |= CONS32_IRQ_FRAME_PUBLISHED; /* kernel v9 §Interrupts */
+    }
 #else
     *CONS32_IRQ_ENABLE |= IRQ_TIMER_0;
 #endif
@@ -331,6 +334,9 @@ __interrupt void sched_interrupt(void)
     }
     if ((pending & CONS32_IRQ_VBLANK) != 0) {
         frame_interrupt();
+    }
+    if ((pending & CONS32_IRQ_FRAME_PUBLISHED) != 0) {
+        publish_interrupt();
     }
     if ((pending & CONS32_IRQ_BLIT) != 0) {
         blit_interrupt();

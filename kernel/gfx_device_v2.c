@@ -4,7 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "gfx_device.h"
+#include "gfx_device_internal.h"
 
 #include "block.h"
 

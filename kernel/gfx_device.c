@@ -4,11 +4,12 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "gfx_device.h"
+#include "gfx_device_internal.h"
 
 #include "seq_internal.h"
 
 #define SYSTEM_FEATURES 0xF005E018u
+#define DRAIN_LOG_MS 1000u /* a drain this long is logged */
 
 bool gfx_device_v2;
 
@@ -57,6 +58,29 @@ void gfx_device_zero_set(void)
 {
     if (gfx_device_v2) {
         gfx_v2_zero_set();
+    }
+}
+
+/* Sleeps until no ended graphics sequencer job drains. A job ended with STOP drains once its
+ * STOP and any Blitter entry it started have retired, which the Blitter's own bound limits, so
+ * the wait is not bounded here: a copy must not start while a job can still write. A drain that
+ * lasts DRAIN_LOG_MS is a sequencer fault, so it is named once on the caller's console instead of
+ * being a silent wait. */
+void gfx_device_wait_drained(void)
+{
+    for (uint32_t waited = 0;; waited += MS_PER_TICK) {
+        bool draining;
+
+        kernel_lock();
+        draining = seq_graphics_draining();
+        kernel_unlock();
+        if (!draining) {
+            return;
+        }
+        if (waited == DRAIN_LOG_MS) {
+            Print("graphics: a sequencer job has not drained in %u ms; still waiting\n", waited);
+        }
+        TaskSleep(MS_PER_TICK);
     }
 }
 

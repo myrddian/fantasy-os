@@ -43,23 +43,25 @@ bool gfx_device_quiet(void);
 /* Waits without the lock for the device to settle after a release. V1: the Blitter idle, no
  * graphics sequencer job draining and the buffered modes and scene render over; always true.
  * V2: a vertical blank at a time until quiet, true; false after GFX_SETTLE_FRAMES blanks, when
- * it prints ruling K5's line once on the caller's console. */
+ * it prints ruling K5's line on the caller's console. The primitive is bounded and logs at every
+ * false return, so a caller that must wait on (ruling K5) settles once and then polls without
+ * logging, which logs once in total:
+ *
+ *     if (!gfx_device_settle()) {
+ *         while (!gfx_device_quiet()) {
+ *             WaitFrame();
+ *         }
+ *     }
+ */
 bool gfx_device_settle(void);
 
 /* V2: zeroes the descriptor bank and the list bank in steps of GFX_ZERO_STEP_WORDS, serving
  * interrupts between them. Called with or without the lock, on a quiet device. V1: nothing. */
 void gfx_device_zero_set(void);
 
-/* The device halves, called only through the routines above. */
-void gfx_v1_release(void);
-void gfx_v1_start(void);
-bool gfx_v1_quiet(void);
-bool gfx_v1_settle(void);
-void gfx_v2_release(void);
-bool gfx_v2_quiet(void);
-bool gfx_v2_settle(void);
-void gfx_v2_zero_set(void);
-void gfx_v2_zero_step(volatile uint32_t *words, uint32_t count);
+/* Sleeps until no ended graphics sequencer job drains; logs a drain of a second once. Called
+ * with or without the lock. */
+void gfx_device_wait_drained(void);
 
 #endif
 

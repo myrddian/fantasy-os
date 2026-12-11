@@ -42,7 +42,9 @@ Replaces [the Blitter interrupt](kernel-v6.md#the-blitter-interrupt) on a V2 mac
 ruling K3.
 
 - **ENABLE** is `4E7` after boot on a V2 machine: input, Timer 0, Timer 1, sound, frame, Blitter
-  and source 10, FRAME_PUBLISHED. It stays `E7` on a V1 machine. Source 7 is enabled on both and
+  and source 10, FRAME_PUBLISHED. It stays `E7` on a V1 machine. On either machine bit 8, the
+  sequencer, is also set where the boot probe finds one, as kernel v6 already did, so a machine
+  with a sequencer reads `5E7` and `1E7`. Source 7 is enabled on both and
   never rises on V2. Source 9, FRAME_START, is not enabled on either, and its PENDING bit may
   stay set.
 - **Source 10's handler** runs directly after the frame source's (source 6) and before the
@@ -426,7 +428,7 @@ Stage 8 rulings are those of [the Stage 8 plan](../../docs/superpowers/plans/202
 | K2 | Replaced by kernel v9, owner 2026-12-11: `BlitWait` waits for a quiet device ([BlitWait](#blitwait)) |
 | K3 | Replaced by kernel v9, owner 2026-12-11: source 10 is enabled, ENABLE `4E7` on V2 ([interrupts](#interrupts)) |
 | K4 | Accepted 2026-12-11. [Graphics task end](#graphics-task-end) |
-| K5 | Accepted 2026-12-11. The settle waits a vertical blank at a time for a quiet device. At 64 blanks it logs one line, `graphics: the device has not settled in 64 frames; still waiting`, and waits on. After a GRAPHICS_RELEASE the device is quiet within 60 blanks, so the line marks a fault. `BlitWait` uses the same bound and returns -6 |
+| K5 | Accepted 2026-12-11. The settle waits a vertical blank at a time for a quiet device. Its primitive (`gfx_device_settle`) is bounded: at 64 blanks it logs one line, `graphics: the device has not settled in 64 frames; still waiting`, and returns. A caller that must wait on then polls quietly a vertical blank at a time, so a settle logs once in total (controller ruling, Task 10 review, 2026-12-12). After a GRAPHICS_RELEASE the device is quiet within 60 blanks, so the line marks a fault. `BlitWait` uses the same bound and returns -6 |
 | K6 | Replaced by kernel v9, owner 2026-12-11: no RAM save ([the hold](#the-hold)) |
 | K7 | Replaced by kernel v9, owner 2026-12-11: no VRAM save and no reserve |
 | K8 | Replaced by kernel v9, owner 2026-12-11: four holds at any VRAM size |

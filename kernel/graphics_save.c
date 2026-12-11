@@ -22,7 +22,6 @@
 #define SAVE_STEP_WORDS 256u
 #define SAVE_TRIES 8u  /* frames a refused step is retried for */
 #define PAGE_BYTES (1024u * 768u)
-#define DRAIN_LOG_MS 1000u /* a drain this long is logged */
 
 typedef struct SaveMemory {
     volatile uint32_t *at;
@@ -256,29 +255,6 @@ bool save_memories(GraphicsHold *h, bool restore)
         }
     }
     return true;
-}
-
-/* Sleeps until no ended graphics sequencer job drains. A job ended with STOP drains once its
- * STOP and any Blitter entry it started have retired, which the Blitter's own bound limits, so
- * the wait is not bounded here: a copy must not start while a job can still write. A drain that
- * lasts DRAIN_LOG_MS is a sequencer fault, so it is named once on the caller's console instead of
- * being a silent wait. */
-void save_wait_drained(void)
-{
-    for (uint32_t waited = 0;; waited += MS_PER_TICK) {
-        bool draining;
-
-        kernel_lock();
-        draining = seq_graphics_draining();
-        kernel_unlock();
-        if (!draining) {
-            return;
-        }
-        if (waited == DRAIN_LOG_MS) {
-            Print("graphics: a sequencer job has not drained in %u ms; still waiting\n", waited);
-        }
-        TaskSleep(MS_PER_TICK);
-    }
 }
 
 /* The device's settle before a V1 save or restore (gfx_v1_settle). Called without the lock. */

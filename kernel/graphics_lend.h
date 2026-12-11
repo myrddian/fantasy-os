@@ -126,7 +126,6 @@ bool save_memories(GraphicsHold *h, bool restore);
 bool save_pages(GraphicsHold *h);
 bool restore_pages(GraphicsHold *h);
 void save_settle(void);
-void save_wait_drained(void);
 
 /* A test kernel's stand-in for words a device refused: the next save or restore counts this many
  * as lost and clears it. Always 0 outside the tests. */

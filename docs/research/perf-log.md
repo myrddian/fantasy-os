@@ -2912,6 +2912,30 @@ The walk alone (`g2_list_measure`) is 36,124 / 377,726 / 43,979 edges in release
 about 100 a node. The release figures are also below Task 7B's fix (65,942 unchanged 20 fills),
 which validated in the emit.
 
+## LIBG2 text commands (Graphics V2 library Task 8, 2026-12-12)
+
+Edges a `g2_submit` of a list of one opaque TEXT command at the left edge, capacity equal to its
+count, release build, TimeEdges after the previous frame is published, least of three. "One glyph
+changed" flips a glyph byte before each submit, so the place is stale in the copy the submit
+names and its 16 rows are uploaded, one chunk a row.
+
+| Glyphs | Unchanged | One glyph changed |
+| ---: | ---: | ---: |
+| 1 | 18,301 | 45,960 |
+| 40 | 19,978 | 78,129 |
+| 128 | 23,763 | 156,306 |
+
+An unchanged text command costs its compare of the glyph bytes and the emit (about 3,500 edges
+above a fill at 1 glyph, 9,300 at 128). An upload costs about 27,000 edges of guarded chunk spans
+for the 16 rows plus about 1,000 edges a glyph to draw the rows from the font cache. A grown
+string uploads the same place, so adding a glyph costs as changing one.
+
+The fill cases of Task 7B's program after this task (release): 20 fills 113,382 `REBUILD`, 66,120
+unchanged; 223 fills 1,152,827 and 623,146; 10 fills and 213 hidden 87,092 and 63,418. They are
+about 3 % above Task 7C's: each transfer records its list node for a refusal's report, the charge
+tests for a side past 16,384 before gfx2_charge, and the submit asks the atlas for its copy and
+its uploads.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

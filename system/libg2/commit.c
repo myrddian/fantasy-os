@@ -57,7 +57,10 @@ Cons32DeviceStatus g2_commit(uint32_t part, uint32_t flip, uint32_t *stamp)
         return status;
     }
     status = settle(sleeps);
-    if (status == CONS32_DEVICE_IO) {
+    /* The reset is exact when this commit issued a new stamp (`issued` is *stamp and `prior` the
+     * stamp before it). Every caller waits for the slot first, so `prior` has started; a stamp
+     * reused from a gate still armed is left alone. */
+    if (status == CONS32_DEVICE_IO && gfx2_state.issued == *stamp && gfx2_state.prior != *stamp) {
         gfx2_state.issued = gfx2_state.prior;
     }
     return status;

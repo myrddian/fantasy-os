@@ -54,10 +54,16 @@ static Cons32DeviceStatus passes(const G2Plan *plan, uint32_t flags, bool sleeps
         if (status == CONS32_DEVICE_OK) {
             status = g2_slot_wait(sleeps);
         }
+        if (status == CONS32_DEVICE_OK && p == 0) {
+            status = g2_atlas_upload(&g2_state.submit.text_bytes); /* step 3, text */
+        }
         if (status == CONS32_DEVICE_OK) {
             written = true;
             uint32_t flip = last && (flags & CONS32_G2_FLIP) != 0 ? 1u : 0u;
             status = g2_part_commit(flip, stamp);
+        }
+        if (status == CONS32_DEVICE_OK) {
+            g2_atlas_committed();
         }
     }
     if (written && plan->passes > 1u) {
@@ -78,6 +84,7 @@ static Cons32DeviceStatus submit(const Cons32G2List *list, uint32_t flags, uint3
         g2_shadow_invalidate(); /* before the part is built against the shadow */
     }
     if (status == CONS32_DEVICE_OK) {
+        g2_atlas_begin();
         g2_part_open();
         status = g2_list_plan(list, &g2_part, &plan);
     }

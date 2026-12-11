@@ -642,7 +642,7 @@ LIBG2_NAMES = g2_open g2_close g2_caps g2_submit g2_list_init g2_frame_wait g2_f
               g2_glyph_load g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable \
               g2_asset_alloc g2_asset_free g2_asset_info g2_asset_upload g2_asset_surface \
               g2_raw_begin g2_raw_words g2_raw_slot g2_raw_commit g2_raw_result g2_raw_stop g2_raw_end \
-              g2_list_measure
+              g2_list_measure g2_text_atlas g2_font_reload
 # The library's commit and owner part, and the probe build's switch (system/libg2/probe/), exported
 # for its probes only by build/libg2-core.o.
 LIBG2_CORE_NAMES = g2_commit g2_slot_wait g2_part_open g2_part_fits g2_part_add g2_part_surface \
@@ -729,6 +729,12 @@ build/libg2-list: tests/integration/kernel/libg2/list.c tests/integration/kernel
 	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
 	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core-debug.o
 
+build/libg2-text: tests/integration/kernel/libg2/text.c tests/integration/kernel/libg2/probe.h \
+                  tests/integration/kernel/libgfx/checkpoint.h build/libg2-core-debug.o build/libc.o \
+                  $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core-debug.o
+
 build/libg2-release: tests/integration/kernel/libg2/release.c tests/integration/kernel/libg2/probe.h \
                      tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
                      $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
@@ -766,12 +772,12 @@ test-libg2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2
             build/libg2.o build/ld-symbols build/libg2-both build/libg2-frames build/libg2-display \
             build/font8x16.bin build/cons32cc build/cons32-monitor build/libg2-assets \
             build/libg2-raw build/libg2-list build/libg2-passes build/libg2-passes-debug \
-            build/libg2-release build/libg2-debug.o
+            build/libg2-release build/libg2-debug.o build/libg2-text
 	sh tests/integration/kernel/libg2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system-v2.img build/libg2-session build/libg2.o build/ld-symbols build/libg2-both \
 	    build/libg2-frames build/libg2-display build/font8x16.bin build/cons32cc \
 	    build/cons32-monitor build/libg2-assets build/libg2-raw build/libg2-list build/libg2-passes \
-	    build/libg2-passes-debug build/libg2-release build/libg2-debug.o
+	    build/libg2-passes-debug build/libg2-release build/libg2-debug.o build/libg2-text
 
 LIBGFX_PROBE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx/*.c))
 
@@ -940,21 +946,22 @@ $(GFXID_PROGRAMS): build/gfxid/%: build/gfxid/%.o build/libgfx.o build/libc.o bu
 # The twins of plan ruling N4: launch runs display_g1, built on LIBGFX, on a V1 machine and
 # display_g2, built on LIBG2, on a V2 machine.
 G2ID_DIR = tests/integration/kernel/libg2-identity
-G2ID_HEADERS = $(G2ID_DIR)/display.h $(G2ID_DIR)/drawing.h tests/integration/kernel/libgfx/checkpoint.h \
+G2ID_HEADERS = $(G2ID_DIR)/display.h $(G2ID_DIR)/drawing.h $(G2ID_DIR)/text.h \
+               tests/integration/kernel/libgfx/checkpoint.h \
                $(KERNEL_HEADERS) $(COMPILER_RUNTIME)
 G2ID_PROGRAMS = build/gfxid/display_g1 build/gfxid/display_g2 build/gfxid/drawing_g1 \
-                build/gfxid/drawing_g2 build/gfxid/launch
+                build/gfxid/drawing_g2 build/gfxid/text_g1 build/gfxid/text_g2 build/gfxid/launch
 
 $(G2ID_PROGRAMS:%=%.o): build/gfxid/%.o: $(G2ID_DIR)/%.c $(G2ID_HEADERS) build/cons32cc
 	mkdir -p $(@D)
 	build/cons32cc --isa=6 -I kernel/include -o $@ $<
 
-build/gfxid/display_g1 build/gfxid/drawing_g1: build/gfxid/%: build/gfxid/%.o build/libgfx.o \
-                                                build/libc.o build/cons32-ld
+build/gfxid/display_g1 build/gfxid/drawing_g1 build/gfxid/text_g1: build/gfxid/%: build/gfxid/%.o \
+                                                build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
 
-build/gfxid/display_g2 build/gfxid/drawing_g2: build/gfxid/%: build/gfxid/%.o build/libg2.o \
-                                                build/libc.o build/cons32-ld
+build/gfxid/display_g2 build/gfxid/drawing_g2 build/gfxid/text_g2: build/gfxid/%: build/gfxid/%.o \
+                                                build/libg2.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ $< build/libg2.o
 
 build/gfxid/launch: build/gfxid/launch.o build/libc.o build/cons32-ld

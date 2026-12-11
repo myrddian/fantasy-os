@@ -42,6 +42,14 @@ static bool line_valid(const Cons32G2Cmd *cmd)
            in_line_range(cmd->h) && cmd->color <= COLOR_MAX;
 }
 
+/* A capacity of 1 to 128 glyphs, a count of 0 to the capacity, an EXPAND's colour. The bytes are
+ * checked in both builds, when the text is emitted. */
+static bool text_valid(const Cons32G2Cmd *cmd)
+{
+    return cmd->sy >= 1 && cmd->sy <= (int16_t)G2_TEXT_CAPACITY && cmd->sx >= 0 &&
+           cmd->sx <= cmd->sy && (cmd->color & ~EXPAND_COLOR_BITS) == 0;
+}
+
 Cons32DeviceStatus g2_cmd_check(const Cons32G2Cmd *cmd)
 {
     bool sized = cmd->op != CONS32_G2_OP_LINE; /* a line's w and h are its end point */
@@ -53,8 +61,10 @@ Cons32DeviceStatus g2_cmd_check(const Cons32G2Cmd *cmd)
     }
     switch (cmd->op) {
     case CONS32_G2_OP_CLIP:
-    case CONS32_G2_OP_TEXT:
         valid = true;
+        break;
+    case CONS32_G2_OP_TEXT:
+        valid = text_valid(cmd);
         break;
     case CONS32_G2_OP_FILL:
         valid = cmd->color <= COLOR_MAX;

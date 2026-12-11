@@ -91,11 +91,12 @@ static int32_t bad_nodes(void)
     return 0;
 }
 
-/* Text waits for the atlas; a bad op, mode, reserved word, size, colour, source, line point or
+/* Text without an atlas is NO_SPACE; a bad op, mode, reserved word, size, colour, source, line point or
  * flag is INVALID. cmds[3] is the last of the list. */
 static int32_t bad_commands(void)
 {
     cmds[3].op = CONS32_G2_OP_TEXT;
+    cmds[3].sy = 8; /* a capacity of 8 and no glyph */
     CHECK(refused(0, CONS32_DEVICE_NO_SPACE) == 0);
     cmds[3].op = 8u;
     CHECK(refused(0, CONS32_DEVICE_INVALID) == 0);

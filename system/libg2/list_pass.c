@@ -165,7 +165,9 @@ Cons32DeviceStatus g2_list_measure(const Cons32G2List *list, Cons32G2Measure *ou
         status = CONS32_DEVICE_INVALID;
     }
     if (status == CONS32_DEVICE_OK) {
+        g2_state.measuring = true;
         status = g2_list_plan(list, NULL, &plan);
+        g2_state.measuring = false;
     }
     if (status != CONS32_DEVICE_OK) {
         return status;

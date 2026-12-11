@@ -14,9 +14,10 @@ names. The [implementation plan](../../docs/superpowers/plans/2026-12-11-graphic
 builds it task by task: so far `g2_open`, `g2_close` and `g2_caps` (Task 2), and
 `g2_frame_wait`, `g2_frame_status` and the owner part that `g2_submit` will write (Task 3), and
 the palette and display calls (Task 4), the assets (Task 5), raw list mode (Task 6) and the
-draw list with a single-pass `g2_submit` and `g2_list_init` (Task 7A), and its passes, incremental
-writes, `g2_list_measure` and the submit flags (Task 7B). The header declares every call of this
-page.
+draw list with a single-pass `g2_submit` and `g2_list_init` (Task 7A), its passes, incremental
+writes, `g2_list_measure` and the submit flags (Task 7B), the release and debug builds (Task 7C),
+and text commands with the atlas, `g2_text_atlas` and `g2_font_reload` (Task 8). The header
+declares every call of this page.
 
 ## Names and build
 
@@ -497,8 +498,6 @@ typedef struct { Cons32G2Cmd *first; uint32_t lib[4]; } Cons32G2List;
   field, so the front page can never be one.
 - **Surfaces.** An asset source is a surface of the asset's start address, its size and stride
   as `g2_asset_surface` gave them; windows and assets that are the same surface share one slot.
-- **In this version of the library (plan Task 7B).** A `TEXT` command that is not hidden returns
-  NO_SPACE. Plan Task 8 replaces this line.
 - **`g2_list_init(Cons32G2List *list)`** zeroes the library words. `g2_list_measure(const
   Cons32G2List *list, Cons32G2Measure *out)` reports the passes, commands drawn, transfers and
   cost a submit would take, without touching the device: the cost is the sum of each pass's
@@ -531,6 +530,32 @@ ruling G16 has it: a string is one command operation.
 - **The font** is Font RAM's, read into a 4,096-byte RAM cache, a glyph's rows at its first
   use. `g2_font_reload(void)` empties the cache and marks every text command changed.
 - **No atlas, or no room in it:** the submit returns NO_SPACE and commits nothing.
+- **What a text command may hold** (the debug build checks it): a capacity `sy` of 1 to 128, a
+  count `sx` of 0 to the capacity, a colour as `EXPAND`'s. Both builds check that the count's
+  bytes at `source` are in RAM (INVALID otherwise), since the library reads them. The release
+  build takes a capacity outside 1 to 128 as the nearest of the two and a count outside 0 to the
+  capacity as the nearest, so a command never reaches past its place.
+
+**How the library keeps the atlas** (plan Task 8):
+
+- `g2_text_atlas(lines)` takes 1 to 256 lines (INVALID otherwise; a copy is at most 4,096 rows)
+  as two assets of `2,048 × lines` bytes, page-aligned, whose surfaces name each copy's start.
+  The program's heap holds 128 bytes a line of glyphs, a byte a line of room and the places. A
+  second call gives the old atlas back, BUSY while a frame in flight names it, and every command
+  takes a new place at its next submit. The open empties the atlas with the asset heap.
+- **Places** are taken first fit over the lines in the walk of the submit that first draws the
+  command, and are given back only by the next `g2_text_atlas`: a command keeps its place, and its
+  capacity, from its first submit. Its library words hold the atlas's generation, the place and
+  the font generation it was compared at. A measure takes no place.
+- **The stale marks** of a place, one for each copy, are kept with the place in the atlas, so the
+  upload finds them without walking the list. The upload draws a place from the glyphs it holds
+  and the font cache, one row of the place a chunk, since the rows are 128 bytes apart in the
+  copy. It runs after the slot wait of the first pass and before the owner part is written;
+  `text_bytes` counts its bytes. A submit that names no text uploads nothing.
+- **Which copy.** A submit names the copy the last committed frame did not name (copy 0 after a
+  frame that named none). That copy is in no set the device holds, so its uploads are never
+  locked: with interrupts off they complete, or the call is BUSY only because another upload is
+  open.
 
 ### Passes
 
@@ -623,7 +648,7 @@ builds are the same objects with one file each (`system/libg2/flavour/release.c`
 | Build | Object | Installed as | Checks |
 | --- | --- | --- | --- |
 | Release | `build/libg2.o` | `/SYS/LIB/LIBG2.O` | None of a command's fields |
-| Debug | `build/libg2-debug.o` | `/SYS/LIB/LIBG2D.O` | Every rule of [what a command may hold](#the-draw-list), and the node walk before the first emit |
+| Debug | `build/libg2-debug.o` | `/SYS/LIB/LIBG2D.O` | Every rule of [what a command may hold](#the-draw-list) and [of a text command](#text-commands), and the node walk before the first emit |
 
 **Both builds keep** every ownership and epoch test, every guarded span, the node bound (16,384
 nodes, INVALID past it, so a cyclic list always ends), each node a whole word-aligned command in

@@ -5,7 +5,7 @@
 # See LICENSE for the terms governing use, modification, and redistribution.
 
 # Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH FRAMES DISPLAY
-#                 FONT CC MONITOR ASSETS RAW LIST PASSES PASSES-DEBUG RELEASE DEBUG-LIBRARY
+#                 FONT CC MONITOR ASSETS RAW LIST PASSES PASSES-DEBUG RELEASE DEBUG-LIBRARY TEXT
 # LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). LIBRARY is build/libg2.o, read with
 # SYMBOLS (build/ld-symbols) for its names. SESSION is the session probe
 # (tests/integration/kernel/libg2/session.c), run on a V1 machine and on a V2 machine with the
@@ -18,7 +18,8 @@
 # (libg2/list.c), linked with the debug build. PASSES is the passes and incremental writes probe
 # (libg2/passes.c), run as the boot session, and PASSES-DEBUG the same probe on the debug build.
 # RELEASE is the release build's refusal probe (libg2/release.c). DEBUG-LIBRARY is
-# build/libg2-debug.o, checked for the same exports as LIBRARY.
+# build/libg2-debug.o, checked for the same exports as LIBRARY. TEXT is the text and atlas probe
+# (libg2/text.c) on the debug build.
 set -eu
 
 mcp=$1
@@ -41,6 +42,7 @@ passes=${17}
 passes_debug=${18}
 release=${19}
 debug_library=${20}
+text=${21}
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -66,7 +68,7 @@ for object in "$library" "$debug_library"; do
         g2_glyph_cells g2_glyph_rows g2_glyph_move g2_glyph_load g2_glyph_read g2_font_read \
         g2_copper_commit g2_copper_disable g2_asset_alloc g2_asset_free g2_asset_info \
         g2_asset_upload g2_asset_surface g2_raw_begin g2_raw_words g2_raw_slot g2_raw_commit \
-        g2_raw_result g2_raw_stop g2_raw_end; do
+        g2_raw_result g2_raw_stop g2_raw_end g2_text_atlas g2_font_reload; do
         awk -v name="$name" \
             '$2 == "G" && $3 != "UND" && $5 == name { found = 1 } END { exit !found }' \
             "$scratch/syms" || fail "$object does not export $name"
@@ -258,6 +260,11 @@ echo "libg2: passes, incremental writes and the submit flags passed (release and
 # The release build: release_refusal and release_cycle.
 boot_probe release "$release" 'LIBG2 release checks passed' 600
 echo "libg2: the release build's refusals passed"
+
+# Text and the atlas: atlas_limits, many_texts_one_surface, text_grows, two_copies,
+# untouched_glyphs_seen and text_irq_off, as the boot session.
+boot_probe text "$text" 'LIBG2 text checks passed' 1500
+echo "libg2: text commands and the atlas passed"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes
 # SPDX-License-Identifier: GPL-3.0-or-later

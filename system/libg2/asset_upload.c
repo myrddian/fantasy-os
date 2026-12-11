@@ -67,7 +67,7 @@ static Cons32DeviceStatus refused_wait(const Sent *sent, uint32_t *frames, uint3
 
 /* One chunk, sent when the device takes it. Bytes a block store cannot read in place (not
  * word-aligned, or in the data-stack homes) are packed first. */
-static Cons32DeviceStatus chunk_send(uint32_t vram, const uint8_t *bytes, uint32_t count)
+Cons32DeviceStatus g2_upload_chunk(uint32_t vram, const uint8_t *bytes, uint32_t count)
 {
     bool direct = gfx2_upload_direct(bytes, count);
     uint32_t frames = 0, yields = 0;
@@ -107,7 +107,7 @@ Cons32DeviceStatus g2_asset_upload(uint32_t asset, uint32_t offset, const uint8_
     }
     while (sent < length && status == CONS32_DEVICE_OK) {
         uint32_t count = length - sent > CHUNK_BYTES ? CHUNK_BYTES : length - sent;
-        status = chunk_send(entry->vram + offset + sent, bytes + sent, count);
+        status = g2_upload_chunk(entry->vram + offset + sent, bytes + sent, count);
         if (status == CONS32_DEVICE_OK) {
             sent += count;
         }

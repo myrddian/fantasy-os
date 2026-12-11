@@ -140,10 +140,16 @@ static void committed(uint32_t stamp, uint32_t words)
  * the command it came from, anything else (a descriptor, JUMP 512) no command. */
 static uint32_t refusal(void)
 {
+    uint32_t enabled = gfx_irq_save(); /* the result and the sequence of one commit */
     uint32_t result = *CONS32_GFX2_COMMIT_RESULT;
+    bool same = *CONS32_GFX2_COMMIT_SEQ == gfx2_state.commit_seq;
+    gfx_irq_restore(enabled);
     uint32_t word = (result >> 16) & 0x3FFu;
     uint32_t node = 0xFFFFu;
 
+    if (!same) {
+        return node << 16; /* a later commit's result: the code is not known */
+    }
     if (word >= GFX2_OWNER_FIRST && word < GFX2_OWNER_FIRST + g2_part.head.count) {
         node = g2_part.node[word - GFX2_OWNER_FIRST];
     }

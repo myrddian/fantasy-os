@@ -155,7 +155,9 @@ void gfx2_queue_pump(void)
  * or an upload draining, the batch is still open and full: the commit is tried again until it is
  * written. Then its PENDING span is run, as gfx2_commit runs it, so the frame starts at the
  * next vertical blank whatever the program calls next. A caller that can sleep yields between
- * tries; both waits end within a copy window's 5,120 edges. */
+ * tries; both waits end within a copy window's 5,120 edges. With interrupts off the retry ends
+ * there only because one entry always fits an empty batch: the feed is then busy for the
+ * window alone, never for an entry that no commit could make room for. */
 static void commit_first(void)
 {
     bool sleeps = __builtin_rdctx(7) != 0;

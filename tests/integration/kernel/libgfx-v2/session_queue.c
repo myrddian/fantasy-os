@@ -159,9 +159,11 @@ static int32_t spread_wait(void)
 /* The first batch's commit inside a copy window. The batch is full, 223 transfers, so the
  * queue's first entry flushes it, and the window is one that the probe opens with the commit
  * span alone, on the part it closes by hand, as upload.c does. The submit tries the commit again
- * until it is written: COMMIT_SEQ counts the probe's commit and the batch's. The check holds
- * only while the submit reaches that commit within BANK_COPY_EDGES, 5,120 edges, of the
- * probe's. */
+ * until it is written: COMMIT_SEQ counts the probe's commit and the batch's. The check of
+ * COMMIT_SEQ fails without the retry only while the submit reaches that commit within
+ * BANK_COPY_EDGES, 5,120 edges, of the probe's: if the path grows past that, the window has
+ * ended, the first try succeeds and the check passes without testing anything. The 223 pixels
+ * are in both commits, so they are drawn twice, which in replace mode changes nothing. */
 static int32_t first_commit(void)
 {
     Cons32GfxBlit fill = fill_at(40, 300, LATER);

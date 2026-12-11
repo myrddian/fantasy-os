@@ -77,8 +77,8 @@ therefore works in *batches* (*ruling G2*).
 - **A flush** turns the batch into one frame. The driver writes the working set, writes COMMIT,
   and lets the list run exactly once, with ONCE set. Nothing free-runs: between frames the device
   is stopped, so no list ever runs twice and an XOR drawn once is applied once.
-- **Flushes happen** at `gfx_present`, `gfx_flush`, `gfx_scene_submit`, `gfx_queue_submit`,
-  `gfx_wait_frame` in a direct session, `gfx_close`, when a batch is full, and before a call that
+- **Flushes happen** at `gfx_present`, `gfx_flush`, `gfx_scene_submit`, `gfx_queue_submit` with
+  0 (not with `CONS32_GFX_AT_VBLANK`), `gfx_wait_frame` in a direct session, `gfx_close`, when a batch is full, and before a call that
   needs the batch's result or its memory: `gfx_bitmap_free` of a bitmap the batch names, or an
   upload to one, which must not overtake the blits recorded before it.
 - **One frame at a time.** A flush closes the batch. The next drawing call waits until that frame
@@ -352,7 +352,7 @@ drivers unless it says otherwise, so a program may use them without testing the 
 | Call | Result |
 | --- | --- |
 | `gfx_caps(Cons32GfxCaps *out)` | Reports the bound driver and the memory sizes. Needs an open hardware session |
-| `gfx_flush(uint32_t flags, uint32_t *fence)` | Starts a frame for the batch and returns its fence without waiting. `CONS32_GFX_FLIP` (1) presents the raster |
+| `gfx_flush(uint32_t flags, uint32_t *fence)` | Starts a frame for the batch and returns its fence without waiting for publication. `CONS32_GFX_FLIP` (1) presents the raster |
 | `gfx_frame_wait(uint32_t fence, uint32_t event, uint32_t timeout_ms)` | Waits for `CONS32_GFX_FRAME_STARTED` (1) or `CONS32_GFX_FRAME_PUBLISHED` (2) of a fence |
 | `gfx_frame_status(Cons32GfxFrame *out)` | Reports the frame and the last scene |
 
@@ -365,9 +365,17 @@ reports 262,144, 65,536, 0, 0 and 0: its tile RAM and maps, and no output buffer
 
 - Under the V2 driver it closes the batch, writes the set and COMMIT, and returns
   `CONS32_DEVICE_OK` with the frame's fence. An empty batch without the flip flag starts nothing
-  and returns the fence of the last frame.
-- It returns `CONS32_DEVICE_BUSY`, changing nothing, when an earlier flush has not started and the
-  caller cannot wait: with interrupts off, or while a step operation is admitted.
+  and returns the fence of the last frame, unless entries of a queue are left.
+- **With entries of a queue left** ([the queue](#the-queue), *ruling G17*) it first waits until
+  they are all in a batch, which takes a frame for each batch they fill, and then commits the
+  last batch and returns its fence: the queue's last frame. An empty batch therefore starts
+  frames here. Where the caller cannot wait it returns `CONS32_DEVICE_BUSY` and the caller
+  tries again: with interrupts off, or from a step, whose operation stays pending.
+- It returns `CONS32_DEVICE_BUSY` when an earlier flush has not started and the caller cannot
+  wait: with interrupts off, or while a step operation is admitted. The batch is then as it
+  was. With entries of a queue left, busy can follow entries that were already put into a
+  batch, or a full batch of them that was committed: they are not taken back, and the next
+  call goes on from there.
 - A list the device refuses at validation is a library fault. The call that observes it returns
   `CONS32_DEVICE_IO`, and the batch is discarded.
 - Under the V1 driver the drawing is already done. Without the flag the call returns OK and the
@@ -493,7 +501,7 @@ LIBGFX first, or run on the V1 selection only until the cut-over.
 | G4 | One raster pair per size, shared by direct and buffered sessions. Raster contents do not carry between sessions |
 | G5 | Residency is automatic. A scene streams when it does not fit and returns `CONS32_DEVICE_NO_SPACE` when one group cannot fit. Backgrounds are resident by whole tile block and whole map |
 | G6 | Uploads go in chunks of at most 1,024 bytes with interrupts off. Busy is waited on. A lock that cannot clear is `CONS32_GFX_REFUSED` |
-| G7 | `gfx_present` returns at publication, as under V1. `gfx_flush` and `gfx_frame_wait` are the non-blocking pair |
+| G7 | `gfx_present` returns at publication, as under V1. `gfx_flush` and `gfx_frame_wait` are the non-blocking pair: neither waits for a publication it was not asked for. `gfx_flush` does wait for the frame before it to start when it has a flip to commit, and, with entries of a spread queue left, until they are in a batch (ruling G17). The second is pending the owner's acknowledgement, with G17 and plan ruling L6 |
 | G8 | Text is one uploaded 1-bit image and one `EXPAND` per call, with a RAM font cache that keeps v2's reload rule |
 | G9 | The new portable calls are `gfx_caps`, `gfx_flush`, `gfx_frame_wait` and `gfx_frame_status`. Assets and raw lists are optional, V2-only, and return `CONS32_DEVICE_FAULT_UNAVAILABLE` under V1 |
 | G10 | The sprite budget is applied by the V2 driver at submit and reported through `gfx_frame_status` |

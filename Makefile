@@ -48,6 +48,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
         test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libgfx-video test-gfx-demos \
+        test-libg2 libgfx-baseline libgfx-unchanged \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
@@ -569,10 +570,13 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_display_prepare gfx_prepared_start gfx_prepared_status gfx_prepared_wait \
                gfx_prepared_close gfx_raster_copy gfx_caps gfx_flush gfx_frame_wait gfx_frame_status
 
+# The command that compiles each LIBGFX object, shared with the determinism check below.
+LIBGFX_CC = build/cons32cc --isa=6 -I kernel/include -I system/include
+
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
                       $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
 	mkdir -p $(@D)
-	build/cons32cc --isa=6 -I kernel/include -I system/include -o $@ $<
+	$(LIBGFX_CC) -o $@ $<
 
 build/libgfx-objs/fixed.o: system/lisp/fixed_sine.h
 build/libgfx-objs/queue_seq.o build/libgfx-objs/prepared.o: kernel/seq_abi.h
@@ -598,6 +602,81 @@ build/libgfx-objs/stub_session.o: tests/integration/kernel/libgfx-v2/stub_sessio
 build/libgfx-core.o: $(LIBGFX_OBJECTS) build/libgfx-objs/stub_session.o build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES) $(LIBGFX_CORE_NAMES)) -o $@ \
 	    $(LIBGFX_OBJECTS) build/libgfx-objs/stub_session.o
+
+# The V2 library tasks leave build/libgfx.o byte-identical (plan ruling N13). libgfx-baseline
+# keeps the object a task starts from. libgfx-unchanged builds LIBGFX twice more from scratch,
+# into other directories, and requires both builds, the object in build/ and the baseline to be
+# the same bytes: the first comparisons show that the build embeds no path or time, so the last
+# one proves the sources compile to what they did.
+libgfx-baseline: build/libgfx.o
+	mkdir -p build/baseline
+	cp build/libgfx.o build/baseline/libgfx.o
+
+libgfx-unchanged: build/libgfx.o build/cons32cc build/cons32-ld
+	@test -f build/baseline/libgfx.o || { echo "libgfx-unchanged: run make libgfx-baseline first" >&2; exit 1; }
+	rm -rf build/libgfx-twice
+	for run in a b; do \
+	    mkdir -p build/libgfx-twice/$$run || exit 1; \
+	    for source in $(LIBGFX_SOURCES); do \
+	        $(LIBGFX_CC) -o build/libgfx-twice/$$run/$$(basename "$$source" .c).o "$$source" || exit 1; \
+	    done; \
+	    build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES)) -o build/libgfx-twice/$$run.o \
+	        $(patsubst system/libgfx/%.c,build/libgfx-twice/$$run/%.o,$(LIBGFX_SOURCES)) || exit 1; \
+	done
+	cmp build/libgfx-twice/a.o build/libgfx-twice/b.o
+	cmp build/libgfx-twice/a.o build/libgfx.o
+	cmp build/libgfx.o build/baseline/libgfx.o
+	@echo "libgfx-unchanged: two clean builds, build/libgfx.o and the baseline are identical"
+
+# LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). It links six of LIBGFX's V2 driver
+# objects as LIBGFX builds them and defines the names they need from the rest of LIBGFX in
+# system/libg2/host.c (design ruling V10), so no LIBGFX file is compiled twice. It exports only
+# the g2_ calls.
+LIBG2_SOURCES = $(sort $(wildcard system/libg2/*.c))
+LIBG2_OBJECTS = $(patsubst system/libg2/%.c,build/libg2-objs/%.o,$(LIBG2_SOURCES))
+LIBG2_SHARED = $(addprefix build/libgfx-objs/,v2_set.o v2_commit.o v2_fence.o v2_upload.o v2_cost.o \
+               v2_flight.o)
+LIBG2_NAMES = g2_open g2_close g2_caps
+# The library's commit, exported for its probes only by build/libg2-core.o.
+LIBG2_CORE_NAMES = g2_commit
+
+build/libg2-objs/%.o: system/libg2/%.c $(wildcard system/libg2/*.h) $(wildcard system/libgfx/*.h) \
+                     $(KERNEL_HEADERS) $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=6 -I kernel/include -I system/include -o $@ $<
+
+build/libg2.o: $(LIBG2_OBJECTS) $(LIBG2_SHARED) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES)) -o $@ $(LIBG2_OBJECTS) $(LIBG2_SHARED)
+
+build/libg2-core.o: $(LIBG2_OBJECTS) $(LIBG2_SHARED) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES) $(LIBG2_CORE_NAMES)) -o $@ \
+	    $(LIBG2_OBJECTS) $(LIBG2_SHARED)
+
+LIBG2_SESSION_SOURCES = tests/integration/kernel/libg2/session.c tests/integration/kernel/libg2/v1.c
+
+build/libg2-session.o: $(LIBG2_SESSION_SOURCES) tests/integration/kernel/libg2/probe.h \
+                      tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME) \
+                      build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(LIBG2_SESSION_SOURCES)
+
+build/libg2-session: build/libg2-session.o build/libg2-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-session.o build/libg2-core.o
+
+build/libg2-both: tests/integration/kernel/libg2/both.c build/libgfx.o build/libg2.o build/libc.o \
+                  $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libgfx.o build/libg2.o
+
+# The V2 system image (plan ruling N11): the V1 image with LIBG2.O beside LIBGFX.O.
+build/system-v2.img: build/system.img build/libg2.o build/cons32-disk
+	cp build/system.img $@.tmp
+	build/cons32-disk $@.tmp put build/libg2.o /SYS/LIB/LIBG2.O
+	mv $@.tmp $@
+
+test-libg2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img build/libg2-session \
+            build/libg2.o build/ld-symbols build/libg2-both
+	sh tests/integration/kernel/libg2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system-v2.img build/libg2-session build/libg2.o build/ld-symbols build/libg2-both
 
 LIBGFX_PROBE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx/*.c))
 
@@ -1917,7 +1996,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
-      test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libsnd \
+      test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libg2 test-libsnd \
       test-sound-software test-debugview test-debugui test-railball test-robo-soccer test-robo-maze test-emulator-performance \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
       test-lisp-media test-lisp-packed-module test-lisp-workbench test-lisp-repl-loops

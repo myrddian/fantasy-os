@@ -51,9 +51,11 @@ which this plan replaces for V2 machines. State and streams:
 
 ## Rulings
 
-Rulings V1 to V16 are in the design. **Owner decisions D1 to D4 are asked before Task 2
-starts**: D1 is Task 2's names and D4 decides what Tasks 15A to 16 build. Task 1 does not depend
-on them. These are the plan's own.
+Rulings V1 to V16 are in the design. **Owner decisions D1 to D4 were asked before Task 2
+started and accepted by the owner 2026-12-12**, as the design recommends: D1 is Task 2's names
+and D4 decides what Tasks 15A to 16 build. The design's rule that a resume resets the region
+table and turns the glyph plane off was accepted by the owner 2026-12-12 too. Task 1 does not
+depend on them. These are the plan's own.
 
 | Ruling | Decision | Cost if wrong |
 | --- | --- | --- |

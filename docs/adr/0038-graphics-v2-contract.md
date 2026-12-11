@@ -200,6 +200,53 @@ Decided by the owner on 2026-12-11. It amends §7 ("Programs call only libgfx, s
 - **V2 is immediate, V1 is persistent.** A V2-native program submits its scene every frame, so nothing it draws needs restoring after another program has had the screen; only resources it uploaded do, and the V2 library reports them lost. A V1-style program draws onto pages that keep their pixels, so the V1 library keeps what it needs to restore them. The kernel saves no graphics pages for either.
 - **The kernel links neither** (Stage 8 ruling K1). It drives the device through its own device layer.
 
+### 11. Amendment: the V2 library, the publication interrupt and holds without a save (owner, 2026-12-11)
+
+Decided by the owner on 2026-12-11. It amends §6 item 8 ("The first version exposes only
+frame start and publication"), §10 ("designed after Stage 7", and "replay of a held
+program's drawing" among the V2 library's later work) and the Consequences entry "Kernel"
+("Graphics save, lend and resume move pages with Blitter VRAM-to-VRAM copies").
+
+- **The V2 library is immediate.** A program keeps a list of raster commands and submits it
+  every frame. Each command rasters whole or not at all; a text command's glyph count may
+  grow, and a string is one command. The library keeps no picture, and nothing a program drew
+  is restored for it. Its design is
+  [the V2 library design](../superpowers/specs/2026-12-11-v2-library-design.md), and its
+  contract is `spec/abi/libg2-v1.md`.
+- **A publication interrupt.** The device raises interrupt source 10, FRAME_PUBLISHED, in the
+  tick that publishes a frame. Source 9, FRAME_START, stays. Publication is when the device
+  can take the next commit, so the kernel enables source 10 and wakes graphics waiters on it,
+  and the library commits when it wakes. Peripherals v14 specifies the edge.
+- **The kernel saves no graphics memory.** A hold raises the graphics epoch and sends the held
+  event. A resume raises it again. Whenever the screen passes to a task that was not showing
+  it (a resume, a hold, a borrower's return), the kernel publishes one bind frame for that
+  task's raster mode: both back pages filled with colour 0 and both pairs flipped. At a resume
+  it also writes black to entry 0 of both palettes, so a resumed program shows black. The
+  kernel copies no page, bank, palette or TRAM and reserves no VRAM. "Saves nothing" means
+  graphics memory: the hold keeps the borrower's seven display registers (MODE, RASTER and
+  the five presentation registers), as the kernel already keeps them at every claim, which is
+  how it knows the raster mode to bind.
+- **A lender keeps running** while its screen is lent. The V2 library tests ownership and the
+  epoch with interrupts off before each of its device writes, so a lender writes nothing to a
+  borrower's device.
+- **Replay is the V1 library's.** §10 listed "replay of a held program's drawing" among the
+  V2 library's later work. That is struck: the V2 library replays nothing, and the V1 library
+  restores a V1-style program by its own design.
+- **Lost resources.** After the epoch changes, the V2 library reports `LOST`: everything the
+  program uploaded or wrote to graphics memory is gone, and the program sends it again.
+- **Interrupts off.** A call that would have to wait for a frame returns busy. A committed
+  frame runs to completion and is never cancelled.
+- **`BlitWait` on a V2 machine** is a compatibility wait for a quiet device: no frame in
+  flight, no commit validating or pending, no upload draining. It is bounded and returns busy
+  where it cannot wait.
+- **Stage 8 is V2 only.** The kernel gets its device layer, the epoch and the waits. The GUI
+  and `vector.c` get V2-library builds, so a V2 machine boots, runs its consoles, the GUI with
+  text and pixel panes, pane programs, and lends, holds and resumes the screen, with no V1
+  compatibility layer. Programs that open a LIBGFX hardware session (the Lisp device's GFX
+  family, `copblit.c` and its users, the games and examples) and the GUI's scene panes stay
+  V1-library work until a V2 build or a V2 scene interface exists. The V1 library's port
+  continues separately.
+
 ## Not decided here
 
 - **The CPU pool clock:** 96 MHz or 128 MHz.

@@ -7,7 +7,8 @@ See LICENSE for the terms governing use, modification, and redistribution.
 
 # The V2 graphics library: design
 
-**Status:** Proposed, 2026-12-11. It designs the V2 library of
+**Status:** Proposed, 2026-12-11; owner decisions D1 to D4 accepted by the owner 2026-12-12.
+It designs the V2 library of
 [ADR 0038 §10](../../adr/0038-graphics-v2-contract.md): a V2-only static library that a program
 links instead of LIBGFX. Items marked *ruling* were decided by the writer and are listed under
 [Rulings](#rulings). Items marked **Owner decision needed** are collected under
@@ -32,7 +33,8 @@ links instead of LIBGFX. Items marked *ruling* were decided by the writer and ar
 
 ## Names and build
 
-**Owner decision needed (D1).** The recommendation, used in the rest of this page:
+**Owner decision D1, accepted by the owner 2026-12-12.** The recommendation, used in the rest
+of this page:
 
 | Thing | Name |
 | --- | --- |
@@ -657,7 +659,7 @@ what follows.
   published. An owner's end with no lender is K4 as accepted: the release does not wait.
   Task 12 tests what the text console then shows after an owner of the other raster mode.
 - **A borrower that has not declared `GraphicsRestores(1)`** is ended by the hold key, with
-  `0901xx03`, as the kernel v8 interim does today. **Owner decision needed (D3).** On a V1
+  `0901xx03`, as the kernel v8 interim does today. **Owner decision D3, accepted by the owner 2026-12-12.** On a V1
   machine the flag is kept and has no effect.
 - **The resume (K14 replaced).** `GraphicsResume` releases and settles, keeps the caller's
   seven registers, zeroes the working set, writes the borrower's seven registers, resets the
@@ -677,7 +679,7 @@ what follows.
   rows.
 - **Work in flight (K15).** A frame that is running completes and is published. A commit that
   has not started is discarded by the release. Neither is restored.
-- **The callers.** **Owner decision needed (D2).** The recommendation: the system's programs
+- **The callers.** **Owner decision D2, accepted by the owner 2026-12-12.** The recommendation: the system's programs
   keep their LIBGFX build for V1 machines and gain a V2-library build, from the same sources,
   through one small graphics file for each library. The V2 system image carries the V2 builds.
   In this plan those are the GUI, with its full-screen lending, and `system/graphics/vector.c`.
@@ -775,9 +777,9 @@ them.
 | D3 | With no kernel save, a LIBGFX program that is held before the V1 stream delivers its own restore would resume onto a zeroed device | A borrower is held only if it called `GraphicsRestores(1)`, which the V2 library does at open and LIBGFX will do when its restore exists. Until then the hold key ends such a borrower, as the kernel v8 interim does today. On a V1 machine the flag is kept and has no effect: the V1 hold saves and holds every borrower, as now. Kernel v9 says so |
 | D4 | The V2 library has no scene interface beyond raw list mode and no scene lessee (ruling V14), and only the GUI and `vector.c` get V2 builds. Every other program that opens a LIBGFX hardware session stays LIBGFX work and runs on a V2 machine only through the V1 stream's compatibility driver: the Lisp device's whole GFX family outside a pane and the Lisp programs that use it, `copblit.c` with `copper.c` and `logo.c`, Robo Maze, Robo Soccer, Railball, the guest examples and the LIBGFX test fixtures ([the full list](#the-kernel-stage-8-for-v2)). The GUI's scene panes have no lessee, so scene-pane programs do not run in the V2 GUI | Accept for this plan, and design a V2-native scene builder and lessee afterwards. The V2 GUI shows "not available" in a scene pane until then. A V2 build of the Lisp device's raster calls is the natural next caller once the draw list exists |
 
-The reviewer agreed with all four recommendations. They stay recommendations until the owner
-answers. They are asked before Task 2: D1 is Task 2's names, and D4 decides what Tasks 15A to
-16 build.
+The reviewer agreed with all four recommendations. All four were accepted by the owner
+2026-12-12, as recommended. They were asked before Task 2: D1 is Task 2's names, and D4
+decides what Tasks 15A to 16 build.
 
 ## Conflicts with existing specifications
 
@@ -899,6 +901,8 @@ hash are replaced by the shadow. One new owner question follows from I3. The res
 the glyph plane off and resets the region table, as a borrow does, so a resumed `LIBG2` program
 gets its glyph plane back from `g2_restore` but must send its regions again. This is
 consistent with LOST, but it is a change from V1, whose resume restored them from the save.
+That rule (a resume resets the region table and turns the glyph plane off) was accepted by the
+owner 2026-12-12.
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

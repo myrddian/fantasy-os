@@ -169,8 +169,8 @@ static void ack_same_edge(void)
     gfx2_free(state);
 }
 
-/* Over twenty ONCE frames of costs from 4,161 to 900,000 edges, acknowledging after each rise,
- * the rises equal FRAME_PUBLISHED. */
+/* Over twenty ONCE frames of costs from 4,161 to at least 900,000 edges, acknowledging after
+ * each rise, the rises equal FRAME_PUBLISHED. */
 static void counts_agree(void)
 {
     uint8_t *state = gfx2_machine();

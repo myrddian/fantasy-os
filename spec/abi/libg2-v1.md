@@ -1,0 +1,554 @@
+<!--
+Copyright (c) 2026 Enzo Reyes.
+Licensed under the GNU General Public License, version 3 or any later version.
+Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+See LICENSE for the terms governing use, modification, and redistribution.
+-->
+
+# LIBG2 guest ABI, version 1
+
+**Status:** Draft, 2026-12-12. The contract of the V2 graphics library of
+[ADR 0038 §10 and §11](../../docs/adr/0038-graphics-v2-contract.md), taken from the API
+sections of [its design](../../docs/superpowers/specs/2026-12-11-v2-library-design.md), which holds the rulings V1 to V16 that the text
+names. The [implementation plan](../../docs/superpowers/plans/2026-12-11-graphics-v2-library.md)
+builds it task by task: so far `g2_open`, `g2_close` and `g2_caps` exist (Task 2). The header
+declares every call of this page.
+
+## Names and build
+
+Include `cons32_g2.h` in C and pass `build/libg2.o` as an explicit linker input with the normal
+libc input. The V2 system image (`build/system-v2.img`) installs the same object at
+`/SYS/LIB/LIBG2.O`; every system disk carries the header at `/SYS/INCLUDE/cons32_g2.h`. See
+[ELF objects](elf-v1.md#program-and-library-objects) and the [C calling convention](c-calling-v1.md).
+
+- The calls are named `g2_`, the types `Cons32G2` and the constants `CONS32_G2_`. The library
+  exports the `g2_` calls and nothing else.
+- A program links LIBG2 or LIBGFX, never both. The two can be linked into one program, since
+  each keeps its internals private, but `g2_open` refuses with `CONS32_DEVICE_BUSY` a task that
+  already owns graphics, which is what a program that opened LIBGFX first gets.
+- LIBG2 is built from `system/libg2/` and six of LIBGFX's V2 driver objects
+  (`v2_set.o`, `v2_commit.o`, `v2_fence.o`, `v2_upload.o`, `v2_cost.o`, `v2_flight.o`) as LIBGFX
+  builds them. `system/libg2/host.c` defines the seven names those objects take from the rest of
+  LIBGFX (design ruling V10), so LIBGFX's object is built exactly as before.
+- Calls return a `Cons32DeviceStatus` and take 32-bit scalars and word-aligned records in RAM.
+
+## Before kernel ABI v9
+
+Until the kernel has `GraphicsEpoch`, `GraphicsOwned`, `GraphicsWait` and `GraphicsRestores`
+(plan Tasks 11 and 12), the library works as plan rulings N5 and N6 say:
+
+- `g2_open` finds `GraphicsEpoch` and `GraphicsOwned` with `SymLookup`. Without them the epoch
+  is 0 and never changes, so no call returns `CONS32_DEVICE_LOST`, and the session has lost the
+  screen when ONCE is clear or RASTER or MODE is not the session's (the frame builder's ruling
+  F11): calls then return `CONS32_DEVICE_CONFLICT`.
+- `g2_open` does not call `GraphicsRestores`. It returns BUSY once the program's library has
+  taken the claim, also after `g2_close`, since the claim is the task's until it ends; a task
+  that holds the claim through LIBGFX is not seen.
+- A frame wait is `WaitFrame`.
+
+## Records
+
+| Record | Words | Fields |
+| --- | ---: | --- |
+| `Cons32G2Caps` | 8 | `version` (1), `tram_input`, `tram_map`, `tram_output`, `vram`, `asset_free`, `pass_transfers` (223), `epoch` |
+| `Cons32G2Frame` | 14 | `state`, `issued`, `started`, `published`, `cost`, `remaining`, `deferred`; of the last submit `passes`, `commands`, `transfers`, `submit_cost`, `text_bytes`, `bank_words`; `reserved` |
+| `Cons32G2Present` | 5 | `control`, `origin`, `clip_origin`, `clip_size`, `key`: the presentation registers |
+| `Cons32G2Region` | 8 | As LIBGFX's `Cons32GfxRegion` |
+| `Cons32G2Glyphs` | 5 | As LIBGFX's `Cons32GfxGlyphs` |
+| `Cons32G2Asset` | 7 | `vram`, `bytes`, `width`, `height`, `stride`, `format`, `lost` |
+| `Cons32G2Measure` | 4 | `passes`, `commands`, `transfers`, `cost` |
+| `Cons32G2Cmd` | 10 | 40 bytes; see [the draw list](#the-draw-list) |
+| `Cons32G2List` | 5 | `first` and four library words |
+
+Constants: `CONS32_G2_1024` 0 and `CONS32_G2_640` 1; the display flags `CONS32_G2_TEXT_OVERLAY` 1
+and `CONS32_G2_HIDDEN` 2; the submit flags `FLIP` 1, `WAIT` 2, `NOWAIT` 4 and `REBUILD` 8; the
+events `STARTED` 1 and `PUBLISHED` 2; `CONS32_G2_FRONT` `FFFFFFFF`; the ops `CLIP` 1, `FILL` 2,
+`COPY` 3, `KEY` 4, `EXPAND` 5, `LINE` 6 and `TEXT` 7, with `CONS32_G2_HIDE` `80` in `mode` and
+`CONS32_G2_OPAQUE` `10000` in an expand's colour; `CONS32_G2_ASSET_PAGE` 1; the surface formats
+`CONS32_G2_1BPP` 1 and `CONS32_G2_8BPP` 8; the palettes `CONS32_G2_PALETTE_RASTER` 0 and
+`CONS32_G2_PALETTE_SCENE` 1; and the raw commit flags `RAW_REPEAT` 1, `RAW_FLIP_RASTER` 2 and
+`RAW_FLIP_SCENE` 4.
+
+## The model
+
+- **Immediate.** The library keeps no picture. Every frame the program submits a
+  [draw list](#the-draw-list), and the library turns it into one device frame that draws on the
+  raster back page and flips. The back page holds an older frame when a frame begins, so a draw
+  list draws everything it shows.
+- **One drawing path** (*ruling V1*). The draw list is the only way to raster in normal mode.
+  There is no call-at-a-time drawing as in LIBGFX. [Raw list mode](#raw-list-mode) is the
+  escape to the device's own interface.
+- **Always double-buffered.** There is no direct session. Partial frames are never visible.
+- **Pipelined, one deep** (*ruling V2*). A frame may be committed while the one before it runs.
+  The device starts a pending commit on the vertical blank that publishes the running frame, so
+  a program whose frames cost less than one interval runs at 60 Hz. `g2_submit` waits only until
+  its predecessor has *started*, which is when the working set and the pending slot are free.
+- **Run once.** Every commit uses ONCE with the commit span of the
+  [frame builder](libgfx-v3-frames.md#committing-a-frame), so no list runs
+  twice. Between frames the device is stopped and the last published picture stays.
+- **The working-set layout is kept.** The library writes the owner part of the working set
+  with the gates, the gate record and the commit span of the frame builder's rulings F2 and F3,
+  and uses the scene transfer slots as an owner with no scene does. It has no scene lessee in
+  this design (*ruling V14*): a `LIBG2` program must not call `SceneLease`, and `g2_submit` and
+  `g2_raw_begin` return BUSY while `SceneLessee()` is not 0. The layout is kept so that a
+  V2-native lessee can be added later without moving anything.
+
+## Status values
+
+Every call returns a `Cons32DeviceStatus`. One value is new, in `<cons32_device.h>`:
+
+| Status | Value | Meaning |
+| --- | ---: | --- |
+| `CONS32_DEVICE_LOST` | -35 | The graphics epoch changed since the session last held the device. Uploaded resources are gone. See [Holds and the epoch](#holds-and-the-epoch) |
+
+The others keep their meanings: OK, PENDING, NO_SPACE, INVALID, IO (a library fault: the device
+refused a list the library built), BUSY (the call would have to wait and cannot, or must not),
+CONFLICT (another task has the screen), REFUSED (a lock that cannot clear) and
+FAULT_UNAVAILABLE (a V1 machine).
+
+**Interrupts off** (the design's owner decision 5). A call that would have to wait for a vertical blank or a
+publication returns `CONS32_DEVICE_BUSY` and changes nothing it does not state. A commit's copy
+window, 5,120 edges, is the one wait that is polled to its end, as the shared commit span does
+today, because it is bounded and short. `g2_close` with interrupts off returns BUSY while a
+committed frame is unpublished, and closes nothing.
+
+## Sessions
+
+| Call | Result |
+| --- | --- |
+| `g2_open(uint32_t mode, uint32_t flags)` | Opens the session; OK, FAULT_UNAVAILABLE, BUSY, INVALID |
+| `g2_close(void)` | Waits for the last committed frame's publication, restores the display controls and releases the claim |
+| `g2_caps(Cons32G2Caps *out)` | Reports the machine and the session |
+| `g2_restore(void)` | Acknowledges `LOST` and re-establishes the session on the device |
+
+- **`g2_open`.** `mode` is `CONS32_G2_1024` (0) or `CONS32_G2_640` (1). `flags` are the display
+  flags of LIBGFX v1's `gfx_open`, with the same values, since MODE is a kept register.
+  1. It reads SYSTEM_FEATURES. With bit 3 clear it returns
+     `CONS32_DEVICE_FAULT_UNAVAILABLE` before it takes the claim, reads another register or
+     changes any state. This is the only thing the library does on a V1 machine.
+  2. It returns BUSY if the task already owns graphics (`GraphicsOwned()` is 1), which is what
+     a program that linked both libraries and opened LIBGFX first gets: ADR 0038 §10 allows one
+     library, and the loader cannot refuse the pair, since each exports only its own names.
+     Otherwise it takes the kernel claim with `GraphicsAcquire`, as LIBGFX v1 does, and declares
+     itself with `GraphicsRestores(1)` ([the kernel](../../docs/superpowers/specs/2026-12-11-v2-library-design.md#the-kernel-stage-8-for-v2)). A hold key
+     pressed between those two calls ends the program, as it ends any borrower that has not
+     declared itself. That window of a few hundred edges is accepted.
+  3. It writes GRAPHICS_RELEASE, waits for the frame state IDLE, sets RASTER, initialises the
+     working set and publishes one empty frame whose frame descriptor names the mode's raster
+     pair and the scene pair. It records the graphics epoch.
+- **`g2_close`** cannot cancel a committed frame. It waits for it, for at most 64 vertical
+  blanks, then writes GRAPHICS_RELEASE and restores the display controls in a guarded span that
+  tests ownership alone. While its screen is lent away it writes nothing to the device and
+  only ends the session's state. Assets are not freed one by one: the heap is the session's
+  and ends with it.
+- **`Cons32G2Caps`** is eight words: the library version (1), TRAM_INPUT_SIZE, TRAM_MAP_SIZE,
+  TRAM_OUTPUT_SIZE, VRAM_SIZE, the bytes free in the asset heap, the transfers one pass holds
+  (223) and the session's epoch.
+- **One session per program**, as LIBGFX.
+
+## Frames, fences and waits
+
+| Call | Result |
+| --- | --- |
+| `g2_submit(Cons32G2List *list, uint32_t flags, uint32_t *fence)` | Draws the list as one frame and returns its fence |
+| `g2_frame_wait(uint32_t fence, uint32_t event, uint32_t timeout_ms)` | Waits for `CONS32_G2_STARTED` (1) or `CONS32_G2_PUBLISHED` (2) of a fence |
+| `g2_frame_status(Cons32G2Frame *out)` | Reports the frame in flight and the last submit |
+
+**`g2_submit`.** Flags: `CONS32_G2_FLIP` (1) presents the raster; `CONS32_G2_WAIT` (2) returns
+only at publication; `CONS32_G2_NOWAIT` (4) returns BUSY where the call would sleep, as with
+interrupts off. The steps:
+
+1. **The epoch test.** CONFLICT while another task has the screen, LOST after it came back.
+2. **The slot.** It waits until the session's previous commit has started
+   ([how the library waits](#how-the-library-waits)).
+3. **Text.** It uploads the glyph images of changed text commands
+   ([text](#text-commands)).
+4. **The owner part.** It writes the list words and descriptors that differ from the last
+   submit's ([incremental writes](#incremental-writes)).
+5. **The commit span**: STOP and ONCE, COMMIT, the copy window, and STOP cleared on an observed
+   PENDING. The fence is the commit's stamp. The call does not return with the PENDING span
+   open: it yields through the copy window and finishes the span first.
+
+Steps 3 to 5 write the device only in [guarded spans](#guarded-spans).
+
+A draw list that needs more than one device frame is drawn in [passes](#passes), and the fence
+is the last pass's.
+
+**What BUSY means here.** Nothing was committed and the list is unchanged. Text images already
+uploaded stay uploaded, which is harmless: the next submit finds them current.
+
+**`g2_frame_wait`** returns OK when the event has happened, PENDING on a timeout or an
+unsatisfied poll (timeout 0), CONFLICT when a GRAPHICS_RELEASE discarded the commit, LOST when
+the epoch changed, and INVALID for a fence the session did not issue. The timeout is LIBGFX
+v3's: 0, 1 to `0x7fffffff` milliseconds, or `0xffffffff`.
+
+- *Started* means the commit was latched. The next `g2_submit` will not wait.
+- *Published* means the picture is on screen. Source 10 rises in that tick.
+
+**`Cons32G2Frame`** is fourteen words: the frame state, the last fence issued, started and
+published, the cost and the remaining edges of the frame in flight, the deferred flag, and of
+the last submit its passes, commands drawn, transfers, summed cost, text bytes uploaded and
+bank words written, and one reserved word.
+
+### How the library waits
+
+The shared driver objects ask the host for one of two waits. `host.c` maps them so (*ruling
+V15*):
+
+| Hint | The library's wait |
+| --- | --- |
+| `CONS32_GFX_WAIT_NONE`: a commit's copy window, a busy upload window | `TaskYield`. Never a vertical blank: a span that slept past the blank with STOP still set would start every frame a blank late and halve the rate |
+| `CONS32_GFX_WAIT_FRAME`: a start, a publication, an upload lock | Read `p` = FRAME_PUBLISHED first. Then, if the frame state is RUNNING or COMPLETE, `GraphicsWait(p)`; otherwise `WaitFrame` |
+| `CONS32_GFX_WAIT_BLIT` | Never asked |
+
+`p` is read before the frame state because a publication that fell between the two reads would
+otherwise leave `GraphicsWait` asleep until a later publication, which might never come. Every
+wait is followed by the epoch test.
+
+### Guarded spans
+
+The reused driver objects hold no test for a screen that changed hands, and a lender is not
+held: it runs on while its screen is lent. So the library, not the shared code, makes every
+device write safe (*ruling V16*). No shared file changes for it.
+
+- **A guarded span** is: interrupts off (`gfx_irq_save`, which nests, since `host.c` defines
+  it), `g2_access`, then the writes, then interrupts restored. `g2_access` is `GraphicsOwned()`
+  and the epoch compare, both one word read without the lock. A borrow cannot land inside the
+  span, so a span that passed the test writes to a device that is still the session's. A span
+  that fails writes nothing and the call returns CONFLICT or LOST.
+- **Bank writes.** Each descriptor slot, 16 words, and each run of at most 16 list words is one
+  guarded span.
+- **The commit.** The library calls `gfx2_commit_start` inside a guarded span of its own. It
+  then finishes the PENDING span itself, before it returns and before any other wait: it yields
+  until the copy window has ended and calls `gfx2_commit_settle` inside a guarded span. If the
+  test fails there, it clears `gfx2_state.settling` and writes nothing: the kernel's release at
+  the handover has already discarded that commit. `settling` is therefore
+  false whenever `gfx2_wait` or an upload runs, so the shared code's own unguarded settle never
+  writes GFX_CONTROL for the library.
+- **Uploads.** Assets and text go through `gfx2_upload_step` and `gfx2_pack_send(false)`, one
+  chunk and no sleep, in the library's own loop with one guarded span for each chunk. The
+  library does not call `gfx2_upload` or `gfx2_upload_rows`, whose loops sleep between
+  unguarded chunks. With `false` the shared `send` returns BUSY for a busy or locked window
+  instead of reaching `lock_wait`, so its unguarded settle never runs; the library's loop waits
+  between chunks with the FRAME hint for a lock and the NONE hint for a busy window, then tests
+  again. Bytes that are word-aligned outside the data-stack homes go through
+  `gfx2_upload_step`. Others are packed with `gfx2_pack_begin` and `gfx2_pack_add` before the
+  span opens, so the span holds only the OPEN and the block store, and are sent with
+  `gfx2_pack_send(false)` inside it.
+- **Everything else the library writes** is in a guarded span too: `gfx2_set_init` (five list
+  words and two slots, one span), the bind frame's slots, each run of at most 16 palette, region,
+  glyph or Display Copper words, the presentation and glyph control registers, and
+  GRAPHICS_RELEASE.
+- **Which test a span makes.** Normal spans test owned and the session's epoch. Three calls use
+  a different test, because they run when the epoch is known to have changed:
+  - `g2_open` records the epoch right after `GraphicsAcquire` and tests against that.
+  - `g2_restore` reads the epoch once at its start, while it owns the screen, and its spans test
+    owned and that value. It records the value only at its end, so a borrow during
+    `g2_restore` makes the next call return CONFLICT, then LOST, and the program calls
+    `g2_restore` again.
+  - `g2_close` tests ownership alone. A session that is lent away writes nothing at close: it
+    ends the session's state, and the claim ends with the task, as LIBGFX v1's does.
+- **`gfx2_route_current`**, which `v2_upload.o` asks, is defined in `host.c` as
+  `GraphicsOwned() && GraphicsEpoch() == g2_state.epoch`: owned and the same epoch. With the
+  calls above it is asked only from `lock_wait`, which the library never reaches, and from
+  nothing else it links. It is defined so the link closes and so that any path missed here
+  still fails safe.
+
+What this leaves: a lender that was preempted inside one guarded span cannot exist, because
+the span has interrupts off. A lender preempted between spans fails the next one. A failed span
+also invalidates the [shadow](#incremental-writes), because the words before it were written and
+the ones after it were not.
+
+**What has been checked against the code.** `gfx2_commit_start` (`v2_commit.c`) tests only
+`part_owned`, which is OK for an owner with no scene. `gfx2_commit_settle` writes
+GFX_CONTROL = ONCE whenever the commit state is PENDING and `settling` is set. `gfx2_wait`
+(`v2_fence.c`) and `lock_wait` (`v2_upload.c`) call that settle. `chunk()` makes no ownership
+test, and `gfx2_upload` and `gfx2_upload_rows` sleep between chunks. `gfx2_upload_step` and
+`gfx2_pack_send` reach `send` with `sleeps` false. `gfx2_set_init` and `gfx2_slot_write` write
+the bank with no test. Each nests its own `gfx_irq_save`, which `host.c` defines, so the
+library's outer span holds across them. None of these functions needs to change.
+
+**Frame rate.** A frame starts at a vertical blank and is published at the first blank after it
+completes. With one frame in flight and one pending, a loop of `g2_submit` alone runs at 60 Hz
+while each frame costs under 266,666 edges, and at the cost rounded up to whole blanks above
+that. A loop that passes `CONS32_G2_WAIT` runs at half that, as `gfx_present` does.
+
+## Palette and display
+
+These reach block RAM and registers that peripherals v14 keeps. They are small calls of the
+library's own, over the same addresses LIBGFX's shared code uses.
+
+| Call | Reaches |
+| --- | --- |
+| `g2_palette_set(uint32_t which, uint32_t first, const uint32_t *rgb, uint32_t count)`, `g2_palette_get` | The raster palette (`which` 0) or the scene palette (1) |
+| `g2_present(const Cons32G2Present *p)` | The presentation registers: control, origin, clip and key, which place the scene pair on the raster |
+| `g2_region_set(uint32_t index, const Cons32G2Region *r)` | The raster region table |
+| `g2_glyphs`, `g2_glyph_cells`, `g2_glyph_rows`, `g2_glyph_move`, `g2_glyph_load` | The glyph plane, with LIBGFX v1's arguments |
+| `g2_glyph_read(uint32_t offset, uint8_t *bytes, uint32_t length)`, `g2_font_read(uint32_t first, uint8_t *rows, uint32_t glyphs)` | Glyph RAM and Font RAM, read (Stage 8 ruling K18, placed here) |
+| `g2_copper_commit(const uint32_t *moves, uint32_t count)`, `g2_copper_disable(void)` | The Display Copper: the inactive bank, DISPLAY_COPPER and the wait for its latch |
+
+- The value macros a program passes (`CONS32_COPPER_MOVE`, the target codes, `CONS32_PACK_XY`)
+  come from `cons32_gfx_values.h` (Stage 8 ruling K19), which both libraries' headers include.
+- The Display Copper is not latched while a frame runs
+  ([peripherals v14 ruling R5](../devices/mmio-v14.md#rulings)), so
+  `g2_copper_commit` may wait more than one blank, and with interrupts off returns BUSY.
+- There is no scene Copper call. Row effects on a scene are `ROWTAB` in raw list mode.
+- All of this is *content* in the sense of [the epoch](#holds-and-the-epoch): after `LOST` the
+  program sends it again.
+
+## Assets
+
+An asset is a word-aligned extent of the asset heap, VRAM `800000` to `VRAM_SIZE − 1`. It is
+the only kind of uploaded resource the library has. This is the asset half of Stage 7 Task 12,
+with its rulings (L17) and these changes.
+
+| Call | Result |
+| --- | --- |
+| `g2_asset_alloc(uint32_t bytes, uint32_t flags, uint32_t *asset)` | First fit, 32 handles with a generation; OK, INVALID, NO_SPACE. `CONS32_G2_ASSET_PAGE` (1) starts and ends the extent on 64 KiB upload pages |
+| `g2_asset_free(uint32_t asset)` | BUSY while a committed, unpublished frame or a free-running raw list names it |
+| `g2_asset_info(uint32_t asset, Cons32G2Asset *out)` | Its VRAM address, bytes, surface description and whether it is lost |
+| `g2_asset_upload(uint32_t asset, uint32_t offset, const uint8_t *bytes, uint32_t length, uint32_t *done)` | Uploads under [LIBGFX v3's upload rules](libgfx-v3.md#uploads-refusal-and-retry); `offset` and `length` are multiples of 4 |
+| `g2_asset_surface(uint32_t asset, uint32_t width, uint32_t height, uint32_t stride, uint32_t format)` | Describes the asset as a surface, 1 bpp or 8 bpp, so draw commands can name it |
+
+- **Locks.** The device refuses an upload to a 64 KiB page that a pending or running list
+  names. `g2_asset_upload` waits for that lock, which ends at the latest when the frame in
+  flight is published, and returns BUSY where it cannot wait. A program that submits every
+  frame and also uploads to an asset every frame therefore alternates: the upload waits for the
+  publication, so such a loop runs at 30 Hz. The way to 60 Hz is two assets used in turn, as
+  [ADR 0038 §4](../../docs/adr/0038-graphics-v2-contract.md) states. `CONS32_G2_ASSET_PAGE` keeps one
+  asset's lock from delaying an upload to its neighbour.
+- **Lost.** After an epoch change every asset is marked lost. The handle, the extent and the
+  surface description stay. The mark clears at the first successful `g2_asset_upload` to the
+  asset, and the program is responsible for uploading all of it. Drawing from a lost asset is
+  not refused: it draws whatever VRAM holds.
+
+## The draw list
+
+The retained command list of the design's owner decision 3. It is the program's memory, linked by the
+program, and the library holds no copy of it.
+
+```c
+typedef struct Cons32G2Cmd {
+    struct Cons32G2Cmd *next; /* the program's link; NULL ends the list */
+    uint8_t op;               /* CONS32_G2_OP_* */
+    uint8_t mode;             /* logic mode 0 to 3, as BLIT_MODE of v11; bit 7 hides the command */
+    uint16_t reserved;        /* zero */
+    int16_t x, y;             /* destination origin on the raster */
+    int16_t w, h;             /* size; the end point for a line */
+    uint32_t color;           /* see the table */
+    uint32_t source;          /* an asset handle, CONS32_G2_FRONT, or the glyph pointer of text */
+    int16_t sx, sy;           /* source origin; for text the glyph count and the capacity */
+    uint32_t lib[3];          /* the library's; zero when the command is made */
+} Cons32G2Cmd;
+
+typedef struct { Cons32G2Cmd *first; uint32_t lib[4]; } Cons32G2List;
+```
+
+| Op | Draws | Fields |
+| --- | --- | --- |
+| `CLIP` | Nothing. It sets the clip for the commands after it, until the next `CLIP`. A list starts with the whole raster | `x, y, w, h` |
+| `FILL` | A rectangle | `color` |
+| `COPY`, `KEY` | A rectangle from a surface asset, or from `CONS32_G2_FRONT`, the picture on screen | `source`, `sx, sy`; the key in `color` |
+| `EXPAND` | A 1 bpp asset as foreground and optional background | `color` = fg, bg in bits 15:8, bit 16 opaque |
+| `LINE` | The [v11 line](../devices/mmio-v11.md#line) from `(x, y)` to `(w, h)`; coordinates −16,384 to 16,383 | `color` |
+| `TEXT` | `sx` glyphs of the 8 × 16 font from the bytes at `source`, at `(x, y)` | `color` as `EXPAND`; `sy` the capacity |
+
+- **Whole or not at all.** A command becomes one transfer, or two for opaque text in a logic
+  mode other than replace (a `FILL` and a transparent `EXPAND`). Its transfers are always in
+  one device frame. A command the clip removes takes no transfer.
+- **Clipping** is the frame builder's ruling F10: rectangles are clipped by the library and
+  issued on the raster surface, and lines, expands and text under a clip smaller than the page
+  draw to a window surface of the clip, so the device clips them with V1's pixels.
+- **Results are V1's.** Every transfer is the V1 Blitter operation of the command-list ISA, so a
+  draw list and the same LIBGFX calls give the same bytes.
+- **Edits.** The program may change any field and any glyph byte, relink, insert and remove
+  between submits, and tells the library nothing: every submit reads the whole list
+  ([incremental writes](#incremental-writes)). It must not edit a list while a `g2_submit` of
+  it is running.
+- **The walk is bounded.** The walk counts every node, hidden commands and `CLIP` included. A
+  list of more than 16,384 nodes (8 passes of 2,048) returns INVALID and commits nothing. A
+  cycle always looks like that, so a cyclic list returns INVALID instead of hanging. Measure
+  and submit make the same walk.
+- **`g2_list_init(Cons32G2List *list)`** zeroes the library words. `g2_list_measure(list,
+  Cons32G2Measure *out)` reports the passes, transfers and cost a submit would take, without
+  touching the device.
+
+### Text commands
+
+A text command's glyphs are packed into a 1-bit image and drawn by one `EXPAND`, as LIBGFX v3
+ruling G16 has it: a string is one command operation.
+
+- **Growing.** The glyph count `sx` may change from 0 to the capacity `sy` at any submit. The
+  capacity is 1 to 128, fixed when the command first appears in a submitted list, and reserves
+  the command's place in the atlas. Typed text is one command whose count grows.
+- **The atlas** (*ruling V3*). `g2_text_atlas(uint32_t lines)` takes two equal page-aligned
+  extents from the asset heap, each a 1 bpp surface 1,024 pixels wide, 128 bytes a row, with 16
+  rows for each line: 32 lines to a 64 KiB page. A text command takes a place of
+  `4 × ceil(capacity / 4)` bytes by 16 rows. One surface slot names the whole atlas, so the
+  number of text commands is not bound by the 13 surface slots.
+- **Two copies, used in turn.** A submit names one copy, in every pass, and uploads to it
+  before its first pass. The device locks that copy's pages until the submit's last frame is
+  published. So the next submit names the other, and a changed text command is uploaded to each
+  copy when that copy next comes up: two uploads for each change, on consecutive submits, and
+  no wait. This keeps typing at 60 Hz.
+- **What changed.** `g2_text_atlas` also takes `128 × lines` bytes of the program's heap, a
+  copy of the glyph bytes each place last held. A submit compares a text command's glyphs and
+  count with that copy. Where they differ it updates the copy and marks the place stale in both
+  atlas copies; the command's library words hold the two marks.
+- **The font** is Font RAM's, read into a 4,096-byte RAM cache, a glyph's rows at its first
+  use. `g2_font_reload(void)` empties the cache and marks every text command changed.
+- **No atlas, or no room in it:** the submit returns NO_SPACE and commits nothing.
+
+### Passes
+
+One device frame of the library holds 510 list words, 223 transfers, 13 surfaces, 2,048
+decoded commands and 8,000,000 edges: the owner part's share under the frame builder. A draw list that needs more is drawn in *passes* (*ruling V4*).
+
+- Passes 1 to k − 1 are frames without a flip, which draw the back page and leave the display
+  as it is (the frame builder's ruling F8). Pass k carries the flip. The picture therefore
+  appears at once, complete.
+- A pass ends where the next command's transfers, surfaces or cost would not fit. Commands are
+  never split and never reordered.
+- Each pass must start before the next is written, so a k-pass list takes at least k blanks.
+  With interrupts off, or with `CONS32_G2_NOWAIT`, a list of more than one pass returns BUSY.
+- More than 8 passes returns NO_SPACE with nothing committed.
+- A submit measures first, so a list is known to fit before its first pass is committed.
+
+### Incremental writes
+
+One rule, with nothing for the program to remember (*ruling V13*): **every submit turns every
+command into its transfers again, and writes to the bank only the words that differ from what
+the library last wrote there.**
+
+- **The shadow.** The library keeps in RAM what the owner part holds: the 510 list words, the
+  nine used words of each of the 223 transfer descriptors and the four of each of the 13
+  surfaces, about 10.5 KiB of static storage. A COMMIT leaves the working copy as it was, so
+  the shadow stays true from one submit to the next.
+- **A submit** walks the list, clips and emits each command into a pass in RAM, and compares
+  word by word. An unchanged list writes no bank word. A moved sprite writes the words of its
+  descriptor that changed. A command that gains or loses a transfer (a fill moved outside the
+  clip, text switched to a logic mode), or that needs a new surface, shifts the list words and
+  slots after it, and those differ and are written. Nothing is special-cased.
+- **The shadow is invalid**, so that every word is written, after every `gfx2_set_init`
+  (`g2_open`, `g2_raw_end`, `g2_restore`), after a submit of more than one pass, whose
+  later passes overwrote the part, after any failed guarded span, and after a submit that
+  returns anything but OK once it has written a bank word. The library keeps a generation for
+  this and checks it first. The kernel's zeroing at a handover is seen as LOST, and the
+  `g2_restore` that LOST requires runs `gfx2_set_init`.
+- **A shadow word changes only when its span has written it.** So the shadow never claims a
+  word the bank does not hold.
+- **The result does not depend on history.** Whatever the program edited, touched or not, a
+  submit of a single-pass list leaves the owner part equal to a full write of that list. An
+  incremental write and a `CONS32_G2_REBUILD` submit commit the same bank words.
+- `CONS32_G2_REBUILD` (8) in the submit flags invalidates the shadow for that submit.
+- **The cost** is CPU: one emit for each command each frame, whether or not it changed. Task 17
+  measures it. If it is too high for long static lists, a later version may let a program mark
+  a run of commands unchanged; this version has no such mark, so no edit can be missed.
+
+### How a program draws a frame
+
+```c
+static Cons32G2Cmd background = { .op = CONS32_G2_OP_FILL, .w = 1024, .h = 768, .color = 1 };
+static Cons32G2Cmd title = { .op = CONS32_G2_OP_TEXT, .x = 16, .y = 16, .color = 15, .sy = 64 };
+static Cons32G2Cmd ship = { .op = CONS32_G2_OP_KEY, .w = 32, .h = 32 };
+static Cons32G2List list;
+
+void frame(void)
+{
+    uint32_t fence;
+    Cons32DeviceStatus status;
+
+    ship.x = ship_x;                 /* move a command */
+    title.sx = typed_count;          /* the text grew */
+    status = g2_submit(&list, CONS32_G2_FLIP, &fence);
+    if (status == CONS32_DEVICE_LOST) {
+        g2_restore();                /* the session is back on the device */
+        load_assets();               /* palettes, glyph cells and every asset again */
+    }
+}
+```
+
+The list is linked once (`background.next = &title`, and so on), the atlas is taken once, and
+each frame edits what moved and submits. A program that has nothing new to show need not
+submit: the last picture stays.
+
+## Raw list mode
+
+The list half of Stage 7 Task 12, renamed and otherwise as
+[LIBGFX v3's advanced access](libgfx-v3.md#advanced-access) specifies it.
+
+| Call | Result |
+| --- | --- |
+| `g2_raw_begin(void)` | Waits for the last frame's publication and enters raw mode; BUSY while a scene lease is held |
+| `g2_raw_words(uint32_t first, const uint32_t *words, uint32_t count)` | Writes list words of the working bank |
+| `g2_raw_slot(uint32_t slot, const uint32_t *words)` | Writes the 16 words of descriptor slot 1 to 254 |
+| `g2_raw_commit(uint32_t flags, uint32_t *fence)` | Commits, in a guarded span, and finishes the PENDING span before it returns. `CONS32_G2_RAW_REPEAT` (1) free-runs; `CONS32_G2_RAW_FLIP_RASTER` (2), `CONS32_G2_RAW_FLIP_SCENE` (4) |
+| `g2_raw_result(uint32_t *code, uint32_t *index, uint32_t *cost)` | COMMIT_RESULT and COMMIT_COST of the last commit |
+| `g2_raw_stop(void)` | Sets STOP and waits for the frame state IDLE |
+| `g2_raw_end(void)` | Stops, leaves raw mode and initialises the working set again |
+
+- The program has all 1,024 list words and slots 1 to 254. The library keeps slot 0, so the
+  display pairs stay the session's, and slot 255.
+- `g2_submit` returns BUSY in raw mode. Assets, the palette, the display calls, `g2_frame_wait`
+  and `g2_frame_status` keep working.
+- A refused commit returns INVALID, the previous list stays in force and `g2_raw_result` tells
+  why. An upload to memory that a free-running list names returns REFUSED at once.
+- TRAM is the program's. This is the only way to tile maps, sprites and pixel programs in this
+  version of the library ([not in this design](../../docs/superpowers/specs/2026-12-11-v2-library-design.md#not-in-this-design)).
+- `LOST` ends raw mode: `g2_restore` leaves it, and the program enters it again.
+
+## Holds and the epoch
+
+The kernel counts changes of the graphics owner in `GraphicsEpoch` and saves nothing
+([the kernel](../../docs/superpowers/specs/2026-12-11-v2-library-design.md#the-kernel-stage-8-for-v2)). The library tests the epoch and ownership at the
+start of every call that reaches the device, and again in every
+[guarded span](#guarded-spans).
+
+**Which calls test.** Every call that reads or writes the device or waits for it: `g2_submit`,
+`g2_frame_wait`, `g2_frame_status`, `g2_asset_upload`, `g2_asset_free`, the palette and display
+calls, `g2_text_atlas`, `g2_font_reload` and the raw calls. These do not, and work in every
+state of an open session: `g2_caps`, `g2_close`, `g2_restore`, `g2_list_init`,
+`g2_list_measure`, `g2_asset_alloc`, `g2_asset_info` and `g2_asset_surface`. So a program that
+got LOST can ask `g2_asset_info` which assets to upload again.
+
+| State | What calls return |
+| --- | --- |
+| The session owns the screen and the epoch is the one it recorded | Their results |
+| Another task has the screen (lent away, or held and not yet resumed) | `CONS32_DEVICE_CONFLICT`. Nothing is written |
+| The session owns the screen again and the epoch changed | `CONS32_DEVICE_LOST` from every call that tests, until `g2_restore` |
+
+**What is lost.** Everything outside the program's own RAM:
+
+- every asset's bytes, and the text atlas with them;
+- the working set, which the kernel zeroes at each handover, and any commit that had not started;
+- TRAM, both raster pages and the scene pages;
+- the palettes, the glyph map and glyph RAM, the Display Copper banks and the region table,
+  which the other program may have written.
+
+**`g2_restore`** writes GRAPHICS_RELEASE, waits for IDLE, sets RASTER and the presentation and
+glyph control registers to the values the session last set (the library keeps those few words
+in RAM), initialises the working set, publishes the bind frame, marks every asset lost and
+every text command changed, leaves raw mode and records the new epoch. It returns CONFLICT
+while another task still has the screen. After it, the program sends its content again:
+palettes, glyph cells, Copper list, regions and assets. Its next `g2_submit` then draws the
+picture, because the draw list is the picture.
+
+**A lender waits for its events.** CONFLICT returns at once, so a loop that submits again on
+CONFLICT spins. A program that lends its screen waits for the type-9 events of
+[kernel v6](kernel-v6.md#lending-the-screen), held and returned, before it
+calls `g2_restore`.
+
+**Waits end.** A task asleep in `g2_submit` or `g2_frame_wait` is woken by the epoch change and
+returns CONFLICT or LOST. A fence issued before the change is never satisfied: waiting on it
+returns LOST.
+
+**A held program** does not run, so it sees none of this until `GraphicsResume`. Then it owns
+the screen, the kernel has published a bind frame for its raster mode, which shows black, and
+its first call returns LOST. The glyph plane is off and the region table is reset, so
+`g2_restore` writes the glyph control word the session kept, and the program sends its regions
+again.
+
+<!--
+SPDX-FileCopyrightText: 2026 Enzo Reyes
+SPDX-License-Identifier: GPL-3.0-or-later
+-->

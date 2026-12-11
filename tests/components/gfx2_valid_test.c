@@ -219,7 +219,7 @@ static void valid_retired_zero(void)
     assert(restorable(state));
     free(state);
 
-    /* A V1 machine never holds bit 9 or 10 in ENABLE or bit 10 in PENDING. */
+    /* A V1 machine never holds bit 10 in ENABLE or in PENDING. */
     uint8_t *v1 = calloc(CONS32_DEVICE_BYTES, 1);
     assert(v1 != NULL);
     cons32_devices_reset(v1, CONS32_RAM_BYTES);

@@ -237,7 +237,7 @@ The bus transaction of an edge precedes its tick.
 | On vertical-blank edge E, the bus transaction of E… | Effect on the tick of E |
 | --- | --- |
 | clears STOP | A frame can start on E |
-| sets STOP | No frame starts on E. A COMPLETE frame is still published on E |
+| sets STOP | No frame starts on E. A COMPLETE frame is still published on E, and interrupt source 10 still rises |
 | sets or clears ONCE | The start of E uses the new value |
 | writes COMMIT | Nothing: the copy window has just opened, so this commit cannot be activated on E |
 | writes a working bank | Nothing: neither the pending nor the active set changes |

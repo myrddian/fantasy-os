@@ -46,6 +46,7 @@ before passing a buffer to guest code.
 | `CONS32_DEVICE_CONFLICT` | -32 | A device state or generation changed during a checked operation. |
 | `CONS32_DEVICE_REFUSED` | -33 | The device refused an access in flagged mode. |
 | `CONS32_DEVICE_FAULT_UNAVAILABLE` | -34 | Reliable refusal observation is unavailable for the access. |
+| `CONS32_DEVICE_LOST` | -35 | The graphics epoch changed since the session last held the device, so what it uploaded is gone ([LIBG2](libg2-v1.md#holds-and-the-epoch)). |
 
 The four common kernel errors have their kernel values so library APIs can forward the
 matching results. `PENDING` identifies progress on an admitted operation. `BUSY` is an error

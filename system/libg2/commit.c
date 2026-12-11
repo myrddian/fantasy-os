@@ -57,9 +57,12 @@ Cons32DeviceStatus g2_commit(uint32_t part, uint32_t flip, uint32_t *stamp)
         return status;
     }
     status = settle(sleeps);
-    /* The reset is exact when this commit issued a new stamp (`issued` is *stamp and `prior` the
-     * stamp before it). Every caller waits for the slot first, so `prior` has started; a stamp
-     * reused from a gate still armed is left alone. */
+    /* After a refusal no set carries *stamp: the COMMIT discarded any earlier pending set
+     * (mmio-v14.md, COMMIT step 2) and the refused one was discarded too. So the last stamp that
+     * can still start is `prior`, the stamp issued before *stamp, in both of
+     * gfx2_commit_start's cases: a new stamp (`prior` the old `issued`), or a stamp reused from
+     * a gate still armed, whose pending set this COMMIT replaced (`prior` the stamp before it,
+     * which had started when *stamp was issued). frames.c's refused_reused tests the second. */
     if (status == CONS32_DEVICE_IO && gfx2_state.issued == *stamp && gfx2_state.prior != *stamp) {
         gfx2_state.issued = gfx2_state.prior;
     }

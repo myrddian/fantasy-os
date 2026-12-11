@@ -5,6 +5,7 @@
  */
 
 #include "internal.h"
+#include "atlas.h"
 
 #include <string.h>
 
@@ -21,7 +22,7 @@
 #define COLOR_MAX 255u
 #define G2_OP_UNKNOWN 0xFFu /* not an opcode of the command-list ISA */
 #define CHARGE_AREA 0x10000000u /* three bytes a pixel at most keep gfx2_charge's product in 32 bits */
-#define CHARGE_SIDE 0x4000u /* two sides below it keep the area below CHARGE_AREA */
+#define CHARGE_SIDES 0xC000C000u /* a side of 16,384 or more; two below keep the area in range */
 
 /* The helpers fill the caller's storage in place: the emit runs twice for every command of every
  * submit, and the compiler copies a returned or passed structure word by word. */
@@ -134,8 +135,8 @@ void g2_emit_done(G2Emit *out)
 {
     const Gfx2Transfer *t = &out->transfer[out->count];
     uint32_t width = t->size & 0xFFFFu, height = t->size >> 16;
-    bool huge = (width | height) >= CHARGE_SIDE && t->op != GFX2_OP_LINE && height != 0 &&
-                width > CHARGE_AREA / height; /* the division only for a side past CHARGE_SIDE */
+    bool huge = (t->size & CHARGE_SIDES) != 0 && t->op != GFX2_OP_LINE && height != 0 &&
+                width > CHARGE_AREA / height; /* the division only for a side past 16,383 */
 
     out->charge[out->count] = huge ? 0xFFFFFFFFu : gfx2_charge(t);
     out->count++;

@@ -206,6 +206,31 @@ static int32_t lease_refused(void)
     return 0;
 }
 
+/* refused_reused: a part refused while the commit before it is still pending reuses that
+ * commit's stamp and discards its set (mmio-v14.md, COMMIT step 2). Neither stamp then starts,
+ * so the last issued is the running frame's again, the next slot wait is not CONFLICT and the
+ * next part is published. */
+static int32_t refused_reused(void)
+{
+    ProbeTransfer bad = fill(8u, 8u);
+    uint32_t running = 0, pending = 0, refused = 0, fence = 0;
+    Cons32G2Frame frame;
+
+    bad.color = 256u; /* COLOR above 255: the device refuses the set */
+    OK(long_part(&running));
+    OK(g2_slot_wait(true));
+    OK(part(1u, 8u, 8u, &pending));
+    g2_part_open();
+    g2_part_add(&bad);
+    CHECK(g2_part_commit(1u, &refused) == CONS32_DEVICE_REFUSED && refused == pending);
+    OK(g2_frame_status(&frame));
+    CHECK(frame.issued == running);
+    OK(g2_slot_wait(true));
+    OK(part(1u, 8u, 8u, &fence));
+    OK(g2_frame_wait(fence, CONS32_G2_PUBLISHED, FOREVER));
+    return 0;
+}
+
 /* wait_results, the release: a GRAPHICS_RELEASE written before a commit starts discards it, and
  * the wait for it returns CONFLICT. The session has then lost the screen and is closed. */
 static int32_t release_conflict(void)
@@ -235,6 +260,7 @@ static int32_t frames(void)
     CHECK(wait_results() == 0);
     CHECK(slot_wait_busy() == 0);
     CHECK(lease_refused() == 0);
+    CHECK(refused_reused() == 0);
     return release_conflict();
 }
 

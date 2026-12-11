@@ -115,6 +115,10 @@ static int32_t atlas_limits(void)
     cmds[0].sy = 4;
     cmds[0].sx = 5;
     CHECK(refused(CONS32_DEVICE_INVALID) == 0);
+    cmds[0].sx = 4;
+    CHECK(atlas(32u) == 0 && submitted(0, &frame) == 0);
+    cmds[0].sy = 8; /* a capacity raised after the first submit */
+    CHECK(refused(CONS32_DEVICE_INVALID) == 0);
     return 0;
 }
 

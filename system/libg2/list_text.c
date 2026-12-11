@@ -5,6 +5,7 @@
  */
 
 #include "internal.h"
+#include "atlas.h"
 
 /* A TEXT command as its transfers (spec/abi/libg2-v1.md#text-commands), as LIBGFX's V2 text
  * draws a string (system/libgfx/v2_text.c): its `sx` glyphs, packed in its place of the atlas

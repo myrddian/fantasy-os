@@ -5,6 +5,7 @@
  */
 
 #include "internal.h"
+#include "atlas.h"
 
 #include <string.h>
 

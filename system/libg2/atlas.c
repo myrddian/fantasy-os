@@ -4,7 +4,7 @@
  * See COPYING.LESSER and LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "internal.h"
+#include "atlas.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -133,14 +133,17 @@ static void mark(G2Place *place)
 }
 
 /* A new place of `width` bytes, first fit over the lines; NULL when no line has room. */
-static G2Place *place_new(uint32_t width)
+static G2Place *place_new(uint32_t capacity)
 {
+    uint32_t width = 4u * ((capacity + 3u) / 4u);
+
     for (uint32_t line = 0; line < g2_atlas.lines; line++) {
         if (G2_LINE_BYTES - g2_atlas.used[line] >= width) {
             G2Place *place = &g2_atlas.places[g2_atlas.places_taken++];
             place->line = (uint16_t)line;
             place->offset = g2_atlas.used[line];
             place->width = (uint8_t)width;
+            place->capacity = (uint8_t)capacity;
             place->stale = 0;
             g2_atlas.used[line] = (uint8_t)(g2_atlas.used[line] + width);
             return place;
@@ -163,8 +166,11 @@ Cons32DeviceStatus g2_atlas_place(Cons32G2Cmd *cmd, uint32_t capacity, uint32_t 
     }
     if (cmd->lib[0] == g2_atlas.generation && cmd->lib[1] < g2_atlas.places_taken) {
         place = &g2_atlas.places[cmd->lib[1]];
+        if (g2_debug && capacity > place->capacity) {
+            return CONS32_DEVICE_INVALID; /* the capacity is fixed by the first submit */
+        }
     } else {
-        place = place_new(4u * ((capacity + 3u) / 4u));
+        place = place_new(capacity);
         if (place == NULL) {
             return CONS32_DEVICE_NO_SPACE;
         }

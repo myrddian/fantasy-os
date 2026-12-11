@@ -5,6 +5,7 @@
  */
 
 #include "../internal.h"
+#include "../atlas.h"
 
 /* The debug build, build/libg2-debug.o, LIBG2D.O (spec/abi/libg2-v1.md#release-and-debug-builds,
  * owner decision 2026-12-12): every command that is not hidden is checked before anything is

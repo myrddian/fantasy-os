@@ -542,11 +542,17 @@ ruling G16 has it: a string is one command operation.
   as two assets of `2,048 × lines` bytes, page-aligned, whose surfaces name each copy's start.
   The program's heap holds 128 bytes a line of glyphs, a byte a line of room and the places. A
   second call gives the old atlas back, BUSY while a frame in flight names it, and every command
-  takes a new place at its next submit. The open empties the atlas with the asset heap.
+  takes a new place at its next submit. A call that returns NO_SPACE has already given the old
+  atlas back and leaves none. The open empties the atlas with the asset heap.
 - **Places** are taken first fit over the lines in the walk of the submit that first draws the
-  command, and are given back only by the next `g2_text_atlas`: a command keeps its place, and its
-  capacity, from its first submit. Its library words hold the atlas's generation, the place and
-  the font generation it was compared at. A measure takes no place.
+  command, and are given back only by the next `g2_text_atlas` (and by the close, with the
+  atlas). A place belongs to the command object, by its library words, which hold the atlas's
+  generation, the place and the font generation it was compared at: a command keeps its place,
+  and its capacity, from its first submit wherever it is linked. A program that makes a fresh
+  command object each frame takes a new place each frame and gets NO_SPACE once the atlas is
+  full; a copy of a command struct shares the original's place, so the two overwrite each
+  other's glyphs. A command whose capacity is raised after its first submit is INVALID in the
+  debug build and keeps its first capacity in the release build. A measure takes no place.
 - **The stale marks** of a place, one for each copy, are kept with the place in the atlas, so the
   upload finds them without walking the list. The upload draws a place from the glyphs it holds
   and the font cache, one row of the place a chunk, since the rows are 128 bytes apart in the

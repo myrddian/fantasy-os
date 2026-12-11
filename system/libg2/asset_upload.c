@@ -5,6 +5,7 @@
  */
 
 #include "internal.h"
+#include "atlas.h"
 
 /* An asset's bytes and description (spec/abi/libg2-v1.md#assets). An upload is the library's
  * own loop over chunks of at most 1,024 bytes (design, Guarded spans; plan ruling N2): each

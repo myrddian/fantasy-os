@@ -75,10 +75,7 @@ static int32_t session(void)
     OK(g2_palette_set(CONS32_G2_PALETTE_RASTER, 0, text_palette, 256u));
     OK(g2_text_atlas(ATLAS_LINES));
     for (uint32_t i = 0; i < TEXT_CHECKPOINTS; i++) {
-        if (i + 1u == TEXT_CHECKPOINTS) {
-            for (uint32_t row = 0; row < 16u; row++) {
-                CONS32_FONT_RAM[TEXT_CHANGED * 16u + row] = text_changed_row(row);
-            }
+        if (text_before_frame(i)) {
             OK(g2_font_reload());
         }
         int32_t result = frame(&text_frames[i], i + 1u);

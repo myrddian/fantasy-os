@@ -148,14 +148,15 @@ identical drawing2 "$kernel" "$scratch/drawing2.img" 8
 echo "libgfx identity: identity_drawing passed"
 
 # identity_text (plan Task 8): TEXT commands of 1, 5 and 128 glyphs, opaque and transparent,
-# clipped on the left inside a glyph, opaque in XOR in two consecutive frames and after a font
-# reload with a changed glyph, against gfx_text.
+# clipped on the left inside a glyph, opaque in XOR in two consecutive frames, after a font
+# reload with a changed glyph, and one string grown and then edited in consecutive frames, so
+# each atlas copy shows a change the other copy saw first, against gfx_text.
 cp "$system_img" "$scratch/text2.img"
 "$disk_tool" "$scratch/text2.img" put "$programs/launch" /BIN/TST/GFXID
 "$disk_tool" "$scratch/text2.img" put "$programs/text_g1" /BIN/TST/GFXID1
 "$disk_tool" "$scratch/text2.img" put "$programs/text_g2" /BIN/TST/GFXID2
 "$disk_tool" "$scratch/text2.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
-identical text2 "$kernel" "$scratch/text2.img" 6
+identical text2 "$kernel" "$scratch/text2.img" 9
 echo "libgfx identity: identity_text passed"
 
 # no_blitwait: no program that runs on the V2 machine calls the kernel's BlitWait, which has no

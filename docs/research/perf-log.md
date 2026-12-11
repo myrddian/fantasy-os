@@ -2936,6 +2936,9 @@ about 3 % above Task 7C's: each transfer records its list node for a refusal's r
 tests for a side past 16,384 before gfx2_charge, and the submit asks the atlas for its copy and
 its uploads.
 
+Task 8 fix: the side test is one mask of SIZE (`0xC000C000`); 20 fills 113,362 `REBUILD` and
+66,100 unchanged, 223 fills 1,152,603 and 622,922, 10 fills and 213 hidden 87,082 and 63,408.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

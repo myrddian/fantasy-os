@@ -5,6 +5,7 @@
  */
 
 #include "internal.h"
+#include "atlas.h"
 
 /* Uploads to the atlas copy a submit names (spec/abi/libg2-v1.md#text-commands). Each place
  * stale in that copy is drawn from the glyphs it holds and the font cache, a row at a time: the

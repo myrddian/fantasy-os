@@ -5,6 +5,7 @@
  */
 
 #include "internal.h"
+#include "atlas.h"
 
 /* Sessions (spec/abi/libg2-v1.md#sessions). One session for each program: the graphics claim
  * that the open takes is the task's until it ends, so a second open is BUSY even after a close,
@@ -88,6 +89,7 @@ static void session_end(void)
     g2_state.opening = false;
     g2_state.raw = false;
     g2_state.free_running = false;
+    g2_atlas_reset(); /* the program's heap given back; the asset heap ends with the session */
 }
 
 /* Steps 3 and 4 of the open: release and wait for the frame state IDLE, then RASTER, MODE, the

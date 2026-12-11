@@ -7,23 +7,27 @@
 #ifndef CONS32_TEST_LIBG2_IDENTITY_TEXT_H
 #define CONS32_TEST_LIBG2_IDENTITY_TEXT_H
 
+#include <cons32.h>
 #include <stdint.h>
 
 /* What the twins of identity_text (plan Task 8) both draw in the 1024 mode: text_g1.c with
  * LIBGFX's gfx_text in a buffered session on a V1 machine and text_g2.c as TEXT commands of a
- * draw list on a V2 machine, six checkpoints. A frame fills the page, then draws its operations;
- * a TEXT operation's glyphs are `count` bytes of text_glyphs from `first`. Frames 4 and 5 are
- * the same table, drawn in two consecutive frames (the draw list names one atlas copy, then the
- * other). Before frame 6 both twins change glyph 'A' in Font RAM and reload the font. */
+ * draw list on a V2 machine, nine checkpoints. A frame fills the page, then draws its
+ * operations; a TEXT operation's glyphs are `count` bytes of text_glyphs from `first`. Frames 4
+ * and 5 are the same table, drawn in two consecutive frames (the draw list names one atlas copy,
+ * then the other). Before frame 6 both twins change glyph 'A' in Font RAM and reload the font.
+ * Frames 7 to 9 change one string in consecutive frames, so each copy is drawn after a change
+ * that the other copy saw first: it grows by a glyph, then one of its glyphs changes. */
 
 enum { TEXT_CLIP = 1, TEXT_FILL, TEXT_TEXT };
 
 #define TEXT_PAGE_W 1024
 #define TEXT_PAGE_H 768
 #define TEXT_OPAQUE 0x10000u /* color: fg in 7:0, bg in 15:8 */
-#define TEXT_CHECKPOINTS 6u
+#define TEXT_CHECKPOINTS 9u
 #define TEXT_GLYPHS 160u
-#define TEXT_OPS 12u /* every operation of every table, by `id` */
+#define TEXT_OPS 13u /* every operation of every table, by `id` */
+#define TEXT_EDITED 75u /* the glyph text_before_frame changes before frame 9 */
 #define TEXT_CHANGED 'A'
 
 typedef struct {
@@ -72,6 +76,14 @@ static const TextOp text_reloaded[] = {
     {11, TEXT_TEXT, 3, 50, 340, 4, 16, 12u, 60},
 };
 
+/* One command in three consecutive frames: 10 glyphs, 11, and 11 with glyph 5 changed. */
+static const TextOp text_ten[] = {
+    {12, TEXT_TEXT, 0, 200, 500, 10, 16, 11u | 6u << 8 | TEXT_OPAQUE, 70},
+};
+static const TextOp text_eleven[] = {
+    {12, TEXT_TEXT, 0, 200, 500, 11, 16, 11u | 6u << 8 | TEXT_OPAQUE, 70},
+};
+
 #define TEXT_COUNT(table) (uint32_t)(sizeof(table) / sizeof(table[0]))
 
 static const TextFrame text_frames[TEXT_CHECKPOINTS] = {
@@ -81,6 +93,9 @@ static const TextFrame text_frames[TEXT_CHECKPOINTS] = {
     {0x55u, TEXT_COUNT(text_xor), text_xor},
     {0x55u, TEXT_COUNT(text_xor), text_xor},
     {0x60u, TEXT_COUNT(text_reloaded), text_reloaded},
+    {0x70u, TEXT_COUNT(text_ten), text_ten},
+    {0x70u, TEXT_COUNT(text_eleven), text_eleven},
+    {0x70u, TEXT_COUNT(text_eleven), text_eleven},
 };
 
 static uint32_t text_palette[256];
@@ -100,10 +115,20 @@ static void text_data(void)
     }
 }
 
-/* The new rows of glyph 'A', which both twins write to Font RAM before frame 6. */
-static uint8_t text_changed_row(uint32_t row)
+/* What both twins change before frame `index`, from 0: Font RAM's glyph 'A' before frame 6,
+ * when it returns 1 and the twin reloads its font, and a glyph of frame 9's string. */
+static int32_t text_before_frame(uint32_t index)
 {
-    return (uint8_t)(0x81u ^ (row * 0x13u));
+    if (index == 5u) {
+        for (uint32_t row = 0; row < 16u; row++) {
+            CONS32_FONT_RAM[TEXT_CHANGED * 16u + row] = (uint8_t)(0x81u ^ (row * 0x13u));
+        }
+        return 1;
+    }
+    if (index == 8u) {
+        text_glyphs[TEXT_EDITED] = 'Z';
+    }
+    return 0;
 }
 
 #endif

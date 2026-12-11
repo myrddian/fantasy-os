@@ -13,7 +13,9 @@ sections of [its design](../../docs/superpowers/specs/2026-12-11-v2-library-desi
 names. The [implementation plan](../../docs/superpowers/plans/2026-12-11-graphics-v2-library.md)
 builds it task by task: so far `g2_open`, `g2_close` and `g2_caps` (Task 2), and
 `g2_frame_wait`, `g2_frame_status` and the owner part that `g2_submit` will write (Task 3), and
-the palette and display calls (Task 4). The header declares every call of this page.
+the palette and display calls (Task 4), the assets (Task 5), raw list mode (Task 6) and the
+draw list with a single-pass `g2_submit` and `g2_list_init` (Task 7A). The header declares every
+call of this page.
 
 ## Names and build
 
@@ -212,6 +214,12 @@ FRAME_COST, FRAME_REMAINING and DEFERRED as the call reads them.
 closing `JUMP 512`. A part is written only after the session's previous commit has started,
 and slots that an earlier part named and this one does not are withdrawn (word 3 zero) before
 the commit. While the scene is leased a part writes nothing and its commit returns BUSY.
+
+**The submit's counts.** A submit clears the last submit's counts when it starts, and each of its
+parts adds to them, so `passes`, `transfers`, `submit_cost` and `bank_words` cover every pass.
+`commands` counts the commands that took at least one transfer. A submit that fails leaves the
+counts of what it committed, none for a submit that committed nothing. Raw mode and a scene
+lease make `g2_submit` return BUSY before it waits for the slot.
 
 ### How the library waits
 
@@ -449,6 +457,32 @@ typedef struct { Cons32G2Cmd *first; uint32_t lib[4]; } Cons32G2List;
   list of more than 16,384 nodes (8 passes of 2,048) returns INVALID and commits nothing. A
   cycle always looks like that, so a cyclic list returns INVALID instead of hanging. Measure
   and submit make the same walk.
+- **What a command may hold.** A submit checks every command that is not hidden before it
+  writes anything, and the list is INVALID, with nothing committed, when one breaks a rule:
+  an op outside 1 to 7; `mode` bits other than the logic mode and `CONS32_G2_HIDE`; `reserved`
+  not zero; a negative `w` or `h` outside `LINE`; a `FILL`, `KEY` or `LINE` colour above 255; an
+  `EXPAND` colour with bits above 16; a `COPY` or `KEY` source that is neither
+  `CONS32_G2_FRONT` nor a live asset with an 8 bpp surface; an `EXPAND` source that is not a
+  live asset with a 1 bpp surface; a line coordinate outside −16,384 to 16,383; a node that is
+  not a whole word-aligned command in RAM; a `list` or `fence` pointer that is not a word in RAM;
+  submit flags outside the four. A hidden command is not checked. A size of 0 draws nothing.
+- **Clipping, exactly.** `CLIP` keeps what of its rectangle lies on the page. A `FILL` is its
+  rectangle cut by the clip. A `COPY` or `KEY` is cut as LIBGFX's `gfx_blit` cuts one: by the
+  clip and by the source surface placed at `(x − sx, y − sy)`, the source point following the
+  rectangle's corner. An `EXPAND` or a `LINE` is issued whole on the window surface of the clip
+  (slot 1 when the clip is the page), and takes no transfer when its rectangle, cut by the clip
+  and the source, or its bounding box, cut by the clip, is empty. An expand whose origin lies left
+  of or above the clip is moved with its source point to the clip's edge first, which draws the
+  same pixels.
+- **The front page.** A `COPY` or `KEY` from `CONS32_G2_FRONT` reads descriptor slot 2, the raster
+  front page: the picture published last when the frame starts. A command has no destination
+  field, so the front page can never be one.
+- **Surfaces.** An asset source is a surface of the asset's start address, its size and stride
+  as `g2_asset_surface` gave them; windows and assets that are the same surface share one slot.
+- **In this version of the library (plan Task 7A).** A list that needs more than one pass
+  returns NO_SPACE and commits nothing; a `TEXT` command that is not hidden returns NO_SPACE.
+  `CONS32_G2_WAIT` and `CONS32_G2_REBUILD` are accepted and change nothing yet, and every submit
+  writes every word of its owner part. Plan Tasks 7B and 8 replace these lines.
 - **`g2_list_init(Cons32G2List *list)`** zeroes the library words. `g2_list_measure(list,
   Cons32G2Measure *out)` reports the passes, transfers and cost a submit would take, without
   touching the device.

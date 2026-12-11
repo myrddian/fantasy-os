@@ -2826,6 +2826,26 @@ Means differ by 0.5 % (duel) and 0.3 % (panel), inside the 82 to 87 MHz spread o
 
 **V2** (`make bench-emulator-v2`): both machines are created with 53,603,200 device bytes and the kernel runs its 360 warm-up vblanks without a fault. Neither workload publishes a frame, as LIBGFX has no V2 driver, so the bench exits 1 with "V2 workloads need the LIBGFX V2 driver (Stage 7)". There is no V2 figure yet.
 
+## LIBG2 draw list, single-pass submit (Graphics V2 library Task 7A, 2026-12-12)
+
+The CPU cost of one `g2_submit`, read as the FRAME_REMAINING edges that pass while a long frame
+runs (V2 machine, oracle sizes, 1024 mode). Every submit measures the list, then emits every
+command into the owner part, writing each descriptor slot whole in its own guarded span.
+
+| List | Edges a submit |
+| --- | ---: |
+| 5 fills | 53,919 |
+| 20 fills | 178,116 |
+| 100 fills | 841,568 |
+| 223 fills | 1,859,715 |
+| 10 fills and 213 hidden commands | 173,296 |
+
+About 8,300 edges a drawn command and about 370 a hidden one. A device word read costs about 40
+edges and a `TaskId` call about 80, so the 16 slot words and the per-slot span test are a large
+share. A 20-command list still runs at 60 Hz, since the CPU work overlaps the frame before it,
+but its submit takes two thirds of an interval. Task 7B's shadow writes only changed words and
+is the first lever; the per-span `TaskId` in `g2_owned` is the next.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

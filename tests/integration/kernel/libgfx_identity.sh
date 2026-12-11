@@ -9,7 +9,8 @@
 # harness, cons32-gfxdiff. GFXID-DIR holds the programs built from libgfx-identity/: shared, its
 # variants skew, fail, blank, early, uniform and range, drawing, batch, transfers, lines,
 # raster_copy, text, queue, scene and scene_small, and the twins of plan ruling N4 built from
-# libg2-identity/: launch, display_g1 and display_g2. PANE is the pane suite's program.
+# libg2-identity/: launch, display_g1, display_g2, drawing_g1 and drawing_g2. PANE is the pane
+# suite's program.
 set -eu
 
 gfxdiff=$1
@@ -135,6 +136,16 @@ printf 'SESSION=/BIN/TST/GFXID\n' >"$scratch/boot.cfg"
 "$disk_tool" "$scratch/display.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
 identical display "$kernel" "$scratch/display.img" 3
 echo "libgfx identity: identity_display passed"
+
+# identity_drawing (plan Task 7A): the draw list's FILL, COPY, KEY, EXPAND and LINE under clips
+# and logic modes, four checkpoints in each raster mode, against the same LIBGFX calls.
+cp "$system_img" "$scratch/drawing2.img"
+"$disk_tool" "$scratch/drawing2.img" put "$programs/launch" /BIN/TST/GFXID
+"$disk_tool" "$scratch/drawing2.img" put "$programs/drawing_g1" /BIN/TST/GFXID1
+"$disk_tool" "$scratch/drawing2.img" put "$programs/drawing_g2" /BIN/TST/GFXID2
+"$disk_tool" "$scratch/drawing2.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
+identical drawing2 "$kernel" "$scratch/drawing2.img" 8
+echo "libgfx identity: identity_drawing passed"
 
 # no_blitwait: no program that runs on the V2 machine calls the kernel's BlitWait, which has no
 # event to wait for there (spec/abi/libgfx-v3.md, The queue): the identity programs, the V2

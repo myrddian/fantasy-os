@@ -5,7 +5,7 @@
 # See LICENSE for the terms governing use, modification, and redistribution.
 
 # Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH FRAMES DISPLAY
-#                 FONT CC MONITOR ASSETS RAW
+#                 FONT CC MONITOR ASSETS RAW LIST
 # LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). LIBRARY is build/libg2.o, read with
 # SYMBOLS (build/ld-symbols) for its names. SESSION is the session probe
 # (tests/integration/kernel/libg2/session.c), run on a V1 machine and on a V2 machine with the
@@ -14,7 +14,8 @@
 # probe (libg2/display.c), FONT build/font8x16.bin and CC build/cons32cc. ASSETS is the asset
 # probe (libg2/assets.c), run as the boot session under MONITOR (build/cons32-monitor), which
 # saves a snapshot for its VRAM. RAW is the raw list mode probe (libg2/raw.c), run the same way
-# with the monitor's last frame for its picture.
+# with the monitor's last frame for its picture, and so is LIST, the draw list probe
+# (libg2/list.c).
 set -eu
 
 mcp=$1
@@ -32,6 +33,7 @@ cc=${12}
 monitor=${13}
 assets=${14}
 raw=${15}
+list=${16}
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -50,7 +52,7 @@ STEP_CLOCKS=50000000
 "$symbols" "$library" >"$scratch/syms" || fail "cannot read $library"
 others=$(awk '$2 == "G" && $3 != "UND" && $5 !~ /^g2_/ { print $5 }' "$scratch/syms" | tr '\n' ' ')
 [ -z "$others" ] || fail "libg2.o exports names outside g2_: $others"
-for name in g2_open g2_close g2_caps g2_frame_wait g2_frame_status g2_palette_set g2_palette_get \
+for name in g2_open g2_close g2_caps g2_submit g2_list_init g2_frame_wait g2_frame_status g2_palette_set g2_palette_get \
     g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move g2_glyph_load \
     g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable g2_asset_alloc g2_asset_free \
     g2_asset_info g2_asset_upload g2_asset_surface g2_raw_begin g2_raw_words g2_raw_slot \
@@ -194,6 +196,31 @@ pixel() {
 [ "$(pixel 0 0)" = 12ab34 ] && [ "$(pixel 15 15)" = 12ab34 ] && [ "$(pixel 16 0)" != 12ab34 ] ||
     fail "raw_once: the fill is not on screen: $(pixel 0 0) $(pixel 15 15) $(pixel 16 0)"
 echo "libg2: raw list mode passed"
+
+# The draw list: list_rules, walk_bound, sixty_hertz and front_source, as the boot session.
+# front_source's last picture is the page of entry 1 (1144AA) with a 100 x 100 square of entry
+# 2A (EE8811) at (200, 200), copied from the front page 16 right and 8 down over a page of entry
+# 3 (55CC22).
+cp "$system_img" "$scratch/list.img"
+"$disk_tool" "$scratch/list.img" put "$list" /BIN/TST/G2LIST
+printf 'SESSION=/BIN/TST/G2LIST\n' >"$scratch/boot.cfg"
+"$disk_tool" "$scratch/list.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
+"$monitor" --native "$kernel" --disk "$scratch/list.img" --disk-volatile --graphics v2 \
+    --tram-input-kib 512 --tram-map-kib 64 --vblanks 900 --frame "$scratch/list.ppm" \
+    --text "$scratch/list.txt" >"$scratch/list.log" ||
+    fail "cons32-monitor failed: $(cat "$scratch/list.log")"
+grep -F -q 'LIBG2 list checks passed' "$scratch/list.txt" ||
+    fail "the list probe did not pass: $(grep -v '^ *$' "$scratch/list.txt")"
+list_pixel() {
+    od -An -tx1 -j "$((16 + 3 * (1024 * $2 + $1)))" -N 3 "$scratch/list.ppm" | tr -d '[:space:]'
+}
+for sample in '0 0 55cc22' '1023 7 55cc22' '15 767 55cc22' '16 8 1144aa' '215 208 1144aa' \
+    '216 208 ee8811' '315 307 ee8811' '316 307 1144aa' '1023 767 1144aa'; do
+    set -- $sample
+    [ "$(list_pixel "$1" "$2")" = "$3" ] ||
+        fail "front_source: pixel ($1, $2) is $(list_pixel "$1" "$2"), not $3"
+done
+echo "libg2: the draw list passed"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes
 # SPDX-License-Identifier: GPL-3.0-or-later

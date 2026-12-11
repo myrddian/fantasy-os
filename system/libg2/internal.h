@@ -53,6 +53,7 @@ typedef struct {
     G2OwnedFn graphics_owned;
     G2ProbeFn probe;
     G2Submit submit;
+    bool submitting; /* inside g2_submit, whose parts add to `submit` */
     /* What the session last wrote to the presentation registers (control, origin, clip origin,
      * clip size, key) and the glyph registers (control, font, origin), for g2_restore (design
      * ruling V11). */
@@ -121,6 +122,49 @@ void g2_part_add(const Gfx2Transfer *t);
 uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_t stride,
                          uint32_t word3);
 Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence);
+
+/* What every frame costs before its transfers, as the frame builder bounds it (FRAME_FIXED in
+ * system/libgfx/v2_batch.c). */
+#define G2_FRAME_FIXED (64u + 4096u + 8u)
+
+/* list_emit.c: a draw command as its transfers (spec/abi/libg2-v1.md#the-draw-list). An operand
+ * is a fixed slot (`slot` not 0: 1 the raster back page, 2 its front page), a surface that the
+ * part gives a slot (`word3` not 0) or none (all zero); a fixed source also gives its size.
+ * g2_emit_begin sets the clip to the whole raster, as a list starts. g2_emit gives a command's
+ * transfers, none for a hidden command, a CLIP or one the clip removes; INVALID for a command
+ * that breaks the list's rules and NO_SPACE for TEXT. It reads no device word. */
+#define G2_CMD_TRANSFERS 2u
+
+typedef struct {
+    uint32_t slot, base, width, height, stride, word3;
+} G2Operand;
+
+typedef struct {
+    Gfx2Transfer transfer[G2_CMD_TRANSFERS];
+    G2Operand source[G2_CMD_TRANSFERS], destination[G2_CMD_TRANSFERS];
+    uint32_t count;
+} G2Emit;
+
+typedef struct {
+    GfxBox page, clip;
+} G2Clip;
+
+void g2_emit_begin(G2Clip *clip);
+Cons32DeviceStatus g2_emit(const Cons32G2Cmd *cmd, G2Clip *clip, G2Emit *out);
+
+/* list.c: the walk of a draw list. It counts every node, hidden ones and CLIP included, and a
+ * list of more than G2_WALK_LIMIT nodes, or a node outside RAM, is INVALID before any command is
+ * emitted, so a cyclic list ends. g2_list_fit measures what a list takes and gives OK when it
+ * fits one pass, NO_SPACE when it does not; g2_list_emit appends its transfers to the open part
+ * and gives the commands drawn. */
+#define G2_WALK_LIMIT 16384u
+
+typedef struct {
+    uint32_t commands, transfers, surfaces, cost;
+} G2Fit;
+
+Cons32DeviceStatus g2_list_fit(const Cons32G2List *list, G2Fit *out);
+uint32_t g2_list_emit(const Cons32G2List *list);
 
 /* asset.c: the asset heap (spec/abi/libg2-v1.md#assets, Stage 7 ruling L17), first fit over
  * G2_ASSET_BASE to VRAM_SIZE - 1 with G2_ASSET_LIMIT handles. A handle is a generation above

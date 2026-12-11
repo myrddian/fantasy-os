@@ -13,9 +13,6 @@
  * then 32 to 191, which an owner with no scene lessee may use; list words from 1, closed with
  * JUMP 512. Each slot and each run of at most 16 list words is one guarded span. */
 
-/* What every frame costs before its transfers, as the frame builder bounds it (FRAME_FIXED in
- * system/libgfx/v2_batch.c). */
-#define FRAME_FIXED (64u + 4096u + 8u)
 #define RUN_WORDS 16u
 
 typedef struct {
@@ -116,7 +113,7 @@ void g2_part_open(void)
 {
     memset(&part, 0, sizeof(part));
     part.status = part_refused() ? CONS32_DEVICE_BUSY : CONS32_DEVICE_OK;
-    part.cost = FRAME_FIXED;
+    part.cost = G2_FRAME_FIXED;
     part.run_first = GFX2_OWNER_FIRST;
 }
 
@@ -176,7 +173,8 @@ uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_
 }
 
 /* The part's surfaces, for the frames in flight (v2_flight.c; flight_note in v2_batch.c), and
- * its counts for g2_frame_status. */
+ * its counts for g2_frame_status. A g2_submit clears the counts at its start, so its parts add
+ * up; a part committed outside a submit is a submit of its own. */
 static void committed(uint32_t stamp)
 {
     uint32_t bases[GFX2_OWNER_SURFACES];
@@ -185,11 +183,13 @@ static void committed(uint32_t stamp)
         bases[i] = part.keys[i].base;
     }
     gfx2_flight_note(stamp, bases, part.surfaces);
-    memset(&g2_state.submit, 0, sizeof(g2_state.submit));
-    g2_state.submit.passes = 1;
-    g2_state.submit.transfers = part.count;
-    g2_state.submit.cost = part.cost;
-    g2_state.submit.bank_words = part.words;
+    if (!g2_state.submitting) {
+        memset(&g2_state.submit, 0, sizeof(g2_state.submit));
+    }
+    g2_state.submit.passes++;
+    g2_state.submit.transfers += part.count;
+    g2_state.submit.cost += part.cost;
+    g2_state.submit.bank_words += part.words;
 }
 
 /* As gfx2_batch_commit in system/libgfx/v2_batch.c, in guarded spans. */

@@ -65,6 +65,11 @@ void graphics_release(const GraphicsDisplay *d);
 void graphics_reset_regions(void);
 const GraphicsDisplay *graphics_console_display(void);
 
+/* graphics_epoch.c */
+void graphics_epoch_bump(void);
+bool graphics_restores(const Task *task);
+void graphics_restores_end(const Task *task);
+
 /* graphics_lend.c. The event words are the type-9 subtypes of kernel-v6.md#console-events. */
 #define LEND_LENT 1u
 #define LEND_HELD 2u

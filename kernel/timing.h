@@ -19,6 +19,7 @@ void alarm_task_end(Task *task);
 void frame_interrupt(void);
 void blit_interrupt(void);
 void publish_interrupt(void);
+void device_interrupts(uint32_t pending);
 void graphics_waiters_wake(void);
 void graphics_wait_task_end(Task *task);
 bool graphics_waiting(const Task *task);

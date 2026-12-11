@@ -85,7 +85,9 @@ static void start_borrower(void)
  * it, since by then another task may own the screen: -6, and the caller's next GraphicsAcquire
  * finds what is true then. GRAPHICS_RELEASE then cancels the lender's Blitter queue,
  * Copper lists, buffered modes and flips, and the borrow sleeps until the Blitter is idle before
- * it gives the borrower its start. Until then the hold key leaves the borrow alone, so the borrow
+ * it gives the borrower its start. On a V2 machine (kernel v9 §Borrowing) the release writes no
+ * Blitter register, the borrow waits for a quiet device and zeroes the working set instead, and
+ * the start resets the regions and the glyph plane only. Until then the hold key leaves the borrow alone, so the borrow
  * opens an interrupt window (kernel_window) between its steps, each under 4,000 clocks. */
 int32_t lend_borrow(Task *task)
 {
@@ -115,9 +117,14 @@ int32_t lend_borrow(Task *task)
     graphics_capture(&lent);
     vcon_seq_cancel();
     gfx_device_release();
-    graphics_set_owner(task);
+    graphics_set_owner(task); /* the epoch rises in the release's span (ruling E4) */
     kernel_window();
-    BlitWait();
+    if (gfx_device_v2) {
+        gfx_device_settle_on(); /* kernel v9 §Borrowing, step 4 */
+        gfx_device_zero_set();
+    } else {
+        BlitWait();
+    }
     start_borrower();
     kernel_window();
     settling = false;
@@ -156,6 +163,9 @@ void lend_return(Task *task, uint32_t event)
     Task *to = borrow_lender;
 
     graphics_release(to != NULL ? &lent : graphics_console_display());
+    if (to != NULL) {
+        gfx_device_zero_set(); /* the lender finds its working set zero (ruling K12) */
+    }
     borrower = NULL;
     borrow_lender = NULL;
     settling = false;

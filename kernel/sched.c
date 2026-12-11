@@ -329,24 +329,7 @@ __interrupt void sched_interrupt(void)
         tick();
     }
 #if __CONS32_PROFILE__
-    if ((pending & IRQ_TIMER_1) != 0) {
-        alarm_interrupt();
-    }
-    if ((pending & CONS32_IRQ_VBLANK) != 0) {
-        frame_interrupt();
-    }
-    if ((pending & CONS32_IRQ_FRAME_PUBLISHED) != 0) {
-        publish_interrupt();
-    }
-    if ((pending & CONS32_IRQ_BLIT) != 0) {
-        blit_interrupt();
-    }
-    if ((pending & CONS32_IRQ_SOUND) != 0) {
-        sound_interrupt();
-    }
-    if ((pending & IRQ_SEQ) != 0) {
-        seq_interrupt();
-    }
+    device_interrupts(pending);
     if (input_paused) {
         input_interrupt_end((pending & IRQ_TIMER_0) != 0);
     }

@@ -54,6 +54,15 @@ bool gfx_device_settle(void)
     return gfx_device_v2 ? gfx_v2_settle() : gfx_v1_settle();
 }
 
+void gfx_device_settle_on(void)
+{
+    if (!gfx_device_settle()) {
+        while (!gfx_device_quiet()) {
+            WaitFrame();
+        }
+    }
+}
+
 void gfx_device_zero_set(void)
 {
     if (gfx_device_v2) {

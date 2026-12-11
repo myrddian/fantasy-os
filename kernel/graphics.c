@@ -24,8 +24,12 @@ Task *graphics_owner(void)
     return owner;
 }
 
+/* Every change of owner raises the epoch in the same span (kernel v9 §The epoch). */
 void graphics_set_owner(Task *task)
 {
+    if (owner != task) {
+        graphics_epoch_bump();
+    }
     owner = task;
     scene_lease_follow(task);
 }
@@ -68,6 +72,7 @@ int32_t GraphicsAcquire(void)
 #endif
         graphics_capture(&saved);
         owner = current;
+        graphics_epoch_bump(); /* a first claim */
     } else if (owner != current) {
         result = lend_borrow(current);
     }
@@ -149,6 +154,7 @@ void graphics_task_end(Task *task)
 {
     scene_lease_drop(task);
     lend_task_end(task);
+    graphics_restores_end(task);
     if (owner != task) {
         return;
     }
@@ -161,6 +167,7 @@ void graphics_task_end(Task *task)
     }
     graphics_release(&saved);
     owner = NULL;
+    graphics_epoch_bump(); /* an owner's end with no lender */
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

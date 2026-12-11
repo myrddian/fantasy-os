@@ -10,9 +10,8 @@
 #include <kernel.h>
 
 /* both_libraries: a program linked with build/libgfx.o and build/libg2.o links, since each
- * library exports only its own names (spec/abi/libg2-v1.md#names-and-build). The run, in which
- * g2_open after a successful gfx_open returns BUSY and writes no register, needs the kernel's
- * GraphicsOwned (plan Task 12); until then the suite links this program and does not run it. */
+ * library exports only its own names (spec/abi/libg2-v1.md#names-and-build). Run on a V2
+ * machine, g2_open after a successful gfx_open returns BUSY, by the kernel's GraphicsOwned. */
 int main(void)
 {
     if (gfx_open(CONS32_GFX_BUFFERED_1024, 0) != CONS32_DEVICE_OK) {

@@ -11,7 +11,6 @@
 #include "../seq_internal.h"
 #include "../vcon.h"
 
-
 /* The kernel's device layer (kernel/gfx_device*.c, spec/abi/kernel-v9.md). Detection runs on both
  * machines; the other tests are V2's and pass at once on a V1 machine, whose behaviour the
  * existing graphics tests cover. make test-kernel-v2 runs them on a V2 machine. */
@@ -130,7 +129,8 @@ static bool settle_logs_once(void)
     return ConFree(id) == 0 && !settled && once;
 }
 
-/* The fixture's frame of about 598,000 edges runs: the settle returns true after its publication, not before.
+/* The fixture's frame of about 598,000 edges runs: the settle returns true after its
+ * publication, not before.
  * A list that runs at every vertical blank never lets the device be quiet: false after 64 blanks,
  * with one line printed, and quiet once a release has stopped it. */
 bool test_gfx_device_settle_v2(void)

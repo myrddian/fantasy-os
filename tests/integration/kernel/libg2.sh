@@ -76,10 +76,9 @@ for object in "$library" "$debug_library"; do
     imports=$(awk '$3 == "UND" && $5 ~ /^gfx/ { print $5 }' "$scratch/syms" | tr '\n' ' ')
     [ -z "$imports" ] || fail "$object needs LIBGFX names: $imports"
 done
-# both_libraries: the program linked with LIBGFX and LIBG2 exists. Its run is pending until the
-# kernel exports GraphicsOwned (plan Task 12).
+# both_libraries: the program linked with LIBGFX and LIBG2 exists; its run is on the V2 machine.
 [ -s "$both" ] || fail "the program linked with both libraries is missing"
-echo "libg2: the object exports only g2_ names and links beside LIBGFX (both_libraries run pending)"
+echo "libg2: the object exports only g2_ names and links beside LIBGFX"
 
 # v2_library_on_v1: on a V1 machine the open is refused and nothing is claimed or written.
 cp "$system_img" "$scratch/v1.img"
@@ -94,6 +93,7 @@ echo "libg2: the V2 library on a V1 machine passed"
 GRAPHICS_ARGS='--graphics v2 --tram-input-kib 512 --tram-map-kib 64'
 cp "$system_img" "$scratch/v2.img"
 "$disk_tool" "$scratch/v2.img" put "$session" /BIN/TST/G2SESS
+"$disk_tool" "$scratch/v2.img" put "$both" /BIN/TST/G2BOTH
 start v2
 keys 'run /BIN/TST/G2SESS\n'
 clocks 100000000
@@ -108,10 +108,13 @@ call mailbox_send '{"word":1196949506}'
 clocks 50000000
 screen
 cmd 'run /BIN/TST/G2SESS irq' 100000000
+cmd 'run /BIN/TST/G2BOTH' 100000000
 finish "$scratch/v2.img"
 expect_lines 1 '/> run /BIN/TST/G2SESS' '/>' 'LIBG2 session checks passed' 'exit 0'
 expect_lines 2 '/> run /BIN/TST/G2SESS 640' '/>' 'LIBG2 session checks passed' 'exit 0'
 expect_lines 3 '/> run /BIN/TST/G2SESS irq' '/>' 'LIBG2 session checks passed' 'exit 0'
+# both_libraries' run: after gfx_open, the task owns graphics by GraphicsOwned, so g2_open is BUSY.
+expect_lines 4 '/> run /BIN/TST/G2BOTH' '/>' 'LIBG2 both: g2_open -6' 'exit 0'
 page() {
     jq -r -s --argjson id "$1" 'map(select(.id == $id))[0].result.structuredContent |
         "\(.device) \(.v2.raster_page)"' "$out"

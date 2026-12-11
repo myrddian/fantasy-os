@@ -35,6 +35,8 @@ bool lend_fx_wait(volatile int32_t *flag, uint32_t ms);
 void lend_fx_console_display(void);
 void lend_fx_tidy(void);
 void lend_fx_long_fill(void);
+/* A task body: GraphicsAcquire, and its result as the exit code. */
+void lend_fx_acquire_exit(void);
 
 #define LEND_FX_KEY 77u /* the PRESENT_KEY of the hold tests' lender */
 void lend_fx_run(void (*fn)(void));

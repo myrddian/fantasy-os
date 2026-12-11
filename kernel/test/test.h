@@ -70,6 +70,8 @@ bool test_graphics_wait_no_lost_wake(void);
 bool test_graphics_wait_v1(void);
 bool test_graphics_wait_killed(void);
 bool test_blit_wait_v2(void);
+bool test_graphics_epoch_lend(void);
+bool test_graphics_owner_end_mid_frame(void);
 bool test_seq_private_abi(void);
 bool test_lend_borrow(void);
 bool test_lend_lender_ends(void);

@@ -55,6 +55,10 @@ bool gfx_device_quiet(void);
  */
 bool gfx_device_settle(void);
 
+/* The pattern above, for a caller that must wait on (ruling K5): the settle, then a vertical
+ * blank at a time until quiet, logging once in total. Called with or without the lock. */
+void gfx_device_settle_on(void);
+
 /* V2: zeroes the descriptor bank and the list bank in steps of GFX_ZERO_STEP_WORDS, serving
  * interrupts between them. Called with or without the lock, on a quiet device. V1: nothing. */
 void gfx_device_zero_set(void);

@@ -82,7 +82,8 @@ bool test_graphics_wait_publication(void)
         return true;
     }
     int32_t id = spawn_waiter();
-    if (id <= 0 || !graphics_waiting(task_get((uint32_t)id)) || !gfx2_fill_commit(CONS32_GFX2_ONCE)) {
+    if (id <= 0 || !graphics_waiting(task_get((uint32_t)id)) ||
+        !gfx2_fill_commit(CONS32_GFX2_ONCE)) {
         return false;
     }
     uint32_t asleep = 0;

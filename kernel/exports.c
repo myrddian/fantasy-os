@@ -19,10 +19,8 @@
  * profile build, the only one cons32cc makes: as main's, the GUI calls stay outside the profile
  * `#if`, since their code is built in either, and a build without the profile would move them
  * back by the entries the `#if` blocks hold. `PipeOutputAttached` follows `ConRows`
- * (spec/abi/kernel-v8.md#exports), and the kernel v9 exports follow it
- * (spec/abi/kernel-v9.md#exports): GraphicsWait is in place first, and GraphicsEpoch and
- * GraphicsOwned go before it and GraphicsRestores after it when they are built, so the four are
- * entries 100 to 103. The kernel exports kernel calls only: the string functions,
+ * (spec/abi/kernel-v8.md#exports), and the kernel v9 exports follow it as entries 100 to 103
+ * (spec/abi/kernel-v9.md#exports). The kernel exports kernel calls only: the string functions,
  * malloc and its friends, abs, exit and abort are the C library's, which ld links into each
  * program (spec/abi/elf-v1.md#the-c-library). */
 const KExport kernel_exports[] = {
@@ -135,7 +133,10 @@ const KExport kernel_exports[] = {
 #endif
     { "ConRows", &ConRows },
     { "PipeOutputAttached", &PipeOutputAttached },
+    { "GraphicsEpoch", &GraphicsEpoch },
+    { "GraphicsOwned", &GraphicsOwned },
     { "GraphicsWait", &GraphicsWait },
+    { "GraphicsRestores", &GraphicsRestores },
 };
 
 const uint32_t kernel_export_count = sizeof kernel_exports / sizeof kernel_exports[0];

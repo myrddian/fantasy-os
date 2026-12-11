@@ -20,7 +20,6 @@
 #define GLYPH_ORIGIN GFX_REGISTER(0x0F8u)
 #define REGION_WORD(i, j) GFX_REGISTER(0x200u + 16u * (uint32_t)(i) + 4u * (uint32_t)(j))
 #define GLYPH_MAP ((volatile uint32_t *)0xF02A0000)
-#define RASTER_REGISTER GFX_REGISTER(0x010u)
 #define FONT_FILE "/BIN/TST/FONT.BIN"
 
 static uint32_t colours[256];
@@ -131,22 +130,43 @@ static int32_t reads(void)
     return 0;
 }
 
-/* lent: with RASTER changed by another owner (plan ruling N6), every call is CONFLICT, before
- * its arguments are checked, and writes nothing; with RASTER back the calls work again. */
+static volatile int32_t borrowed, give_back;
+
+static void borrower(void)
+{
+    if (GraphicsAcquire() != 0) {
+        TaskExit(90);
+    }
+    borrowed = 1;
+    while (give_back == 0) {
+        TaskSleep(10);
+    }
+    TaskExit(0);
+}
+
+/* lent: while a thread borrows the screen (kernel v9: GraphicsOwned reads 0), every call is
+ * CONFLICT, before its arguments are checked, and writes nothing. Once the screen is back the
+ * epoch has moved on, so the session is LOST until g2_restore (plan Task 14); its close works.
+ * It runs last. */
 static int32_t lent(void)
 {
     uint32_t entry = RASTER_PALETTE[9];
     uint32_t one = entry ^ 0x00FF00u;
     Cons32G2Region r = {0, 0, 1024u, 768u, 0, 0, 0, 0};
 
-    *RASTER_REGISTER = 0;
+    OK(GraphicsLend(1) == 0 ? CONS32_DEVICE_OK : CONS32_DEVICE_INVALID);
+    int32_t id = TaskSpawnFn(&borrower, "g2borrow", TASK_INTERACTIVE, 0);
+    for (uint32_t i = 0; i < 200u && borrowed == 0; i++) {
+        TaskSleep(10);
+    }
+    CHECK(id > 0 && borrowed == 1);
     CHECK(g2_palette_set(0, 9u, &one, 1u) == CONS32_DEVICE_CONFLICT && RASTER_PALETTE[9] == entry);
     CHECK(g2_region_set(0, &r) == CONS32_DEVICE_CONFLICT);
     CHECK(g2_palette_set(2u, 0, &one, 1u) == CONS32_DEVICE_CONFLICT);
     CHECK(g2_glyph_read(0, (uint8_t *)&one, 4u) == CONS32_DEVICE_CONFLICT);
-    *RASTER_REGISTER = 1u;
-    OK(g2_palette_set(0, 9u, &one, 1u));
-    CHECK(RASTER_PALETTE[9] == one);
+    give_back = 1;
+    CHECK(TaskWait(id) == 0 && GraphicsLend(0) == 0);
+    CHECK(g2_palette_set(0, 9u, &one, 1u) == CONS32_DEVICE_LOST && RASTER_PALETTE[9] == entry);
     return 0;
 }
 
@@ -157,7 +177,7 @@ int32_t main(void)
     if (g2_open(CONS32_G2_1024, 0) != CONS32_DEVICE_OK) {
         result = __LINE__;
     }
-    int32_t (*const tests[])(void) = {palette, present_region, glyphs, probe_copper, lent, reads};
+    int32_t (*const tests[])(void) = {palette, present_region, glyphs, probe_copper, reads, lent};
     for (uint32_t i = 0; result == 0 && i < 6u; i++) {
         result = tests[i]();
     }

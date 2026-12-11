@@ -270,5 +270,29 @@ bool event_lists_sound(void)
     return list_sound(&frames, frame_tail) && list_sound(&blits, blit_tail);
 }
 
+/* The interrupt handler's (sched.c) timing and device sources in the profile build, in kernel
+ * v9's order: the frame source, then source 10, then the Blitter's, sound's and the sequencer's. */
+void device_interrupts(uint32_t pending)
+{
+    if ((pending & IRQ_TIMER_1) != 0) {
+        alarm_interrupt();
+    }
+    if ((pending & CONS32_IRQ_VBLANK) != 0) {
+        frame_interrupt();
+    }
+    if ((pending & CONS32_IRQ_FRAME_PUBLISHED) != 0) {
+        publish_interrupt();
+    }
+    if ((pending & CONS32_IRQ_BLIT) != 0) {
+        blit_interrupt();
+    }
+    if ((pending & CONS32_IRQ_SOUND) != 0) {
+        sound_interrupt();
+    }
+    if ((pending & IRQ_SEQ) != 0) {
+        seq_interrupt();
+    }
+}
+
 // SPDX-FileCopyrightText: 2026 Enzo Reyes
 // SPDX-License-Identifier: GPL-3.0-or-later

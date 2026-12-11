@@ -45,7 +45,8 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-graphics-v2-hosts test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
+        test-vcon test-pixels test-scene-lease test-console-switch-v2 test-consoles-mcp test-tools test-tools-text \
+        test-project-workbench \
         test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libgfx-video test-gfx-demos \
         test-libg2 libgfx-baseline libgfx-unchanged \
@@ -1854,6 +1855,10 @@ test-graphics-claim-v2: build/cons32-mcp build/kernel.c32n build/system.img
 test-console-switch: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/console_switch.sh build/cons32-mcp build/kernel.c32n build/system.img
 
+# The same on a Graphics V2 machine (kernel v9 §Console switching).
+test-console-switch-v2: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/console_switch.sh build/cons32-mcp build/kernel.c32n build/system.img v2
+
 # The scene lease, a game in a pane, on the real kernel, from the shell (ADR 0028 A4).
 test-scene-lease: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/scene_lease.sh build/cons32-mcp build/kernel.c32n build/system.img
@@ -2123,6 +2128,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-compiler test-sound test-graphics test-graphics-v2-hosts test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
+      test-console-switch-v2 \
       test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \

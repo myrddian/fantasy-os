@@ -697,6 +697,16 @@ build/libgfx-v2-scene.o: $(LIBGFX_V2_SCENE_SOURCES) $(LIBGFX_V2_HEADERS) build/c
 build/libgfx-v2-scene: build/libgfx-v2-scene.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-scene.o build/libgfx.o
 
+# The residency probe is the scene probe's kind, for a V2 machine with the minimum sizes.
+LIBGFX_V2_RESIDENCY_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx-v2/residency*.c))
+
+build/libgfx-v2-residency.o: $(LIBGFX_V2_RESIDENCY_SOURCES) $(LIBGFX_V2_HEADERS) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/include \
+	    -o $@ $(LIBGFX_V2_RESIDENCY_SOURCES)
+
+build/libgfx-v2-residency: build/libgfx-v2-residency.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-residency.o build/libgfx.o
+
 build/libgfx-v2-tile-write: tests/integration/kernel/libgfx-v2/tile_write.c $(KERNEL_HEADERS) \
                             $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc \
                             build/libc.o build/cons32-ld
@@ -706,6 +716,7 @@ build/libgfx-v2-tile-write: tests/integration/kernel/libgfx-v2/tile_write.c $(KE
 test-libgfx-v2: build/cons32-mcp build/cons32-monitor build/kernel.c32n build/cons32-disk \
                 build/system.img build/libgfx-v2-session build/libgfx-v2-core \
                 build/libgfx-v2-upload build/libgfx-v2-scene build/libgfx-v2-tile-write \
+                build/libgfx-v2-residency \
                 build/gfx-pane build/libgfx.o build/libgfx-probe
 	sh tests/integration/kernel/libgfx-v2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system.img build/libgfx-v2-session build/libgfx-v2-core build/gfx-pane \
@@ -713,7 +724,8 @@ test-libgfx-v2: build/cons32-mcp build/cons32-monitor build/kernel.c32n build/co
 	sh tests/integration/kernel/libgfx-v2-upload.sh build/cons32-monitor build/kernel.c32n \
 	    build/cons32-disk build/system.img build/libgfx-v2-upload
 	sh tests/integration/kernel/libgfx-v2-scene.sh build/cons32-monitor build/kernel.c32n \
-	    build/cons32-disk build/system.img build/libgfx-v2-scene build/libgfx-v2-tile-write
+	    build/cons32-disk build/system.img build/libgfx-v2-scene build/libgfx-v2-tile-write \
+	    build/libgfx-v2-residency
 
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule). cons32-gfxdiff boots one
 # disk on a V1 and a V2 machine and compares the composed frames at guest checkpoints. Each
@@ -727,7 +739,7 @@ GFXID_HEADERS = tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $
 
 GFXID_HEADERS += tests/integration/kernel/libgfx-identity/identity.h
 GFXID_HEADERS += tests/integration/kernel/libgfx-identity/scene_assets.h
-GFXID_SESSIONS = shared drawing batch transfers lines raster_copy text queue scene
+GFXID_SESSIONS = shared drawing batch transfers lines raster_copy text queue scene scene_small
 
 $(GFXID_SESSIONS:%=build/gfxid/%.o): build/gfxid/%.o: \
         tests/integration/kernel/libgfx-identity/%.c $(GFXID_HEADERS) build/cons32cc

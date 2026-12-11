@@ -17,49 +17,6 @@
  * tiles have moved in TRAM. The V1 scene engine renders the registers; the V2 driver builds a
  * list from its scene record. */
 
-#define BG_ON(priority, width, block) CONS32_BG_CTRL(1, priority, width, 0, block, 0, 0)
-#define BG_AFFINE 0x1000u
-#define BG_WRAP 0x2000u
-
-static const Cons32GfxMatrix turned = {0xC000, 0x5000, -0x5000, 0xC000};
-static const Cons32GfxMatrix shrunk = {0x28000, 0x4000, -0x4000, 0x28000};
-
-/* The raster, on both pages: the key colour with bars of other colours over it, which cover the
- * scene where they lie. */
-static int32_t raster(void)
-{
-    for (uint32_t page = 0; page < 2u; page++) {
-        OK(gfx_fill(0, 0, 640, 480, KEY));
-        for (int32_t i = 0; i < 8; i++) {
-            OK(gfx_fill(80 * i + 10, 0, 12, 480, 0x20u + 9u * (uint32_t)i));
-            OK(gfx_fill(0, 60 * i + 20, 640, 3, 0x90u + 5u * (uint32_t)i));
-        }
-        OK(gfx_present(NULL));
-    }
-    return 0;
-}
-
-static int32_t whole_screen(void)
-{
-    Cons32GfxComposition whole = {1, 0, 0, {0, 0, 640, 480}, KEY};
-
-    OK(gfx_scene_compose(&whole));
-    return 0;
-}
-
-/* Checkpoints 1 to 3. */
-static int32_t layers(void)
-{
-    OK(gfx_scene_size(640, 480, 0x53));
-    PART(whole_screen());
-    PART(scene_show(1));
-    PART(layer_set(0, BG_ON(2, 0, 0), 13, 7, NULL));
-    PART(scene_show(2));
-    PART(layer_set(0, 0, 0, 0, NULL));
-    PART(layer_set(1, BG_ON(1, 1, 1) | BG_AFFINE | BG_WRAP, 0, 0, &turned));
-    return scene_show(3);
-}
-
 /* Checkpoints 4 to 7: BG0 scrolled and BG1 affine without wrap, so the backdrop shows around it,
  * with BG0 above BG1, below it, and at one priority with it twice, eight sprites of every
  * priority across both, and one that shares tiles with BG1. */
@@ -138,28 +95,6 @@ static int32_t placed(void)
     }
     OK(gfx_sprites_disable(0, 64));
     return scene_show(12);
-}
-
-/* Checkpoint 13: map entries 1 to 4, an odd start and an even end, then twenty single entries
- * at odd places, which is more than the V2 driver stages at once. One of them is written twice,
- * and whole words are then written over the last two, which the driver still has staged. */
-static int32_t odd_entries(void)
-{
-    static const uint16_t four[4] = {0x1003, 0x2407, 0x3809, 0x4C0B};
-    uint16_t entry;
-
-    OK(gfx_sprites_disable(0, 128));
-    PART(layer_set(1, 0, 0, 0, NULL));
-    PART(layer_set(0, BG_ON(2, 0, 0), 0, 0, NULL));
-    OK(gfx_map_upload(0, 1, four, sizeof(four)));
-    for (uint32_t i = 0; i < 20u; i++) {
-        entry = (uint16_t)(0x5001u + 3u * i);
-        OK(gfx_map_upload(0, 33u + 2u * i, &entry, 2));
-    }
-    entry = 0x7002;
-    OK(gfx_map_upload(0, 35, &entry, 2));
-    OK(gfx_map_upload(0, 68, four, sizeof(four)));
-    return scene_show(13);
 }
 
 /* Checkpoint 14: both blocks and both maps written anew, seven sprites on runs that were never
@@ -245,18 +180,12 @@ static int32_t slots_reused(void)
 
 static int32_t session(void)
 {
-    OK(gfx_open(CONS32_GFX_BUFFERED_640, 0));
-    OK(identity_palette());
-    for (uint32_t i = 0; i < 256u; i++) {
-        OK(gfx_scene_palette_set(i, ((i * 0x070B0Du) ^ 0x503010u) & 0xFFFFFFu));
-    }
-    PART(raster());
-    PART(stores_fill());
+    PART(scene_session());
     PART(layers());
     PART(priorities());
     PART(sprites());
     PART(placed());
-    PART(odd_entries());
+    PART(odd_entries(13));
     PART(crowded());
     PART(kept_at_close());
     PART(slots_reused());

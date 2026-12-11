@@ -123,8 +123,9 @@ static int32_t odd_entries(void)
 
 /* Sixteen staged entries and a scene of eleven loads, a tile block, a map and nine sprite runs
  * that were never loaded: 27 transfers, one more than the scene part has. The submit places the
- * entries by a frame of their own and then commits the scene. With interrupts off it cannot
- * wait for that frame: it is busy and commits nothing. */
+ * entries by a frame of their own, with the loads that fit beside them, and then commits the
+ * scene. With interrupts off it cannot wait for that frame: it commits it and is busy, and the
+ * submit after the frame's publication commits the scene. */
 static int32_t crowded_part(void)
 {
     Cons32GfxSprite sprite = {0, 60, 0, 0, 0, 2, 2, CONS32_GFX_SPRITE_ENABLE, 0, 1,
@@ -145,9 +146,12 @@ static int32_t crowded_part(void)
     __builtin_di();
     Cons32DeviceStatus status = gfx_scene_submit(&fence);
     __builtin_ei();
-    CHECK(status == CONS32_DEVICE_BUSY && *COMMIT_SEQ == seq);
-    OK(gfx_scene_submit(&fence));
-    CHECK(*COMMIT_SEQ == seq + 2u);
+    CHECK(status == CONS32_DEVICE_BUSY && *COMMIT_SEQ == seq + 1u);
+    for (uint32_t i = 0; i < 600u && status == CONS32_DEVICE_BUSY; i++) {
+        WaitFrame();
+        status = gfx_scene_submit(&fence);
+    }
+    CHECK(status == CONS32_DEVICE_OK && *COMMIT_SEQ == seq + 2u);
     OK(gfx_scene_wait(fence));
     OK(gfx_sprites_disable(0, 128));
     return 0;

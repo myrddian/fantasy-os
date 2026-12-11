@@ -313,6 +313,18 @@ kernel's graphics claim taken by `GraphicsAcquire`. `/SYS/LIB/LIBGFX.O` never ex
 **Interfaces:**
 - Consumes: Task 8.
 - Produces: `gfx2_plan` returning all three results; `Gfx2Plan` gains `groups`, `group_first[]` and `load_frames`.
+  As built: `uint32_t gfx2_plan(Gfx2Plan *plan, const Gfx2Scene *scene, const Gfx2Painter *painter);`
+  and `typedef struct { uint32_t transfers, loads, load_frames, groups; uint8_t group_first[27], group_item[27]; Gfx2Extent load[26]; } Gfx2Plan;`
+  (`crowded` is gone: a plan with too few transfers has `load_frames` set instead). A resident
+  plan has `groups` 0. `group_item[g]` is group g's first item of painter's order. The needs
+  list moved to `v2_needs.c` (`gfx2_needs`, `gfx2_needs_fit`, `gfx2_need_pieces`, and
+  `gfx2_range_inside` in `v2_scene.h`), the `LOAD`s to `v2_loads.c` (`gfx2_part_loads`), and
+  `v2_stream.c` has `gfx2_stream_plan`, `gfx2_stream_run` and `gfx2_stream_body`. The frames
+  that only load are committed by `v2_scene.c`, which plans again after each.
+  `gfx2_scene_build` shares its state, `Gfx2Build`, with the streamed body through
+  `gfx2_build_background` and `gfx2_build_sprite`. A streamed frame ends with
+  `gfx2_residency_reset`. Rulings: frame builder F17 to F19 and LIBGFX v3 G22, pending the
+  owner's acknowledgement.
 - Units: a background's whole 1,024-tile block, 32,768 bytes of input TRAM; its whole map, `2 × mw × mh` bytes of map RAM; a sprite's run of `W × H` tiles modulo 8,192, loaded as two pieces placed end to end when it wraps; a row table of `4 × k × height` bytes.
 - Refused: a group of one item that does not fit, more than 26 loads in the band body, a scene part past word 1,022, more than 2,048 decoded commands, or a cost above 8,000,000 edges.
 

@@ -8,7 +8,7 @@
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule) and the tests of its
 # harness, cons32-gfxdiff. GFXID-DIR holds the programs built from libgfx-identity/: shared, its
 # variants skew, fail, blank, early, uniform and range, drawing, batch, transfers, lines,
-# raster_copy, text, queue and scene.
+# raster_copy, text, queue, scene and scene_small.
 # PANE is the pane suite's program.
 set -eu
 
@@ -112,11 +112,17 @@ for run in 'shared 4' 'drawing 8' 'batch 4' 'transfers 10' 'lines 8' 'raster_cop
 done
 echo "libgfx identity: v2_identity passed on the oracle and the minimum sizes"
 
-# identity_scene: scenes that fit the oracle sizes. The minimum machine cannot hold them
-# resident, and its run waits for the streamed plan.
+# identity_scene: scenes that fit the oracle sizes. The minimum machine refuses some of them, as
+# the 128 sprites of 64 x 64 on one run, so its scenes are scene_small's (ruling L4): scenes
+# that it keeps resident by evicting, that it streams and that it lays out anew, and one that
+# it refuses, on both sizes.
 identity_disk scene
 identical scene "$kernel" "$scratch/scene.img" 17
 echo "libgfx identity: identity_scene passed on the oracle sizes"
+identity_disk scene_small
+identical scene_small "$kernel" "$scratch/scene_small.img" 20
+identical scene_small-minimum --minimum "$kernel" "$scratch/scene_small.img" 20
+echo "libgfx identity: identity_scene_small passed on the oracle and the minimum sizes"
 
 # no_blitwait: no program that runs on the V2 machine calls the kernel's BlitWait, which has no
 # event to wait for there (spec/abi/libgfx-v3.md, The queue): the identity programs, the V2

@@ -22,6 +22,7 @@
 #define CHECK(value) do { if (!(value)) return __LINE__; } while (0)
 
 #define V2_COMMIT_SEQ ((const __device uint32_t *)0xF005C310u)
+#define V2_FRAME_STARTED ((const __device uint32_t *)0xF005C320u)
 #define V2_UPLOAD_REFUSALS ((const __device uint32_t *)0xF005C334u)
 
 static int32_t v2_driver(void)

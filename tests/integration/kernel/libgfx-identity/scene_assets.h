@@ -9,9 +9,10 @@
 
 #include "identity.h"
 
-/* What the scene identity programs draw with: 64 tiles, two maps and the calls that set a
- * layer or a sprite. Tile 0 is transparent and tile 1 solid; the others have every colour of a
- * bank and transparent pixels. A map entry flips its tile and picks its bank by its place. */
+/* What the scene identity programs draw with: 64 tiles, two maps, the calls that set a layer
+ * or a sprite, and the session's start and first scenes, which both programs have. Tile 0 is
+ * transparent and tile 1 solid; the others have every colour of a bank and transparent pixels.
+ * A map entry flips its tile and picks its bank by its place. */
 
 #define ART_TILES 64u
 #define SPRITE_TILE 3000u /* sprites take their tiles from here, in no background's block */
@@ -93,6 +94,83 @@ static int32_t scene_show(uint32_t n)
     OK(gfx_scene_wait(fence));
     (void)gfx_checkpoint(n);
     return 0;
+}
+
+#define BG_ON(priority, width, block) CONS32_BG_CTRL(1, priority, width, 0, block, 0, 0)
+#define BG_AFFINE 0x1000u
+#define BG_WRAP 0x2000u
+
+static const Cons32GfxMatrix turned = {0xC000, 0x5000, -0x5000, 0xC000};
+static const Cons32GfxMatrix shrunk = {0x28000, 0x4000, -0x4000, 0x28000};
+
+/* The raster, on both pages: the key colour with bars of other colours over it, which cover the
+ * scene where they lie. */
+static int32_t raster(void)
+{
+    for (uint32_t page = 0; page < 2u; page++) {
+        OK(gfx_fill(0, 0, 640, 480, KEY));
+        for (int32_t i = 0; i < 8; i++) {
+            OK(gfx_fill(80 * i + 10, 0, 12, 480, 0x20u + 9u * (uint32_t)i));
+            OK(gfx_fill(0, 60 * i + 20, 640, 3, 0x90u + 5u * (uint32_t)i));
+        }
+        OK(gfx_present(NULL));
+    }
+    return 0;
+}
+
+static int32_t whole_screen(void)
+{
+    Cons32GfxComposition whole = {1, 0, 0, {0, 0, 640, 480}, KEY};
+
+    OK(gfx_scene_compose(&whole));
+    return 0;
+}
+
+/* Checkpoints 1 to 3. */
+static int32_t layers(void)
+{
+    OK(gfx_scene_size(640, 480, 0x53));
+    PART(whole_screen());
+    PART(scene_show(1));
+    PART(layer_set(0, BG_ON(2, 0, 0), 13, 7, NULL));
+    PART(scene_show(2));
+    PART(layer_set(0, 0, 0, 0, NULL));
+    PART(layer_set(1, BG_ON(1, 1, 1) | BG_AFFINE | BG_WRAP, 0, 0, &turned));
+    return scene_show(3);
+}
+
+/* Checkpoint n: map entries 1 to 4, an odd start and an even end, then twenty single entries
+ * at odd places, which is more than the V2 driver stages at once. One of them is written twice,
+ * and whole words are then written over the last two, which the driver still has staged. */
+static int32_t odd_entries(uint32_t n)
+{
+    static const uint16_t four[4] = {0x1003, 0x2407, 0x3809, 0x4C0B};
+    uint16_t entry;
+
+    OK(gfx_sprites_disable(0, 128));
+    PART(layer_set(1, 0, 0, 0, NULL));
+    PART(layer_set(0, BG_ON(2, 0, 0), 0, 0, NULL));
+    OK(gfx_map_upload(0, 1, four, sizeof(four)));
+    for (uint32_t i = 0; i < 20u; i++) {
+        entry = (uint16_t)(0x5001u + 3u * i);
+        OK(gfx_map_upload(0, 33u + 2u * i, &entry, 2));
+    }
+    entry = 0x7002;
+    OK(gfx_map_upload(0, 35, &entry, 2));
+    OK(gfx_map_upload(0, 68, four, sizeof(four)));
+    return scene_show(n);
+}
+
+/* A buffered 640 session with both palettes set, the raster drawn and the stores filled. */
+static int32_t scene_session(void)
+{
+    OK(gfx_open(CONS32_GFX_BUFFERED_640, 0));
+    OK(identity_palette());
+    for (uint32_t i = 0; i < 256u; i++) {
+        OK(gfx_scene_palette_set(i, ((i * 0x070B0Du) ^ 0x503010u) & 0xFFFFFFu));
+    }
+    PART(raster());
+    return stores_fill();
 }
 
 #endif

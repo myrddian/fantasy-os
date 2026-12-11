@@ -207,7 +207,14 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
    it: the first such access ends the task.
 9. **Scene admission.** `gfx_scene_submit` returns `CONS32_DEVICE_BUSY` while a frame is in
    flight or a commit is not yet latched, where V1 tests the renderer and the Blitter. It returns
-   `CONS32_DEVICE_NO_SPACE`, drawing nothing, for a scene that cannot be made resident.
+   `CONS32_DEVICE_NO_SPACE`, drawing nothing, for a scene that can be neither resident nor
+   streamed ([residency and capacity](#residency-and-capacity)).
+   - **A submit may take more than one frame.** A scene that must load more than 26 extents at
+     once, as one with thirty sprite sheets that were never shown, first runs frames that only
+     load, each about two vertical blanks, and `gfx_scene_submit` waits for them. With
+     interrupts off it cannot wait: it commits the first such frame and returns
+     `CONS32_DEVICE_BUSY`, and a submit after that frame's publication goes on, so a caller
+     that retries always gets its scene (*ruling G22*).
    - **The caps of a part** are `CONS32_DEVICE_NO_SPACE` too, for a scene that V1 draws. A scene
      part may decode 2,048 commands, hold 510 list words and cost 8,000,000 edges
      ([the frame builder](libgfx-v3-frames.md#the-plan)). The decoded commands are the ones that
@@ -234,13 +241,14 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
    - **A map entry at an odd place.** A `gfx_map_upload` that starts or ends on an odd entry
      keeps that entry for the next scene's frame, sixteen of them at most. With no place left,
      the call commits a frame that only places them and waits for its publication, so it may
-     take two vertical blanks, and with interrupts off it returns `CONS32_DEVICE_BUSY`
-     (*ruling G21*). A call that fails keeps no entry of its own waiting: after a busy call at
+     take two vertical blanks (*ruling G21*). With interrupts off it commits that frame and
+     returns `CONS32_DEVICE_BUSY`, and the same call succeeds once the frame is published
+     (*ruling G22*). A call that fails keeps no entry of its own waiting: after a busy call at
      most whole words of its range are written, as item 7 states for every upload.
-     `gfx_scene_submit` commits the same frame first when the kept entries and the scene's loads
-     are together more than the 26 transfers of a scene part, and with interrupts off it returns
-     `CONS32_DEVICE_BUSY` then. `gfx_close` places the entries that still wait, by one more
-     frame, so the map store has them for the next session, as V1's maps do.
+     `gfx_scene_submit` places the kept entries first, with the loads that fit beside them,
+     when they and the scene's loads are together more than the 26 transfers of a scene part.
+     `gfx_close` places the entries that still wait, by one more frame, so the map store has
+     them for the next session, as V1's maps do.
 10. **A scene and a present are separate frames** unless the present is recorded before the
     submit. V1 shows both on one blank only when the scene is ready by then, so neither device
     promises it.
@@ -372,12 +380,16 @@ reports. Programs do not ask for it.
   at the size its control word selects (2 to 32 KiB). For each accepted sprite, its `W × H` tiles.
   For each scene Copper target in use, a row table.
 - **When everything fits**, the driver loads what is not yet resident before the bands and leaves
-  it resident for later scenes.
+  it resident for later scenes. To make room it evicts what was used longest ago and the scene
+  does not need.
 - **When it does not fit**, the driver *streams*: it splits painter's order into groups that each
   fit, and reloads TRAM between the groups inside every band. The pixels are the same and the
-  frame costs more.
+  frame costs more: on the minimum sizes, two 640 × 480 layers on two tile blocks with sprites
+  on a third cost about 1,800,000 edges a frame, seven vertical blanks, against 210,000 resident.
+  `gfx_frame_status` reports such a scene as streamed. Nothing stays resident after it.
 - **When one group cannot fit by itself**, for example a 128 × 128 map on a machine with 16 KiB of
   map RAM, `gfx_scene_submit` returns `CONS32_DEVICE_NO_SPACE` and draws nothing (*ruling G5*).
+  So does a streamed scene that would load more than 26 extents in every band.
 - **A machine with 512 KiB of input TRAM and 64 KiB of map RAM** fits every V1 scene without
   streaming: V1's 256 KiB of tiles and its row tables need the next power of two. The
   differential oracle runs with at least those sizes.
@@ -556,6 +568,7 @@ LIBGFX first, or run on the V1 selection only until the cut-over.
 | G19 | `gfx_scene_submit` commits a batch of more than 63 transfers first and is busy until its frame is published. The scene calls that set the record are not busy for a frame in flight; they are still busy while a stepped operation is admitted. Task 8 ruling, accepted by the owner 2026-12-11 |
 | G20 | The scene record is taken from the program's heap by the first scene call of a session and starts at V1's reset values. Task 8 ruling, accepted by the owner 2026-12-11 |
 | G21 | At most sixteen odd map entries wait for the next scene. One more commits a frame that only places them, and so do a submit whose loads have no transfers left beside them and `gfx_close`. Task 8 ruling, accepted by the owner 2026-12-11 |
+| G22 | Where `gfx_scene_submit` or `gfx_map_upload` must first commit a frame that only loads or places, and the caller has interrupts off, the call commits that frame and returns `CONS32_DEVICE_BUSY`, where Task 8 committed nothing. A retry after the frame's publication goes on, so a caller that never enables interrupts is not busy for good. Task 9 ruling, pending the owner's acknowledgement |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

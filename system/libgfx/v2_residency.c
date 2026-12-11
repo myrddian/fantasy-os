@@ -4,39 +4,27 @@
  * See COPYING.LESSER and LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "internal.h"
+#include "v2_needs.h"
 
 #include <cons32_gfx2.h>
 #include <string.h>
 
 /* Residency (spec/abi/libgfx-v3-frames.md#residency): TRAM keeps its contents between frames,
  * so the driver keeps a table of the extents that are resident and loads only what a scene
- * lacks. This file is the table and the resident plan. A scene that cannot be made resident is
- * refused here; the streamed plan cuts it into groups instead. */
+ * lacks. This file is the table and the resident plan, which makes room by evicting the least
+ * recently used extents. A scene whose needs do not fit TRAM together is streamed instead. */
 
 #define EXTENTS 64u
-#define NEEDS 48u
-#define SPRITE_AREA 262144u /* where a sprite's rewritten tile base can reach */
-#define TILE_STORE_END (GFX2_TILE_STORE + GFX2_TILE_STORE_BYTES)
-
-typedef struct {
-    uint32_t space, source, bytes;
-    uint32_t extent; /* the table entry that holds it, once planned */
-    bool low; /* sprites sample it: it lies in the sprite area */
-} Need;
+#define BIT(i) (1u << ((i) & 31u))
 
 typedef struct {
     Gfx2Extent extents[EXTENTS]; /* an entry with no bytes is free */
-    uint32_t fresh[EXTENTS / 32u]; /* the entries whose loads are not committed yet */
-    Need needs[NEEDS];
+    uint32_t fresh[EXTENTS / 32u]; /* the entries that the plan in hand placed, */
+    uint32_t late[EXTENTS / 32u]; /* and of them those whose loads wait for a later frame */
     uint32_t top; /* no entry from here on is in use */
     uint32_t layout; /* counts the changes of what is resident */
-    uint32_t count; /* needs listed */
-    uint32_t recent; /* the need that the last lookup found */
     uint32_t clock; /* counts the plans */
 } Residency;
-
-enum { PLACED, NO_ROOM, TOO_MANY };
 
 static Residency table;
 
@@ -53,98 +41,11 @@ uint32_t gfx2_residency_layout(void)
     return table.layout;
 }
 
-void gfx2_needs_begin(void)
-{
-    table.count = 0;
-    table.recent = 0;
-}
-
-/* Whether a range of a store lies inside another, and how far in. A range of the tile store
- * that begins before the other's source lies in the part of it that wrapped. */
-static bool inside(uint32_t source, uint32_t bytes, uint32_t outer, uint32_t outer_bytes,
-                   uint32_t *delta)
-{
-    if (source < outer && outer + outer_bytes > TILE_STORE_END && outer < TILE_STORE_END) {
-        source += GFX2_TILE_STORE_BYTES;
-    }
-    *delta = source - outer;
-    return source >= outer && bytes <= outer_bytes && source - outer <= outer_bytes - bytes;
-}
-
-static bool need_holds(const Need *need, uint32_t space, uint32_t source, uint32_t bytes,
-                       uint32_t *delta)
-{
-    return need->space == space && inside(source, bytes, need->source, need->bytes, delta);
-}
-
-/* Joins the needs that overlap or touch need n into it, when sprites sample either: such runs
- * share one extent. Backgrounds' blocks and maps stay units, which a small TRAM can still place
- * one by one. A range that wraps is left alone. Returns where the need is afterwards. */
-static uint32_t join(uint32_t n)
-{
-    Need *grown = &table.needs[n];
-
-    for (uint32_t i = 0; i < table.count;) {
-        Need *other = &table.needs[i];
-        uint32_t end = grown->source + grown->bytes;
-        uint32_t other_end = other->source + other->bytes;
-        if (i == n || other->space != grown->space || !(grown->low || other->low) ||
-            end > TILE_STORE_END || other_end > TILE_STORE_END || other->source > end ||
-            grown->source > other_end) {
-            i++;
-            continue;
-        }
-        uint32_t first = grown->source < other->source ? grown->source : other->source;
-        grown->bytes = (end > other_end ? end : other_end) - first;
-        grown->source = first;
-        grown->low = true;
-        *other = table.needs[--table.count];
-        if (n == table.count) {
-            n = i;
-            grown = other;
-        }
-        i = 0;
-    }
-    return n;
-}
-
-static void held_range(const Need *need, Gfx2Run *held)
-{
-    held->source = need->source;
-    held->end = need->source + need->bytes;
-}
-
-bool gfx2_need(uint32_t space, uint32_t source, uint32_t bytes, bool low, Gfx2Run *held)
-{
-    uint32_t first = source & ~(GFX2_EXTENT_ROW - 1u);
-    uint32_t length = ((source + bytes + GFX2_EXTENT_ROW - 1u) & ~(GFX2_EXTENT_ROW - 1u)) - first;
-    uint32_t delta;
-
-    /* Sprites share their runs: the need that the last one found comes first. */
-    for (uint32_t i = 0; i <= table.count && table.count != 0; i++) {
-        uint32_t n = i == 0 ? table.recent : i - 1u;
-        const Need *need = &table.needs[n];
-        if (need_holds(need, space, first, length, &delta) && (need->low || !low)) {
-            table.recent = n;
-            held_range(need, held);
-            return true;
-        }
-    }
-    if (table.count == NEEDS) {
-        return false;
-    }
-    Need added = {space, first, length, 0, low};
-    table.needs[table.count++] = added;
-    table.recent = join(table.count - 1u);
-    held_range(&table.needs[table.recent], held);
-    return true;
-}
-
-static uint32_t space_bytes(const Need *need)
+static uint32_t space_bytes(const Gfx2Need *need)
 {
     uint32_t bytes = need->space == GFX2_SPACE_MAP ? *CONS32_GFX2_TRAM_MAP_SIZE
                                                    : *CONS32_GFX2_TRAM_INPUT_SIZE;
-    return need->low && bytes > SPRITE_AREA ? SPRITE_AREA : bytes;
+    return need->low && bytes > GFX2_SPRITE_AREA ? GFX2_SPRITE_AREA : bytes;
 }
 
 /* Whether no resident extent of the space meets `bytes` at `offset`. */
@@ -163,7 +64,7 @@ static bool vacant(uint32_t space, uint32_t offset, uint32_t bytes)
 /* Where a need goes: against the start of TRAM or the end of a resident extent for what sprites
  * sample, lowest first, and against the end of TRAM or the start of an extent for the rest,
  * highest first, so the backgrounds leave the sprite area to the sprites. */
-static bool allocate(const Need *need, uint32_t *offset)
+static bool allocate(const Gfx2Need *need, uint32_t *offset)
 {
     uint32_t limit = space_bytes(need);
     bool found = false;
@@ -196,138 +97,185 @@ static bool allocate(const Need *need, uint32_t *offset)
     return found;
 }
 
-/* The resident extent that holds a need, or a new one that the plan loads. */
-static uint32_t place(Need *need, Gfx2Plan *plan)
+/* The resident extent that holds a need, marked as used by the plan in hand. */
+static bool resident(Gfx2Need *need)
 {
-    uint32_t spare = table.top, delta, offset;
+    uint32_t delta;
 
     for (uint32_t i = 0; i < table.top; i++) {
         Gfx2Extent *extent = &table.extents[i];
-        if (extent->bytes == 0) {
-            spare = i;
-        } else if (extent->space == need->space &&
-                   inside(need->source, need->bytes, extent->source, extent->bytes, &delta) &&
-                   (!need->low || extent->offset + extent->bytes <= SPRITE_AREA)) {
+        if (extent->bytes != 0 && extent->space == need->space &&
+            gfx2_range_inside(need->source, need->bytes, extent->source, extent->bytes, &delta) &&
+            (!need->low || extent->offset + extent->bytes <= GFX2_SPRITE_AREA)) {
             extent->used = table.clock;
             need->extent = i;
-            return PLACED;
+            need->offset = extent->offset + delta;
+            return true;
         }
     }
-    if (spare == EXTENTS || !allocate(need, &offset)) {
-        return NO_ROOM;
-    }
-    /* A range that wraps past the store's end is loaded as two pieces. */
-    uint32_t pieces = need->space == GFX2_SPACE_INPUT && need->source + need->bytes > TILE_STORE_END
-                          ? 2u : 1u;
-    if (plan->transfers + pieces > GFX2_SCENE_TRANSFERS) {
-        return TOO_MANY;
-    }
-    Gfx2Extent extent = {need->space, need->source, need->bytes, offset, table.clock};
-    plan->transfers += pieces;
-    table.layout++;
-    table.extents[spare] = extent;
-    table.top = spare == table.top ? spare + 1u : table.top;
-    table.fresh[spare / 32u] |= 1u << (spare & 31u);
-    need->extent = spare;
-    plan->load[plan->loads++] = extent;
-    return PLACED;
+    need->extent = EXTENTS;
+    return false;
 }
 
-static uint32_t place_all(Gfx2Plan *plan)
+/* Gives up the least recently used extent that the plan in hand does not need: one of the
+ * space that wants room, or of either space when the table itself is full. */
+static bool evict(uint32_t space, bool any)
 {
-    uint32_t result = PLACED;
+    uint32_t oldest = EXTENTS;
 
-    plan->loads = 0;
-    for (uint32_t i = 0; i < table.count && result == PLACED; i++) {
-        result = place(&table.needs[i], plan);
+    for (uint32_t i = 0; i < table.top; i++) {
+        const Gfx2Extent *extent = &table.extents[i];
+        if (extent->bytes == 0 || extent->used == table.clock || (!any && extent->space != space)) {
+            continue;
+        }
+        if (oldest == EXTENTS ||
+            table.clock - extent->used > table.clock - table.extents[oldest].used) {
+            oldest = i;
+        }
     }
-    return result;
+    if (oldest == EXTENTS) {
+        return false;
+    }
+    table.extents[oldest].bytes = 0;
+    table.layout++;
+    return true;
 }
 
-/* Frees the entries whose loads were never committed, and with `unused` those that the plan
- * does not need. */
-static void release(bool unused)
+static uint32_t free_entry(void)
 {
     for (uint32_t i = 0; i < table.top; i++) {
-        bool fresh = (table.fresh[i / 32u] >> (i & 31u)) & 1u;
-        if ((fresh || (unused && table.extents[i].used != table.clock)) &&
-            table.extents[i].bytes != 0) {
-            table.extents[i].bytes = 0;
-            table.layout++;
+        if (table.extents[i].bytes == 0) {
+            return i;
         }
     }
-    memset(table.fresh, 0, sizeof(table.fresh));
+    return table.top;
 }
 
-/* Three tries: beside what is resident, then with everything evicted that the scene does not
- * need, then with TRAM laid out anew, which loads every need. */
-uint32_t gfx2_plan(Gfx2Plan *plan)
+/* A new extent for a need that is not resident, with room made by evicting. Its load goes
+ * into the plan while the part has transfers left, and waits for a later frame otherwise:
+ * `later` counts those transfers. False when nothing is left to evict. */
+static bool place(Gfx2Need *need, Gfx2Plan *plan, uint32_t *later)
 {
-    uint32_t taken = plan->transfers;
+    uint32_t entry = free_entry(), offset = 0;
 
-    table.clock++;
-    plan->crowded = false;
-    for (uint32_t attempt = 0; attempt < 3u; attempt++) {
+    while (entry == EXTENTS || !allocate(need, &offset)) {
+        if (!evict(need->space, entry == EXTENTS)) {
+            return false;
+        }
+        entry = free_entry();
+    }
+    uint32_t pieces = gfx2_need_pieces(need->space, need->source, need->bytes);
+    Gfx2Extent extent = {need->space, need->source, need->bytes, offset, table.clock};
+    table.layout++;
+    table.extents[entry] = extent;
+    table.top = entry == table.top ? entry + 1u : table.top;
+    table.fresh[entry / 32u] |= BIT(entry);
+    need->extent = entry;
+    need->offset = offset;
+    if (plan->transfers + pieces > GFX2_SCENE_TRANSFERS) {
+        table.late[entry / 32u] |= BIT(entry);
+        *later += pieces;
+    } else {
+        plan->transfers += pieces;
+        plan->load[plan->loads++] = extent;
+    }
+    return true;
+}
+
+/* Marks what is resident of the needs as used by the plan in hand, so that none of it is
+ * evicted for a need listed before it. Returns the count that is not resident. */
+static uint32_t missing(void)
+{
+    uint32_t count, lacking = 0;
+    Gfx2Need *needs = gfx2_needs(&count);
+
+    for (uint32_t i = 0; i < count; i++) {
+        lacking += resident(&needs[i]) ? 0u : 1u;
+    }
+    return lacking;
+}
+
+static bool place_missing(Gfx2Plan *plan, uint32_t *later)
+{
+    uint32_t count;
+    Gfx2Need *needs = gfx2_needs(&count);
+    bool placed = true;
+
+    for (uint32_t i = 0; i < count && placed; i++) {
+        placed = needs[i].extent != EXTENTS || place(&needs[i], plan, later);
+    }
+    return placed;
+}
+
+/* Frees the entries that the plan in hand placed and whose loads did not run: all of them, or
+ * with `late` only those whose loads waited for a later frame. */
+static void release(bool late)
+{
+    for (uint32_t word = 0; word < EXTENTS / 32u; word++) {
+        uint32_t given = late ? table.late[word] : table.fresh[word];
+        for (uint32_t i = 32u * word; given != 0; i++, given >>= 1) {
+            if ((given & 1u) != 0 && table.extents[i].bytes != 0) {
+                table.extents[i].bytes = 0;
+                table.layout++;
+            }
+        }
+        table.fresh[word] = 0;
+        table.late[word] = 0;
+    }
+}
+
+/* The needs fit TRAM together, so they can all be resident: beside what is resident, with the
+ * least recently used of the rest evicted where a need has no room, or, when a need still has
+ * none between the extents that stay, with TRAM laid out anew, which loads every need. */
+static uint32_t resident_plan(Gfx2Plan *plan)
+{
+    uint32_t taken = plan->transfers, later = 0;
+
+    if (!place_missing(plan, &later)) {
+        memset(table.fresh, 0, sizeof(table.fresh));
+        memset(table.late, 0, sizeof(table.late));
+        table.top = 0;
+        table.layout++;
         plan->transfers = taken;
-        uint32_t result = place_all(plan);
-        if (result == PLACED) {
-            return GFX2_PLAN_RESIDENT;
-        }
-        release(attempt == 0 && result == NO_ROOM);
-        if (result == TOO_MANY) {
-            plan->crowded = true;
-            break;
-        }
-        if (attempt == 1u) {
-            table.top = 0;
-            table.layout++;
+        plan->loads = 0;
+        later = 0;
+        (void)missing();
+        if (!place_missing(plan, &later)) {
+            release(false);
+            return GFX2_PLAN_REFUSED;
         }
     }
-    return GFX2_PLAN_REFUSED;
+    plan->load_frames = (later + GFX2_SCENE_TRANSFERS - 1u) / GFX2_SCENE_TRANSFERS;
+    return GFX2_PLAN_RESIDENT;
+}
+
+/* A scene that has everything resident, as most have, is planned by the marking alone. */
+uint32_t gfx2_plan(Gfx2Plan *plan, const Gfx2Scene *scene, const Gfx2Painter *painter)
+{
+    plan->loads = 0;
+    plan->load_frames = 0;
+    plan->groups = 0;
+    table.clock++;
+    if (missing() == 0) {
+        return GFX2_PLAN_RESIDENT;
+    }
+    return gfx2_needs_fit() ? resident_plan(plan) : gfx2_stream_plan(plan, scene, painter);
 }
 
 void gfx2_plan_done(bool committed)
 {
-    if (committed) {
-        memset(table.fresh, 0, sizeof(table.fresh));
-    } else {
-        release(false);
-    }
-}
-
-/* The listed range that holds a range, and where it is resident. A range in the part of a need
- * that wrapped past the store's end is given alone. */
-void gfx2_need_run(uint32_t space, uint32_t source, uint32_t bytes, Gfx2Run *run)
-{
-    uint32_t delta = 0, inner;
-
-    run->source = source;
-    run->end = source + bytes;
-    run->offset = 0;
-    for (uint32_t i = 0; i <= table.count && table.count != 0; i++) {
-        uint32_t n = i == 0 ? table.recent : i - 1u;
-        const Need *need = &table.needs[n];
-        if (need_holds(need, space, source, bytes, &delta)) {
-            const Gfx2Extent *extent = &table.extents[need->extent];
-            table.recent = n;
-            (void)inside(need->source, need->bytes, extent->source, extent->bytes, &inner);
-            run->offset = extent->offset + inner + delta;
-            if (source >= need->source) {
-                held_range(need, run);
-                run->offset -= delta;
-            }
-            return;
-        }
-    }
+    release(committed);
 }
 
 /* An upload changed bytes of a store: what was loaded from them is stale. */
 void gfx2_residency_touch(uint32_t source, uint32_t bytes)
 {
+    uint32_t store_end = GFX2_TILE_STORE + GFX2_TILE_STORE_BYTES;
+
     for (uint32_t i = 0; i < table.top; i++) {
         Gfx2Extent *extent = &table.extents[i];
         uint32_t end = extent->source + extent->bytes;
-        bool wraps = extent->space == GFX2_SPACE_INPUT && end > TILE_STORE_END;
+        bool wraps = extent->space == GFX2_SPACE_INPUT && end > store_end;
         if (extent->bytes != 0 &&
             ((source < end && extent->source < source + bytes) ||
              (wraps && source < end - GFX2_TILE_STORE_BYTES))) {

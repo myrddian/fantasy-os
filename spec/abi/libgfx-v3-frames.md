@@ -183,8 +183,10 @@ drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling 
   scene staging (*ruling F16*). An entry written again takes the place of its earlier value, and
   one that a later upload covers with whole words is dropped. With no place left, the driver
   commits a frame whose scene part holds only the `COPY`s, without the scene flip, and waits for
-  its publication. The `COPY`s take scene transfer descriptors, as the loads do: the plan counts
-  both, and a submit whose loads do not fit beside the staged entries commits that frame first.
+  its publication, or with interrupts off returns `CONS32_DEVICE_BUSY` once it is committed.
+  The `COPY`s take scene transfer descriptors, as the loads do: the plan counts both, and a
+  submit whose loads do not fit beside the staged entries commits them first, in a frame with
+  the loads that do fit ([the plan](#the-plan)).
   `gfx_close` commits it for the entries that still wait. An upload to a store forgets what TRAM holds of the range, so the next scene
   loads it again.
 - **Before a commit** the driver waits for its own uploads to drain, so the device never defers
@@ -205,7 +207,7 @@ drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling 
 
 TRAM contents persist between frames, so the driver keeps a table of what is resident and loads
 only what a scene lacks (*ruling F4*). The table belongs to the session that holds scene
-authority and is emptied at open, when a lease changes hands and after list mode.
+authority and is emptied at open, when a lease changes hands, after list mode and by a streamed frame.
 
 ### Units
 
@@ -234,24 +236,45 @@ downwards.
 At `gfx_scene_submit` the driver lists the scene's needs in painter's order and chooses the first
 of these that works.
 
-1. **Resident.** Everything fits in TRAM together. The driver evicts the least recently used
-   extents the scene does not need, and issues a `LOAD` for each missing extent before `BANDS`.
-   If the loads need more transfer descriptors than slots 166 to 191 give, the driver first runs
-   frames that only load. As built by Stage 7 Task 8, before the streamed plan, and accepted by
-   the owner on 2026-12-11 as the interim rule: when a need has
-   no room beside what is resident, the driver evicts every extent that the scene does not need,
-   and when that leaves no room either, it lays TRAM out anew and loads every need. A scene of
-   more than 48 separate needs, or one that needs more than 26 transfers before its bands, is
-   refused. A load is one transfer, and two for a run that wraps past tile 8,191. The staged map
-   entries are not counted against a scene: the driver places them first when they are in the
-   way.
+1. **Resident.** Everything fits in TRAM together (*ruling F17*): laid out with nothing else in
+   TRAM, what the sprites sample fits the first 262,144 bytes of input TRAM, all the tiles fit
+   input TRAM and the maps fit map RAM. The driver then makes every need resident.
+   - It keeps what is resident. Where a need has no room, it evicts the least recently used
+     extent of that space that the scene does not need, and tries again. An extent is used by
+     every scene that samples it.
+   - When nothing is left to evict and a need still has no room between the extents that stay,
+     the driver lays TRAM out anew and loads every need.
+   - It issues a `LOAD` for each missing extent before `BANDS`. A load is one transfer, and two
+     for a run that wraps past tile 8,191. If the loads and the staged map entries need more
+     transfer descriptors than slots 166 to 191 give, the driver first runs frames that only
+     load (*ruling F19*): each holds the staged entries' `COPY`s and as many loads as fit, has
+     no scene flip, and is published before the driver plans what is left.
+   - The driver lists at most 48 needs. Of more separate sprite runs than that it joins the
+     nearest two, with the rows of the store between them, so their number refuses no scene.
+     Runs that wrap are not joined: a scene is refused for the number of its needs only when
+     the list is full and holds no two runs that can be.
 2. **Streamed.** The driver cuts painter's order into the fewest consecutive groups that each
-   fit. The band body then holds, for each group, its `LOAD`s and its draws. Every band reloads
-   every group, and the output buffer carries the picture from one group to the next.
+   fit by the same rule. The band body then holds, for each group, its `LOAD`s and its draws.
+   Every band reloads every group, and the output buffer carries the picture from one group to
+   the next (*ruling F18*).
+   - A group has TRAM to itself: what its sprites sample is placed from the start of input TRAM
+     upwards, and its blocks and maps from the end of their space downwards. A layer's surfaces
+     and a sprite's rewritten tile base are those of its own group.
+   - The backdrop, which samples nothing, is drawn before the first group's loads.
+   - The frame leaves TRAM holding its last group, so nothing is resident after it: the next
+     scene loads all it needs.
+   - The loads share the 26 transfer descriptors with the staged map entries. When they do not
+     fit beside them, a frame that only places the entries comes first.
 3. **Refused.** A group of one item that does not fit, a plan that needs more than 26 loads in
-   the band body, a scene part that would pass word 1,022, decode more than 2,048 commands or
-   cost more than half of `FRAME_COST_MAX` returns `CONS32_DEVICE_NO_SPACE`.
-   Nothing is drawn and the batch keeps its other drawing.
+   the band body, where a run that wraps is two, a scene part that would pass word 1,022,
+   decode more than 2,048 commands or cost more than half of `FRAME_COST_MAX` returns
+   `CONS32_DEVICE_NO_SPACE`. Nothing is drawn and the batch keeps its other drawing.
+
+**A frame that only loads or places** is committed by `gfx_scene_submit`, which waits for its
+publication before it goes on. With interrupts off it cannot wait: it commits that frame and
+returns `CONS32_DEVICE_BUSY`, and the submit after the frame's publication goes on from there,
+so every retry makes progress (*ruling F19*). The frame carries the batch's drawing, as a
+scene's frame does.
 
 The pixel processors treat a tile or map entry outside its surface as transparent. The plan never
 relies on that: every sampled byte of an accepted scene is resident.
@@ -396,6 +419,9 @@ the lease inside its commit span, as v2 tests it inside every scene call.
 | F14 | The scene surfaces have fixed slots, 16 to 29. The three in VRAM are valid only in a set whose scene part copies from them. Task 8 ruling, accepted by the owner 2026-12-11 |
 | F15 | A resident extent is whole rows of 256 bytes, so a sprite's run is rounded out by at most seven tiles at each end. Task 8 ruling, accepted by the owner 2026-12-11 |
 | F16 | At most sixteen odd map entries are staged. One more commits a frame that only places them, and so do a submit that needs their transfer descriptors for its loads and the close of the session. Task 8 ruling, accepted by the owner 2026-12-11 |
+| F17 | A scene is resident when its needs fit TRAM laid out from nothing. The driver then evicts by least recent use, and lays TRAM out anew when the extents that stay leave a need no room. More separate sprite runs than the 48 listed needs are joined, not refused. Task 9 ruling, pending the owner's acknowledgement |
+| F18 | A streamed group has TRAM to itself, and a streamed frame leaves nothing resident. Staged map entries that leave its loads too few transfers are placed by a frame of their own first. Task 9 ruling, pending the owner's acknowledgement |
+| F19 | Loads beyond a part's 26 transfers go into frames that only load, each published before the next is planned. With interrupts off the submit commits such a frame, or the frame that places staged entries, and returns `CONS32_DEVICE_BUSY`; so does a `gfx_map_upload` that finds its sixteen places taken. Task 9 ruling, pending the owner's acknowledgement |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

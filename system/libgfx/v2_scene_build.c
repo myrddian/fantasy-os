@@ -11,7 +11,8 @@
 /* Building a scene (spec/abi/libgfx-v3-frames.md#building-a-scene): the scene part renders the
  * scene record into the scene back page, in bands, in V1's painter's order. The commands are
  * those of Stage 4's list builder (tests/components/gfx2_v1_list.c), which the hardware's own
- * tests compare with the V1 renderer. */
+ * tests compare with the V1 renderer. A resident plan's loads come before the bands; a streamed
+ * plan's band body, with its loads, is v2_stream.c's. */
 
 #define OP_SURF 0x10000000u
 #define OP_PROG 0x11000000u
@@ -28,76 +29,29 @@
 #define BG_BLOCK 0x700u
 #define SPRITE_AFFINE 2u
 #define SCENE_STRIDE 640u
-#define SPRITE_AREA 262144u
 #define WORD3_TARGET 0x80002003u /* VRAM, the scene back page, 8 bpp */
-#define WORD3_STORE 0x80000003u /* VRAM bytes */
-#define WORD3_INPUT 0x80000013u /* input TRAM bytes */
 #define WORD3_MAP 0x80000023u /* map RAM bytes */
 #define WORD3_TILES 0x80000012u /* input TRAM, 4 bpp */
 #define DRAW_EDGES 5u /* DRAW_BASE, and the rounding of a band's share of the pixel cycles */
 
-typedef struct {
-    Gfx2Scene *scene;
-    Gfx2Part part;
-    Gfx2Run run; /* the resident range that the last sprite's slot was written from */
-    uint32_t program; /* the program the body selected last */
-} Build;
-
-static uint32_t rows_of(uint32_t bytes)
+/* Where a range of a store is resident: by the table for a resident plan, and in the loads of
+ * the group being drawn for a streamed one. */
+static void resident_run(Gfx2Build *build, uint32_t space, uint32_t source, uint32_t bytes,
+                         Gfx2Run *run)
 {
-    return bytes / GFX2_EXTENT_ROW;
-}
-
-/* The surfaces a LOAD copies between: a store or scene staging, and its TRAM space, each as
- * rows of 256 bytes, at most 4,096 of them. */
-static void load_surfaces(Build *build, const Gfx2Extent *extent, uint32_t *source, uint32_t *base)
-{
-    bool map = extent->space == GFX2_SPACE_MAP;
-    uint32_t space = map ? *CONS32_GFX2_TRAM_MAP_SIZE : *CONS32_GFX2_TRAM_INPUT_SIZE;
-    uint32_t bytes = map ? 2u * GFX2_MAP_BYTES : GFX2_TILE_STORE_BYTES;
-
-    *source = map ? GFX2_SCENE_MAP_STORE : GFX2_SCENE_TILE_STORE;
-    *base = map ? GFX2_MAP_STORE : GFX2_TILE_STORE;
-    gfx2_scene_surface(&build->part, *source, *base, GFX2_EXTENT_ROW | rows_of(bytes) << 16,
-                       GFX2_EXTENT_ROW, WORD3_STORE);
-    gfx2_scene_surface(&build->part, map ? GFX2_SCENE_MAP_RAM : GFX2_SCENE_INPUT, 0,
-                       GFX2_EXTENT_ROW | rows_of(space) << 16, GFX2_EXTENT_ROW,
-                       map ? WORD3_MAP : WORD3_INPUT);
-}
-
-/* One LOAD for each missing extent, and two for a sprite run that wraps past the store's end,
- * placed end to end. */
-static void loads(Build *build, const Gfx2Plan *plan)
-{
-    for (uint32_t i = 0; i < plan->loads; i++) {
-        const Gfx2Extent *extent = &plan->load[i];
-        uint32_t source, base;
-        load_surfaces(build, extent, &source, &base);
-
-        uint32_t first = rows_of(extent->source - base);
-        uint32_t rows = rows_of(extent->bytes);
-        uint32_t kept = rows;
-        if (extent->space == GFX2_SPACE_INPUT && first + rows > rows_of(GFX2_TILE_STORE_BYTES)) {
-            kept = rows_of(GFX2_TILE_STORE_BYTES) - first;
-        }
-        Gfx2Transfer load = {GFX2_OP_LOAD, source, source + 3u, first << 16,
-                             rows_of(extent->offset) << 16, GFX2_EXTENT_ROW | kept << 16, 0, 0, 0};
-        gfx2_part_transfer(&build->part, &load);
-        if (kept != rows) {
-            load.src_xy = 0;
-            load.dst_xy += kept << 16;
-            load.size = GFX2_EXTENT_ROW | (rows - kept) << 16;
-            gfx2_part_transfer(&build->part, &load);
-        }
+    if (build->plan->groups == 0) {
+        gfx2_need_run(space, source, bytes, run);
+    } else {
+        gfx2_stream_run(build->plan, build->group, space, source, bytes, run);
     }
 }
 
-static void bind(Build *build, uint32_t binding, uint32_t slot)
+static void bind(Gfx2Build *build, uint32_t binding, uint32_t slot)
 {
     gfx2_part_command(&build->part, OP_SURF | slot << 8 | binding, 4);
 }
 
-static void select_program(Build *build, uint32_t slot)
+static void select_program(Gfx2Build *build, uint32_t slot)
 {
     if (build->program != slot) {
         gfx2_part_command(&build->part, OP_PROG | PROGRAM_WORDS | slot, 1);
@@ -107,14 +61,14 @@ static void select_program(Build *build, uint32_t slot)
 
 /* What a draw of `columns` by `rows` adds to the frame over all its bands: the row setups and
  * the pixel cycles, two a group of four pixels, or four for an affine fetch, at four an edge. */
-static void draw_cost(Build *build, uint32_t columns, uint32_t rows, bool affine)
+static void draw_cost(Gfx2Build *build, uint32_t columns, uint32_t rows, bool affine)
 {
     uint32_t groups = (columns / 4u + 2u) * rows;
 
     build->part.cost += 2u * rows + (affine ? groups : (groups + 1u) / 2u);
 }
 
-static void draw_scene(Build *build, bool affine)
+static void draw_scene(Gfx2Build *build, bool affine)
 {
     uint32_t size = build->scene->size;
 
@@ -124,14 +78,34 @@ static void draw_scene(Build *build, bool affine)
     draw_cost(build, size & 0xffffu, size >> 16, affine);
 }
 
+/* The surfaces a layer's program samples: its map and its tile block where the plan made them
+ * resident. The block may lie inside a longer range that sprites' runs made of it. */
+static void layer_surfaces(Gfx2Build *build, uint32_t layer)
+{
+    uint32_t control = build->scene->layer[layer][1];
+    uint32_t row = 64u << ((control >> 4) & 3u); /* two bytes a tile */
+    uint32_t tall = 32u << ((control >> 6) & 3u);
+    uint32_t tiles = GFX2_TILE_STORE + GFX2_MAP_BYTES * ((control >> 8) & 7u);
+    uint32_t map = GFX2_MAP_STORE + GFX2_MAP_BYTES * layer;
+    Gfx2Run run;
+
+    resident_run(build, GFX2_SPACE_INPUT, tiles, GFX2_MAP_BYTES, &run);
+    gfx2_scene_surface(&build->part, GFX2_SCENE_TILES + layer, run.offset + (tiles - run.source),
+                       128u | 512u << 16, 64, WORD3_TILES);
+    resident_run(build, GFX2_SPACE_MAP, map, row * tall, &run);
+    gfx2_scene_surface(&build->part, GFX2_SCENE_MAPS + layer, run.offset + (map - run.source),
+                       row | tall << 16, row, WORD3_MAP);
+}
+
 /* A background: its map and its tile block bound, its uniforms loaded from slot 165, and one
  * DRAW of the whole target. BG0's are SCROLL and LAYER in slot words 0 and 1, BG1's all eight
  * from word 2, since a DRAWD before it has left a sprite's matrix in U18 to U21. */
-static void background(Build *build, uint32_t layer)
+void gfx2_build_background(Gfx2Build *build, uint32_t layer)
 {
     bool affine = (build->scene->layer[layer][1] & BG_AFFINE) != 0;
     uint32_t count = layer == 0 ? 2u : 8u;
 
+    layer_surfaces(build, layer);
     bind(build, GFX2_BIND_MAP, GFX2_SCENE_MAPS + layer);
     bind(build, GFX2_BIND_TILES, GFX2_SCENE_TILES + layer);
     gfx2_part_command(&build->part, OP_UNIL | GFX2_SLOT_UNIFORMS, 1u + count);
@@ -142,7 +116,7 @@ static void background(Build *build, uint32_t layer)
 
 /* A sprite's words in its slot, with the tile base rewritten to where its run is resident: the
  * four that DRAWD reads of a plain sprite, and all ten of an affine one. */
-static void sprite_slot(Build *build, uint32_t index)
+static void sprite_slot(Gfx2Build *build, uint32_t index)
 {
     const Gfx2Scene *scene = build->scene;
     const uint32_t *words = scene->sprites[index];
@@ -150,7 +124,7 @@ static void sprite_slot(Build *build, uint32_t index)
     uint32_t source = scene->source[index];
 
     if (source < build->run.source || scene->end[index] > build->run.end) {
-        gfx2_need_run(GFX2_SPACE_INPUT, source, scene->end[index] - source, &build->run);
+        resident_run(build, GFX2_SPACE_INPUT, source, scene->end[index] - source, &build->run);
     }
     slot[0] = words[0];
     slot[1] = words[1];
@@ -162,15 +136,14 @@ static void sprite_slot(Build *build, uint32_t index)
     }
 }
 
-/* The accepted sprites of one priority, from the highest index down: a PROG where the kind
- * changes and a DRAWD each, and the slot of a sprite that is dirty. The walk writes the list
- * itself, since a scene may have 128 of them in every frame. */
-static void sprites(Build *build, const Gfx2Painter *painter, uint32_t priority)
+/* `n` accepted sprites, from the last of `order` to its first: a PROG where the kind changes
+ * and a DRAWD each, and the slot of a sprite that is dirty. The walk writes the list itself,
+ * since a scene may have 128 of them in every frame. */
+void gfx2_build_sprites(Gfx2Build *build, const uint8_t *order, uint32_t n)
 {
     Gfx2Scene *scene = build->scene;
-    const uint8_t *order = painter->list[priority];
     volatile uint32_t *list = CONS32_GFX2_LIST;
-    uint32_t word = build->part.word, programs = 0, n = painter->count[priority];
+    uint32_t word = build->part.word, programs = 0;
 
     for (; n > 0 && word < GFX2_PART_LAST; n--) {
         uint32_t index = order[n - 1u];
@@ -195,7 +168,7 @@ static void sprites(Build *build, const Gfx2Painter *painter, uint32_t priority)
 
 /* What the sprites add to the frame over all their bands, as draw_cost has it: a box of c
  * columns and r rows has at most c r / 4 + 2 r groups. */
-static void sprites_cost(Build *build, const Gfx2Painter *painter)
+static void sprites_cost(Gfx2Build *build, const Gfx2Painter *painter)
 {
     uint32_t plain = painter->samples[0] / 4u + 2u * painter->rows[0];
     uint32_t affine = painter->samples[1] / 4u + 2u * painter->rows[1];
@@ -203,9 +176,28 @@ static void sprites_cost(Build *build, const Gfx2Painter *painter)
     build->part.cost += 2u * (painter->rows[0] + painter->rows[1]) + (plain + 1u) / 2u + affine;
 }
 
+/* Painter's order after the backdrop, for a scene that is resident whole. A layer's control
+ * holds its enable in bit 0 and its priority in bits 2:1. */
+static void resident_body(Gfx2Build *build, const Gfx2Painter *painter)
+{
+    const Gfx2Scene *scene = build->scene;
+
+    for (uint32_t p = 4; p > 0; p--) {
+        uint32_t enabled_here = BG_ENABLED + 2u * (p - 1u);
+        if ((scene->layer[1][1] & 7u) == enabled_here) {
+            gfx2_build_background(build, 1);
+        }
+        if ((scene->layer[0][1] & 7u) == enabled_here) {
+            gfx2_build_background(build, 0);
+        }
+        /* That priority's accepted sprites, from the highest index down. */
+        gfx2_build_sprites(build, painter->list[p - 1u], painter->count[p - 1u]);
+    }
+}
+
 /* The band body. It is replayed, so it assumes nothing of the state a band starts with: the
  * backdrop's draw selects its program every time. */
-static void bands(Build *build, const Gfx2Painter *painter)
+static void bands(Gfx2Build *build, const Gfx2Painter *painter)
 {
     const Gfx2Scene *scene = build->scene;
     uint32_t width = scene->size & 0xffffu, height = scene->size >> 16;
@@ -221,16 +213,10 @@ static void bands(Build *build, const Gfx2Painter *painter)
     build->program = 0;
     select_program(build, GFX2_PROGRAM_BACKDROP);
     draw_scene(build, false);
-    for (uint32_t p = 4; p > 0; p--) {
-        /* A layer's control holds its enable in bit 0 and its priority in bits 2:1. */
-        uint32_t enabled_here = BG_ENABLED + 2u * (p - 1u);
-        if ((scene->layer[1][1] & 7u) == enabled_here) {
-            background(build, 1);
-        }
-        if ((scene->layer[0][1] & 7u) == enabled_here) {
-            background(build, 0);
-        }
-        sprites(build, painter, p - 1u);
+    if (build->plan->groups != 0) {
+        gfx2_stream_body(build);
+    } else {
+        resident_body(build, painter);
     }
     /* BANDS costs an edge a band, and ENDB stores the band: 32 edges and 8 a row, with the
      * target's bytes in the frame's memory term. */
@@ -239,39 +225,22 @@ static void bands(Build *build, const Gfx2Painter *painter)
     sprites_cost(build, painter);
 }
 
-/* The surfaces the programs sample, and slot 165: each enabled layer's map and tile block where
- * the plan made them resident, with tile base block 0 in LAYER, since the surface begins at the
- * block. */
-static void layers(Build *build)
+/* Slot 165: each layer's uniforms, with tile base block 0 in LAYER, since a layer's tile
+ * surface begins at its block. */
+static void uniforms(Gfx2Build *build)
 {
-    uint32_t uniforms[CONS32_GFX2_SLOT_WORDS] = {0};
+    uint32_t words[CONS32_GFX2_SLOT_WORDS] = {0};
 
     for (uint32_t layer = 0; layer < 2u; layer++) {
         const uint32_t *values = build->scene->layer[layer];
-        uint32_t control = values[1];
-        uint32_t *block = uniforms + (layer == 0 ? 0u : 2u);
+        uint32_t *block = words + (layer == 0 ? 0u : 2u);
         block[0] = values[0];
-        block[1] = control & ~BG_BLOCK;
+        block[1] = values[1] & ~BG_BLOCK;
         for (uint32_t i = 2; layer == 1u && i < 8u; i++) {
             block[i] = values[i];
         }
-        if ((control & BG_ENABLED) == 0) {
-            continue;
-        }
-        uint32_t row = 64u << ((control >> 4) & 3u); /* two bytes a tile */
-        uint32_t tall = 32u << ((control >> 6) & 3u);
-        uint32_t tiles = GFX2_TILE_STORE + GFX2_MAP_BYTES * ((control >> 8) & 7u);
-        uint32_t map = GFX2_MAP_STORE + GFX2_MAP_BYTES * layer;
-        Gfx2Run run;
-        /* The block may lie inside a longer range that sprites' runs made of it. */
-        gfx2_need_run(GFX2_SPACE_INPUT, tiles, GFX2_MAP_BYTES, &run);
-        gfx2_scene_surface(&build->part, GFX2_SCENE_TILES + layer,
-                           run.offset + (tiles - run.source), 128u | 512u << 16, 64, WORD3_TILES);
-        gfx2_need_run(GFX2_SPACE_MAP, map, row * tall, &run);
-        gfx2_scene_surface(&build->part, GFX2_SCENE_MAPS + layer, run.offset + (map - run.source),
-                           row | tall << 16, row, WORD3_MAP);
     }
-    gfx2_slot_write(GFX2_SLOT_UNIFORMS, uniforms);
+    gfx2_slot_write(GFX2_SLOT_UNIFORMS, words);
 }
 
 /* Every sprite's slot is out of date once a batch has used the slots for transfers, or what is
@@ -291,10 +260,12 @@ static void slots_check(Gfx2Scene *scene)
 
 bool gfx2_scene_build(Gfx2Scene *scene, const Gfx2Painter *painter, const Gfx2Plan *plan)
 {
-    Build build;
+    Gfx2Build build;
     uint32_t input = *CONS32_GFX2_TRAM_INPUT_SIZE;
 
     build.scene = scene;
+    build.plan = plan;
+    build.group = 0;
     build.run.source = 0;
     build.run.end = 0;
     build.run.offset = 0;
@@ -303,12 +274,14 @@ bool gfx2_scene_build(Gfx2Scene *scene, const Gfx2Painter *painter, const Gfx2Pl
         gfx2_programs_write();
     }
     gfx2_stores_head(&build.part);
-    loads(&build, plan);
+    if (plan->groups == 0) {
+        gfx2_part_loads(&build.part, plan, 0, plan->loads);
+    }
     gfx2_scene_surface(&build.part, GFX2_SCENE_TARGET, 0, scene->size, SCENE_STRIDE, WORD3_TARGET);
-    layers(&build);
+    uniforms(&build);
     if ((painter->count[0] | painter->count[1] | painter->count[2] | painter->count[3]) != 0) {
         slots_check(scene);
-        input = input > SPRITE_AREA ? SPRITE_AREA : input;
+        input = input > GFX2_SPRITE_AREA ? GFX2_SPRITE_AREA : input;
         gfx2_scene_surface(&build.part, GFX2_SCENE_SPRITE_TILES, 0, 128u | (input / 64u) << 16, 64,
                            WORD3_TILES);
         bind(&build, GFX2_BIND_SPRITE_TILES, GFX2_SCENE_SPRITE_TILES);

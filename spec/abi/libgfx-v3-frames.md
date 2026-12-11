@@ -38,7 +38,7 @@ page, and they are always referenced together.
 | `400000–4FFFFF` | 1,048,576 | Raster staging: `gfx_raster_copy` rows and text images |
 | `500000–5FFFFF` | 1,048,576 | Bitmap heap |
 | `600000–7FFFFF` | 2,097,152 | Reserved for the kernel's screen save |
-| `800000` to `VRAM_SIZE − 1` | At least 8 MiB | Asset heap, for `gfx_asset_alloc` |
+| `800000` to `VRAM_SIZE − 1` | At least 8 MiB | Asset heap, for LIBG2's [assets](libg2-v1.md#assets); LIBGFX allocates nothing here |
 
 - The tile and map stores hold exactly what V1's tile RAM and maps hold, at the same offsets, so
   `gfx_tile_upload` and `gfx_map_upload` keep their addressing.
@@ -168,9 +168,9 @@ drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling 
   yield. Result 4 is a lock: the driver tries again after each vertical blank. The lock is the
   pending set's, or the active set's while the device is not stopped, so it ends when a frame
   starts that does not name the pages, and at the latest when the frame in flight is published.
-  A stopped, idle device that still reports a lock is a library fault. Under a free-running list
-  of [list mode](libgfx-v3.md#advanced-access), with neither STOP nor ONCE in GFX_CONTROL, it
-  returns `CONS32_GFX_REFUSED` instead. Result 3 is a library fault and returns
+  A stopped, idle device that still reports a lock is a library fault. Under a list that runs
+  freely, with neither STOP nor ONCE in GFX_CONTROL, it returns `CONS32_GFX_REFUSED` instead;
+  only LIBG2's [raw list mode](libg2-v1.md#raw-list-mode) commits such a list. Result 3 is a library fault and returns
   `CONS32_DEVICE_IO`.
 - **The source.** A chunk's words are stored from where they lie in RAM when they are
   word-aligned and outside the data-stack homes, which a block store may not read. Other bytes
@@ -209,7 +209,7 @@ drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling 
 
 TRAM contents persist between frames, so the driver keeps a table of what is resident and loads
 only what a scene lacks (*ruling F4*). The table belongs to the session that holds scene
-authority and is emptied at open, when a lease changes hands and after list mode. A streamed
+authority and is emptied at open and when a lease changes hands. A streamed
 frame empties it too, and then enters what the frame itself left in place ([the plan](#the-plan)).
 
 ### Units

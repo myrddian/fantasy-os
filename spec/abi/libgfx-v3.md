@@ -420,7 +420,9 @@ drivers unless it says otherwise, so a program may use them without testing the 
 
 **`Cons32GfxCaps`** is eight words: the driver (`CONS32_GFX_DRIVER_V1` = 1 or
 `CONS32_GFX_DRIVER_V2` = 2), TRAM_INPUT_SIZE, TRAM_MAP_SIZE, TRAM_OUTPUT_SIZE, VRAM_SIZE, the
-bytes free in the asset heap, and two reserved words. This is the TRAM size query. The V1 driver
+bytes free in the asset heap, and two reserved words. LIBGFX allocates nothing from the heap
+([advanced access](#advanced-access-withdrawn)), so under the V2 driver that word is the heap's
+whole size, VRAM_SIZE − 8 MiB. This is the TRAM size query. The V1 driver
 reports 262,144, 65,536, 0, 0 and 0: its tile RAM and maps, and no output buffers, VRAM or heap.
 
 **`gfx_flush`.**
@@ -467,7 +469,7 @@ V1 driver fills the scene words from the V1 registers and zeroes the cost words.
 
 ### Uploads: refusal and retry
 
-The upload calls above and the asset upload below share these rules.
+The upload calls above share these rules. LIBG2's asset upload follows them too.
 
 - **Chunks.** An upload is sent as chunks, each one OPEN and its pushes, with interrupts off for
   the chunk. A chunk is at most 1,024 bytes (*ruling G6*, provisional until measured). Another
@@ -478,53 +480,22 @@ The upload calls above and the asset upload below share these rules.
 - **Locked is a refusal.** A destination that a pending or running list references is refused by
   the device at once. Under the driver's own frames this cannot last: the driver tries again
   after each vertical blank, and the lock is gone at the latest when the frame in flight is
-  published and the device stops. With a free-running [advanced list](#advanced-access) the lock
-  never clears, and the call returns `CONS32_GFX_REFUSED`. The caller uploads to a spare
-  allocation and names it in its next commit. A session that has lost its display gets
+  published and the device stops. A lock with neither STOP nor ONCE set, that of a list that runs
+  freely, never clears, and the call returns `CONS32_GFX_REFUSED`. LIBGFX commits no such list
+  (*ruling G2*); LIBG2's [raw list mode](libg2-v1.md#raw-list-mode) does. A session that has lost its display gets
   `CONS32_DEVICE_CONFLICT`. The driver never waits on a lock that cannot clear.
 - **Partial effect.** Chunks sent before a failure stay in VRAM. The range is idempotent, so the
   caller repeats the whole call or the rest.
 - **Visibility.** Uploaded bytes are seen by frames flushed after the call returns. The device
   itself defers a frame that would read an unfinished upload.
 
-### Advanced access
+### Advanced access (withdrawn)
 
-These calls are optional and exist only under the V2 driver. Under the V1 driver each returns
-`CONS32_DEVICE_FAULT_UNAVAILABLE` and does nothing. They give a program the device's own
-interface: VRAM allocations, raw command lists and pixel programs.
-
-| Call | Result |
-| --- | --- |
-| `gfx_asset_alloc(uint32_t bytes, uint32_t *asset)` | Takes a word-aligned extent of the asset heap; OK, INVALID, NO_SPACE |
-| `gfx_asset_free(uint32_t asset)` | Returns it; BUSY while the list in force names it |
-| `gfx_asset_address(uint32_t asset, uint32_t *vram)` | Gives its VRAM byte address, for surface descriptors |
-| `gfx_asset_upload(uint32_t asset, uint32_t offset, const uint8_t *bytes, uint32_t length, uint32_t *done)` | Uploads bytes under the rules above. `offset` and `length` are multiples of 4. `*done` receives the bytes written |
-| `gfx_list_begin(void)` | Enters list mode after flushing; OK, BUSY |
-| `gfx_list_words(uint32_t first, const uint32_t *words, uint32_t count)` | Writes list words `first` to `first + count − 1` of the working bank |
-| `gfx_list_slot(uint32_t slot, const uint32_t *words)` | Writes the 16 words of descriptor slot 1 to 254 |
-| `gfx_list_commit(uint32_t flags, uint32_t *fence)` | Commits the working set. `CONS32_GFX_LIST_REPEAT` (1) lets it free-run; otherwise it runs once. `CONS32_GFX_LIST_FLIP_RASTER` (2) and `CONS32_GFX_LIST_FLIP_SCENE` (4) set the flip bits |
-| `gfx_list_result(uint32_t *code, uint32_t *index, uint32_t *cost)` | Gives COMMIT_RESULT's code and word index and COMMIT_COST for the last commit |
-| `gfx_list_stop(void)` | Sets STOP and waits for the frame state IDLE |
-| `gfx_list_end(void)` | Stops, leaves list mode and forgets what was resident |
-
-- **List mode** gives the program the whole working set except descriptor slots 0 and 255. The
-  driver keeps the frame descriptor, so the display pairs stay the session's: a program draws to
-  them through surfaces with a display role and asks for flips with the `gfx_list_commit` flags.
-  While list mode lasts, the drawing,
-  scene, queue and present calls return `CONS32_DEVICE_BUSY`. Uploads, the palette, the shared
-  code and the new calls keep working.
-- **The contents** are raw words of the [command-list ISA](../graphics/command-list-v1.md) and the
-  [pixel-processor ISA](../graphics/pixel-processor-v1.md). LIBGFX does not check them. The
-  device does, at COMMIT.
-- **A refused commit.** `gfx_list_commit` waits for the copy window to end. A list the device
-  refuses returns `CONS32_DEVICE_INVALID`, the previous list stays in force, and
-  `gfx_list_result` tells why.
-- **Free-running.** With `CONS32_GFX_LIST_REPEAT` the list runs every frame until the next commit
-  or `gfx_list_stop`. A commit replaces it at a frame boundary, never part-way.
-  `gfx_frame_wait` and `gfx_frame_status` pace it. Uploads to memory the list names are refused,
-  as stated above.
-- **TRAM** is the program's in list mode. `gfx_list_end` marks everything not resident, so the
-  driver reloads what its next scene needs.
+The asset and raw list calls that this section gave LIBGFX are withdrawn (owner, 2026-12-12; ADR
+0038 §10). They are the V2 library's: [assets](libg2-v1.md#assets) and
+[raw list mode](libg2-v1.md#raw-list-mode) in [LIBG2 v1](libg2-v1.md), a separate library that
+runs only on the V2 device. LIBGFX exports none of them on either driver, and its V2 driver
+never runs a list freely (*ruling G2*) and allocates nothing from the asset heap.
 
 ## Pane and scene sessions
 
@@ -540,7 +511,7 @@ interface: VRAM allocations, raw command lists and pixel programs.
   on both drivers. Under the V2 driver the lessee and the owner share the one working set, which
   [the frame builder](libgfx-v3-frames.md#sharing-the-set) partitions between them. The lessee's
   `gfx_scene_submit` commits a frame that carries its scene and whatever the owner has flushed
-  and not yet started. A scene session may not enter list mode.
+  and not yet started.
 - **Lending the screen and task end.** The kernel writes GRAPHICS_RELEASE, which stops the device
   and discards a commit that has not started. The session's later calls return
   `CONS32_DEVICE_CONFLICT`, as when a V1 route changes.
@@ -565,7 +536,7 @@ LIBGFX first, or run on the V1 selection only until the cut-over.
 | G6 | Uploads go in chunks of at most 1,024 bytes with interrupts off. Busy is waited on. A lock that cannot clear is `CONS32_GFX_REFUSED` |
 | G7 | `gfx_present` returns at publication, as under V1. `gfx_flush` and `gfx_frame_wait` are the non-blocking pair: neither waits for a publication it was not asked for. `gfx_flush` does wait for the frame before it to start when it has a flip to commit, and, with entries of a spread queue left, until they are in a batch (ruling G17). The second was accepted by the owner 2026-12-11, with G17 and plan ruling L6 |
 | G8 | Text is one uploaded 1-bit image and one `EXPAND` per call, with a RAM font cache that keeps v2's reload rule |
-| G9 | The new portable calls are `gfx_caps`, `gfx_flush`, `gfx_frame_wait` and `gfx_frame_status`. Assets and raw lists are optional, V2-only, and return `CONS32_DEVICE_FAULT_UNAVAILABLE` under V1 |
+| G9 | The new portable calls are `gfx_caps`, `gfx_flush`, `gfx_frame_wait` and `gfx_frame_status`. The assets and raw lists this ruling once gave LIBGFX are withdrawn (owner, 2026-12-12): they are LIBG2's ([LIBG2 v1](libg2-v1.md)) |
 | G10 | The sprite budget is applied by the V2 driver at submit and reported through `gfx_frame_status` |
 | G11 | Pane sessions bind no driver. Scene sessions share the working set with the owner under the V2 driver |
 | G12 | The driver paces on the vertical blank and the frame counters, because frames start and publish only at vertical blanks. It needs no kernel service for interrupt source 9 |

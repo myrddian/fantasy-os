@@ -13,7 +13,8 @@
 /* Whether the screen is the session's. With the kernel's GraphicsOwned that is its answer.
  * Without it (plan ruling N6) the display is lost as the frame builder's ruling F11 has it: a
  * GRAPHICS_RELEASE clears ONCE, or another owner changed RASTER or MODE. ONCE is clear until the
- * open's bind frame is committed, so the open counts on its own claim until then. */
+ * open's bind frame is committed, so the open counts on its own claim until then. A raw list
+ * that runs freely has ONCE clear too; then the release's STOP is the mark. */
 static bool owned_now(void)
 {
     if (g2_state.graphics_owned != NULL) {
@@ -22,8 +23,11 @@ static bool owned_now(void)
     if (g2_state.opening) {
         return true;
     }
-    return (*CONS32_GFX2_CONTROL & CONS32_GFX2_ONCE) != 0 &&
-           *CONS32_VIDEO_RASTER == g2_state.raster && *CONS32_MODE == g2_state.display_mode;
+    uint32_t control = *CONS32_GFX2_CONTROL;
+    bool marked = g2_state.free_running ? (control & CONS32_GFX2_STOP) == 0
+                                        : (control & CONS32_GFX2_ONCE) != 0;
+    return marked && *CONS32_VIDEO_RASTER == g2_state.raster &&
+           *CONS32_MODE == g2_state.display_mode;
 }
 
 uint32_t g2_epoch_now(void)

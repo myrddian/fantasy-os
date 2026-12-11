@@ -5,7 +5,7 @@
 # See LICENSE for the terms governing use, modification, and redistribution.
 
 # Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH FRAMES DISPLAY
-#                 FONT CC MONITOR ASSETS
+#                 FONT CC MONITOR ASSETS RAW
 # LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). LIBRARY is build/libg2.o, read with
 # SYMBOLS (build/ld-symbols) for its names. SESSION is the session probe
 # (tests/integration/kernel/libg2/session.c), run on a V1 machine and on a V2 machine with the
@@ -13,7 +13,8 @@
 # is the frames probe (tests/integration/kernel/libg2/frames.c), DISPLAY the palette and display
 # probe (libg2/display.c), FONT build/font8x16.bin and CC build/cons32cc. ASSETS is the asset
 # probe (libg2/assets.c), run as the boot session under MONITOR (build/cons32-monitor), which
-# saves a snapshot for its VRAM.
+# saves a snapshot for its VRAM. RAW is the raw list mode probe (libg2/raw.c), run the same way
+# with the monitor's last frame for its picture.
 set -eu
 
 mcp=$1
@@ -30,6 +31,7 @@ font=${11}
 cc=${12}
 monitor=${13}
 assets=${14}
+raw=${15}
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -51,7 +53,8 @@ others=$(awk '$2 == "G" && $3 != "UND" && $5 !~ /^g2_/ { print $5 }' "$scratch/s
 for name in g2_open g2_close g2_caps g2_frame_wait g2_frame_status g2_palette_set g2_palette_get \
     g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move g2_glyph_load \
     g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable g2_asset_alloc g2_asset_free \
-    g2_asset_info g2_asset_upload g2_asset_surface; do
+    g2_asset_info g2_asset_upload g2_asset_surface g2_raw_begin g2_raw_words g2_raw_slot \
+    g2_raw_commit g2_raw_result g2_raw_stop g2_raw_end; do
     awk -v name="$name" '$2 == "G" && $3 != "UND" && $5 == name { found = 1 } END { exit !found }' \
         "$scratch/syms" || fail "libg2.o does not export $name"
 done
@@ -171,6 +174,26 @@ expected=$(awk 'BEGIN {
 }')
 [ "$read_vram" = "$expected" ] || fail "upload_and_read: the asset at 800000 differs"
 echo "libg2: asset heap, pages, surfaces, uploads, locks, guards and frees passed"
+
+# Raw list mode: raw_once, raw_repeat with raw_refused, the upload waits' bounds, raw_irq_off and
+# raw_gates, as the boot session. raw_once's fill of palette entry 2A (12AB34) is the 16 x 16
+# square at (0, 0) of the monitor's last frame; nothing flips the raster after it.
+cp "$system_img" "$scratch/raw.img"
+"$disk_tool" "$scratch/raw.img" put "$raw" /BIN/TST/G2RAW
+printf 'SESSION=/BIN/TST/G2RAW\n' >"$scratch/boot.cfg"
+"$disk_tool" "$scratch/raw.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
+"$monitor" --native "$kernel" --disk "$scratch/raw.img" --disk-volatile --graphics v2 \
+    --tram-input-kib 512 --tram-map-kib 64 --vblanks 600 --frame "$scratch/raw.ppm" \
+    --text "$scratch/raw.txt" >"$scratch/raw.log" ||
+    fail "cons32-monitor failed: $(cat "$scratch/raw.log")"
+grep -F -q 'LIBG2 raw checks passed' "$scratch/raw.txt" ||
+    fail "the raw probe did not pass: $(grep -v '^ *$' "$scratch/raw.txt")"
+pixel() {
+    od -An -tx1 -j "$((16 + 3 * (1024 * $2 + $1)))" -N 3 "$scratch/raw.ppm" | tr -d '[:space:]'
+}
+[ "$(pixel 0 0)" = 12ab34 ] && [ "$(pixel 15 15)" = 12ab34 ] && [ "$(pixel 16 0)" != 12ab34 ] ||
+    fail "raw_once: the fill is not on screen: $(pixel 0 0) $(pixel 15 15) $(pixel 16 0)"
+echo "libg2: raw list mode passed"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes
 # SPDX-License-Identifier: GPL-3.0-or-later

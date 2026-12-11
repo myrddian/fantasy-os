@@ -86,6 +86,8 @@ static void session_end(void)
     gfx2_state.settling = false;
     g2_state.open = false;
     g2_state.opening = false;
+    g2_state.raw = false;
+    g2_state.free_running = false;
 }
 
 /* Steps 3 and 4 of the open: release and wait for the frame state IDLE, then RASTER, MODE, the
@@ -139,6 +141,8 @@ static void session_begin(uint32_t mode, uint32_t flags)
     g2_state.claimed = true;
     g2_state.open = true;
     g2_state.opening = true;
+    g2_state.raw = false;
+    g2_state.free_running = false;
     g2_state.owner = TaskId();
     g2_state.mode = mode;
     g2_state.raster = mode == CONS32_G2_1024 ? 1u : 0u;

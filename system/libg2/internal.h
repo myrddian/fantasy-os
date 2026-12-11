@@ -45,6 +45,8 @@ typedef struct {
     uint32_t raster; /* RASTER and MODE as the session set them */
     uint32_t display_mode;
     uint32_t epoch; /* the graphics epoch the session holds the device in */
+    bool raw; /* raw list mode (raw.c): the program owns the list bank and slots 1 to 254 */
+    bool free_running; /* a raw list committed with REPEAT runs, with STOP and ONCE clear */
     /* MODE, RASTER and the five presentation registers as the open found them. */
     uint32_t saved[G2_DISPLAY_WORDS];
     G2EpochFn graphics_epoch;
@@ -144,6 +146,14 @@ void g2_assets_reset(void);
 uint32_t g2_assets_free(void);
 bool g2_asset_resolve(uint32_t asset, Cons32G2Asset *out);
 void g2_assets_lose(void);
+/* Every frame surface that names an asset records the asset's START address: gfx2_flight_names,
+ * which g2_asset_free asks, compares starts only. Later commands (the draw list, the atlas) must
+ * keep it so; a surface at an offset inside an asset would not hold the free. */
+
+/* raw.c: whether the raw list in force names VRAM in [vram, vram + bytes): a VRAM surface without
+ * a display role in slots 1 to 31 (the slots a set's upload locks take, upload ruling U2) whose
+ * extent overlaps it, while that list runs freely or its frame is unpublished. */
+bool g2_raw_names(uint32_t vram, uint32_t bytes);
 
 #endif
 

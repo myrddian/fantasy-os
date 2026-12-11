@@ -126,8 +126,8 @@ Cons32DeviceStatus g2_asset_alloc(uint32_t bytes, uint32_t flags, uint32_t *asse
     return CONS32_DEVICE_OK;
 }
 
-/* An asset that a committed, unpublished frame names stays (v2_flight.c): the frame may still
- * read or write it. */
+/* An asset that a committed, unpublished frame names stays (v2_flight.c), and so does one that a
+ * raw list in force names (raw.c): the frame may still read or write it. */
 Cons32DeviceStatus g2_asset_free(uint32_t asset)
 {
     Cons32DeviceStatus status = g2_access();
@@ -140,7 +140,7 @@ Cons32DeviceStatus g2_asset_free(uint32_t asset)
     if (entry == NULL) {
         return CONS32_DEVICE_INVALID;
     }
-    if (gfx2_flight_names(entry->vram, &stamp)) {
+    if (gfx2_flight_names(entry->vram, &stamp) || g2_raw_names(entry->vram, entry->taken)) {
         return CONS32_DEVICE_BUSY;
     }
     entry->handle = 0;
@@ -150,7 +150,9 @@ Cons32DeviceStatus g2_asset_free(uint32_t asset)
 void g2_assets_lose(void)
 {
     for (uint32_t i = 0; i < G2_ASSET_LIMIT; i++) {
-        assets[i].lost = true;
+        if (assets[i].handle != 0) {
+            assets[i].lost = true;
+        }
     }
 }
 

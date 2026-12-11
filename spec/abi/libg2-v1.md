@@ -40,7 +40,7 @@ Until the kernel has `GraphicsEpoch`, `GraphicsOwned`, `GraphicsWait` and `Graph
 
 - `g2_open` finds `GraphicsEpoch` and `GraphicsOwned` with `SymLookup`. Without them the epoch
   is 0 and never changes, so no call returns `CONS32_DEVICE_LOST`, and the session has lost the
-  screen when ONCE is clear or RASTER or MODE is not the session's (the frame builder's ruling
+  screen when ONCE is clear (STOP set, while a [raw list](#raw-list-mode) runs freely) or RASTER or MODE is not the session's (the frame builder's ruling
   F11): calls then return `CONS32_DEVICE_CONFLICT`.
 - `g2_open` does not call `GraphicsRestores`. It returns BUSY once the program's library has
   taken the claim, also after `g2_close`, since the claim is the task's until it ends; a task
@@ -554,8 +554,11 @@ submit: the last picture stays.
 
 ## Raw list mode
 
-The list half of Stage 7 Task 12, renamed and otherwise as
-[LIBGFX v3's advanced access](libgfx-v3.md#advanced-access) specifies it.
+The list half of Stage 7 Task 12, renamed. It was LIBGFX v3's "advanced access", which is
+withdrawn from LIBGFX (owner, 2026-12-12) and specified here alone. A program in raw mode writes
+raw words of the [command-list ISA](../graphics/command-list-v1.md) and the
+[pixel-processor ISA](../graphics/pixel-processor-v1.md). The library does not check them; the
+device does, at COMMIT.
 
 | Call | Result |
 | --- | --- |
@@ -576,6 +579,38 @@ The list half of Stage 7 Task 12, renamed and otherwise as
 - TRAM is the program's. This is the only way to tile maps, sprites and pixel programs in this
   version of the library ([not in this design](../../docs/superpowers/specs/2026-12-11-v2-library-design.md#not-in-this-design)).
 - `LOST` ends raw mode: `g2_restore` leaves it, and the program enters it again.
+
+**The calls in detail.**
+
+- `g2_raw_begin` zeroes the list bank, so an unwritten list is `END`. Descriptor slots keep what
+  they held. It returns BUSY in raw mode, while the scene is leased, and with interrupts off
+  while the last frame is unpublished.
+- `g2_raw_words` returns INVALID for a range past word 1,023, and `g2_raw_slot` for slots 0 and
+  255. Each slot, and each run of at most 16 list words, is one guarded span.
+- `g2_raw_commit` first waits until the session's last commit has started, as `g2_submit` does,
+  so no committed list is replaced before it ran. Its first span sets the frame descriptor's
+  flip bits from the flags, writes STOP and ONCE and COMMIT; another commit's open copy window is
+  BUSY there. On the observed PENDING it writes GFX_CONTROL 0 for `RAW_REPEAT` and ONCE
+  otherwise. A refused commit writes GFX_CONTROL 0 again when a free-running list was in force,
+  so that list keeps running, and leaves `*fence` unwritten: only an accepted commit is a fence.
+  The fence pointer is required. With interrupts off the call polls its own copy window, which
+  is `BANK_COPY_EDGES` long, and is BUSY where it would wait for the last commit's start.
+- `g2_raw_result` reads COMMIT_RESULT (the code and the word index) and COMMIT_COST, which a
+  refusal leaves at the cost of the list in force. Each pointer may be NULL.
+- `g2_raw_stop` waits for the last commit's start, writes STOP with ONCE and waits for the frame
+  state IDLE, at most 64 vertical blanks. With interrupts off it is BUSY, writing nothing, while
+  a frame runs.
+- `g2_raw_end` stops, writes the bind frame's working set with surface slots 3 to 31 withdrawn
+  (slots 1 to 31 hold upload locks), leaves raw mode, commits the bind frame and waits for its
+  publication. It is BUSY with interrupts off.
+- Outside raw mode the raw calls other than `g2_raw_begin` return INVALID.
+- **What a raw list names**, for `g2_asset_free`: a VRAM surface with VALID set and no display
+  role in slots 1 to 31 of the list in force whose extent overlaps the asset, while that list
+  runs freely or its frame is unpublished. These are the slots whose surfaces the device's
+  upload locks take ([upload ruling U2](../devices/mmio-v14-upload.md#rulings)).
+- **Before kernel ABI v9** ([plan ruling N6](#before-kernel-abi-v9)), ownership is read from
+  GFX_CONTROL. A free-running list has ONCE clear, so while one runs the session's mark is STOP
+  clear instead: the kernel's GRAPHICS_RELEASE sets STOP.
 
 ## Holds and the epoch
 

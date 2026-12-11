@@ -104,12 +104,18 @@ static void surfaces_withdraw(void)
     g2_guard_end(enabled);
 }
 
-/* The library has no scene lessee (design ruling V14): while the scene is leased the part is
- * BUSY and writes nothing. Only the session's own task can lease it. */
+/* BUSY in raw mode, whose list bank is the program's, or while the scene is leased: the library
+ * has no scene lessee (design ruling V14), and only the session's own task can lease it. */
+static bool part_refused(void)
+{
+    return g2_state.raw || SceneLessee() != 0;
+}
+
+/* A refused part writes nothing. */
 void g2_part_open(void)
 {
     memset(&part, 0, sizeof(part));
-    part.status = SceneLessee() == 0 ? CONS32_DEVICE_OK : CONS32_DEVICE_BUSY;
+    part.status = part_refused() ? CONS32_DEVICE_BUSY : CONS32_DEVICE_OK;
     part.cost = FRAME_FIXED;
     part.run_first = GFX2_OWNER_FIRST;
 }
@@ -189,7 +195,7 @@ static void committed(uint32_t stamp)
 /* As gfx2_batch_commit in system/libgfx/v2_batch.c, in guarded spans. */
 Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence)
 {
-    if (part.status == CONS32_DEVICE_OK && SceneLessee() != 0) {
+    if (part.status == CONS32_DEVICE_OK && part_refused()) {
         part.status = CONS32_DEVICE_BUSY;
     }
     run_add(GFX2_JUMP(GFX2_SCENE_GATE));

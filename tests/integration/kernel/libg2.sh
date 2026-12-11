@@ -4,12 +4,14 @@
 # Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
 # See LICENSE for the terms governing use, modification, and redistribution.
 
-# Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH FRAMES
+# Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH FRAMES DISPLAY
+#                 FONT CC
 # LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). LIBRARY is build/libg2.o, read with
 # SYMBOLS (build/ld-symbols) for its names. SESSION is the session probe
 # (tests/integration/kernel/libg2/session.c), run on a V1 machine and on a V2 machine with the
 # oracle sizes. BOTH is the program linked with both libraries, which only has to exist. FRAMES
-# is the frames probe (tests/integration/kernel/libg2/frames.c).
+# is the frames probe (tests/integration/kernel/libg2/frames.c), DISPLAY the palette and display
+# probe (libg2/display.c), FONT build/font8x16.bin and CC build/cons32cc.
 set -eu
 
 mcp=$1
@@ -21,6 +23,9 @@ library=$6
 symbols=$7
 both=$8
 frames=$9
+display=${10}
+font=${11}
+cc=${12}
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -39,7 +44,9 @@ STEP_CLOCKS=50000000
 "$symbols" "$library" >"$scratch/syms" || fail "cannot read $library"
 others=$(awk '$2 == "G" && $3 != "UND" && $5 !~ /^g2_/ { print $5 }' "$scratch/syms" | tr '\n' ' ')
 [ -z "$others" ] || fail "libg2.o exports names outside g2_: $others"
-for name in g2_open g2_close g2_caps g2_frame_wait g2_frame_status; do
+for name in g2_open g2_close g2_caps g2_frame_wait g2_frame_status g2_palette_set g2_palette_get \
+    g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move g2_glyph_load \
+    g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable; do
     awk -v name="$name" '$2 == "G" && $3 != "UND" && $5 == name { found = 1 } END { exit !found }' \
         "$scratch/syms" || fail "libg2.o does not export $name"
 done
@@ -106,6 +113,36 @@ finish "$scratch/frames.img"
 expect_lines 1 '/> run /BIN/TST/G2FRAME' '/>' 'LIBG2 frame checks passed' 'exit 0'
 expect_lines 2 '/> run /BIN/TST/G2FRAME guard' '/>' 'LIBG2 frame checks passed' 'exit 0'
 echo "libg2: frames, fences and waits passed"
+
+# values_header: <cons32_gfx.h> and <cons32_g2.h> give the value macros the same values, from
+# cons32_gfx_values.h (Stage 8 ruling K19).
+includes=$(dirname "$0")/../../../compiler/runtime/include
+for header in cons32_gfx cons32_g2; do
+    printf '#include <%s.h>\n' "$header" >"$scratch/$header.c"
+    printf 'move=CONS32_COPPER_MOVE(767, CONS32_COPPER_SCENE_RGB(255))\n' >>"$scratch/$header.c"
+    printf 'xy=CONS32_PACK_XY(-4, 2) region=CONS32_COPPER_REGION(15, 3)\n' >>"$scratch/$header.c"
+    printf 'glyph=CONS32_COPPER_GLYPH_ORIGIN key=CONS32_COPPER_PRESENT_KEY\n' >>"$scratch/$header.c"
+    "$cc" -E -I "$includes" -o "$scratch/$header.i" "$scratch/$header.c" ||
+        fail "cannot preprocess $header.h"
+    grep -E '^(move|xy|glyph) =' "$scratch/$header.i" >"$scratch/$header.values"
+    values=$scratch/$header.values
+    ! grep -q CONS32_ "$values" || fail "$header.h leaves a macro: $(cat "$values")"
+done
+values=$scratch/cons32_g2.values
+[ "$(wc -l <"$values")" -eq 3 ] || fail "values_header: $(cat "$values")"
+cmp -s "$scratch/cons32_gfx.values" "$values" ||
+    fail "the two headers' values differ: $(cat "$scratch/cons32_gfx.values" "$values")"
+echo "libg2: values_header passed"
+
+# The palette and display calls: palette, present, region, glyphs, copper_latch, lent and reads.
+cp "$system_img" "$scratch/display.img"
+"$disk_tool" "$scratch/display.img" put "$display" /BIN/TST/G2DISP
+"$disk_tool" "$scratch/display.img" write "$font" /BIN/TST/FONT.BIN
+start display
+cmd 'run /BIN/TST/G2DISP' 150000000
+finish "$scratch/display.img"
+expect_lines 1 '/> run /BIN/TST/G2DISP' '/>' 'LIBG2 display checks passed' 'exit 0'
+echo "libg2: palette and display calls passed"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes
 # SPDX-License-Identifier: GPL-3.0-or-later

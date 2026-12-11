@@ -65,6 +65,8 @@ void probe_display_read(uint32_t *words);
 int32_t probe_display_is(const uint32_t *expected);
 /* v1.c: the library on a V1 machine. */
 int32_t probe_v1(void);
+/* display_copper.c: copper_latch, in an open 1024 session. */
+int32_t probe_copper(void);
 
 #endif
 

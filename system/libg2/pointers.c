@@ -16,5 +16,13 @@ bool g2_word_buffer(const void *pointer, uint32_t length)
     return address != 0 && (address & 3u) == 0 && address < limit && length <= limit - address;
 }
 
+bool g2_byte_buffer(const void *pointer, uint32_t length)
+{
+    uint32_t address = (uint32_t)pointer;
+    uint32_t limit = *CONS32_RAM_SIZE;
+
+    return length == 0 || (address != 0 && address < limit && length <= limit - address);
+}
+
 // SPDX-FileCopyrightText: 2026 Enzo Reyes
 // SPDX-License-Identifier: LGPL-3.0-or-later

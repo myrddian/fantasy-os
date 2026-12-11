@@ -8,6 +8,7 @@
 #define CONS32_GFX_H
 
 #include <cons32_device.h>
+#include <cons32_gfx_values.h>
 
 #define CONS32_GFX_DEFAULT 0u
 #define CONS32_GFX_BUFFERED_1024 1u

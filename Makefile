@@ -636,7 +636,9 @@ LIBG2_SOURCES = $(sort $(wildcard system/libg2/*.c))
 LIBG2_OBJECTS = $(patsubst system/libg2/%.c,build/libg2-objs/%.o,$(LIBG2_SOURCES))
 LIBG2_SHARED = $(addprefix build/libgfx-objs/,v2_set.o v2_commit.o v2_fence.o v2_upload.o v2_cost.o \
                v2_flight.o)
-LIBG2_NAMES = g2_open g2_close g2_caps g2_frame_wait g2_frame_status
+LIBG2_NAMES = g2_open g2_close g2_caps g2_frame_wait g2_frame_status g2_palette_set g2_palette_get \
+              g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move \
+              g2_glyph_load g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable
 # The library's commit and owner part, and the probe build's switch (system/libg2/probe/), exported
 # for its probes only by build/libg2-core.o.
 LIBG2_CORE_NAMES = g2_commit g2_slot_wait g2_part_open g2_part_fits g2_part_add g2_part_surface \
@@ -671,6 +673,17 @@ build/libg2-frames: tests/integration/kernel/libg2/frames.c tests/integration/ke
 	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
 	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
 
+LIBG2_DISPLAY_SOURCES = tests/integration/kernel/libg2/display.c \
+                        tests/integration/kernel/libg2/display_copper.c
+
+build/libg2-display.o: $(LIBG2_DISPLAY_SOURCES) tests/integration/kernel/libg2/probe.h \
+                      tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME) \
+                      build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(LIBG2_DISPLAY_SOURCES)
+
+build/libg2-display: build/libg2-display.o build/libg2-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-display.o build/libg2-core.o
+
 build/libg2-both: tests/integration/kernel/libg2/both.c build/libgfx.o build/libg2.o build/libc.o \
                   $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
 	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
@@ -683,10 +696,11 @@ build/system-v2.img: build/system.img build/libg2.o build/cons32-disk
 	mv $@.tmp $@
 
 test-libg2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img build/libg2-session \
-            build/libg2.o build/ld-symbols build/libg2-both build/libg2-frames
+            build/libg2.o build/ld-symbols build/libg2-both build/libg2-frames build/libg2-display \
+            build/font8x16.bin build/cons32cc
 	sh tests/integration/kernel/libg2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system-v2.img build/libg2-session build/libg2.o build/ld-symbols build/libg2-both \
-	    build/libg2-frames
+	    build/libg2-frames build/libg2-display build/font8x16.bin build/cons32cc
 
 LIBGFX_PROBE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx/*.c))
 
@@ -852,8 +866,28 @@ GFXID_PROGRAMS = $(GFXID_SESSIONS:%=build/gfxid/%) $(GFXID_VARIANTS:%=build/gfxi
 $(GFXID_PROGRAMS): build/gfxid/%: build/gfxid/%.o build/libgfx.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
 
+# The twins of plan ruling N4: launch runs display_g1, built on LIBGFX, on a V1 machine and
+# display_g2, built on LIBG2, on a V2 machine.
+G2ID_DIR = tests/integration/kernel/libg2-identity
+G2ID_HEADERS = $(G2ID_DIR)/display.h tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) \
+               $(COMPILER_RUNTIME)
+G2ID_PROGRAMS = build/gfxid/display_g1 build/gfxid/display_g2 build/gfxid/launch
+
+$(G2ID_PROGRAMS:%=%.o): build/gfxid/%.o: $(G2ID_DIR)/%.c $(G2ID_HEADERS) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+
+build/gfxid/display_g1: build/gfxid/display_g1.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
+
+build/gfxid/display_g2: build/gfxid/display_g2.o build/libg2.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libg2.o
+
+build/gfxid/launch: build/gfxid/launch.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $<
+
 test-libgfx-identity: build/cons32-gfxdiff build/cons32-mcp build/kernel.c32n build/cons32-disk \
-                      build/system.img $(GFXID_PROGRAMS) build/gfx-pane
+                      build/system.img $(GFXID_PROGRAMS) $(G2ID_PROGRAMS) build/gfx-pane
 	sh tests/integration/kernel/libgfx_identity.sh build/cons32-gfxdiff build/cons32-mcp \
 	    build/kernel.c32n build/cons32-disk build/system.img build/gfxid build/gfx-pane
 

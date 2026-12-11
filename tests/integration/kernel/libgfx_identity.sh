@@ -8,8 +8,8 @@
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule) and the tests of its
 # harness, cons32-gfxdiff. GFXID-DIR holds the programs built from libgfx-identity/: shared, its
 # variants skew, fail, blank, early, uniform and range, drawing, batch, transfers, lines,
-# raster_copy, text, queue, scene and scene_small.
-# PANE is the pane suite's program.
+# raster_copy, text, queue, scene and scene_small, and the twins of plan ruling N4 built from
+# libg2-identity/: launch, display_g1 and display_g2. PANE is the pane suite's program.
 set -eu
 
 gfxdiff=$1
@@ -123,6 +123,18 @@ identity_disk scene_small
 identical scene_small "$kernel" "$scratch/scene_small.img" 25
 identical scene_small-minimum --minimum "$kernel" "$scratch/scene_small.img" 25
 echo "libgfx identity: identity_scene_small passed on the oracle and the minimum sizes"
+
+# identity_display (plan ruling N4): one disk whose session, launch, runs the LIBGFX twin on the
+# V1 machine and the LIBG2 twin on the V2 machine. The palette with a glyph row, a region with a
+# presentation window and its key, and a Display Copper list of 48 moves compose the same.
+cp "$system_img" "$scratch/display.img"
+"$disk_tool" "$scratch/display.img" put "$programs/launch" /BIN/TST/GFXID
+"$disk_tool" "$scratch/display.img" put "$programs/display_g1" /BIN/TST/GFXID1
+"$disk_tool" "$scratch/display.img" put "$programs/display_g2" /BIN/TST/GFXID2
+printf 'SESSION=/BIN/TST/GFXID\n' >"$scratch/boot.cfg"
+"$disk_tool" "$scratch/display.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
+identical display "$kernel" "$scratch/display.img" 3
+echo "libgfx identity: identity_display passed"
 
 # no_blitwait: no program that runs on the V2 machine calls the kernel's BlitWait, which has no
 # event to wait for there (spec/abi/libgfx-v3.md, The queue): the identity programs, the V2

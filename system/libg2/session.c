@@ -24,8 +24,21 @@ static void display_save(void)
     g2_state.saved[6] = *CONS32_PRESENT_KEY;
 }
 
+/* The presentation and glyph words as the open leaves them, kept for g2_restore. */
+static void display_keep(void)
+{
+    g2_state.present[0] = 0;
+    for (uint32_t i = 1; i < G2_PRESENT_WORDS; i++) {
+        g2_state.present[i] = g2_state.saved[2u + i];
+    }
+    g2_state.glyph[0] = 0;
+    g2_state.glyph[1] = *CONS32_GLYPH_FONT;
+    g2_state.glyph[2] = *CONS32_GLYPH_ORIGIN;
+}
+
 /* GRAPHICS_RELEASE stops the device and discards a commit that has not started; the glyph plane
- * goes off and the display controls are put back. The caller holds a guarded span. */
+ * goes off, the region table is reset and the display controls are put back, as LIBGFX v1's
+ * close leaves them. The caller holds a guarded span. */
 static void display_release(void)
 {
     *CONS32_GRAPHICS_RELEASE = 1;
@@ -35,6 +48,7 @@ static void display_release(void)
     *CONS32_PRESENT_CLIP_SIZE = g2_state.saved[5];
     *CONS32_PRESENT_KEY = g2_state.saved[6];
     *CONS32_GLYPH_CONTROL = 0;
+    g2_regions_reset();
     *CONS32_VIDEO_RASTER = g2_state.saved[1];
     *CONS32_MODE = g2_state.saved[0];
 }
@@ -57,8 +71,9 @@ static void session_end(void)
 }
 
 /* Steps 3 and 4 of the open: release and wait for the frame state IDLE, then RASTER, MODE, the
- * presentation and glyph controls and the working set of the bind frame, which is committed
- * with ONCE and published. Each span tests against the epoch read right after the claim. */
+ * presentation and glyph controls, the region table and the working set of the bind frame,
+ * which is committed with ONCE and published. Each span tests against the epoch read right
+ * after the claim. */
 static Cons32DeviceStatus bind(void)
 {
     Cons32DeviceStatus status;
@@ -82,6 +97,8 @@ static Cons32DeviceStatus bind(void)
         *CONS32_MODE = g2_state.display_mode;
         *CONS32_PRESENT_CONTROL = 0;
         *CONS32_GLYPH_CONTROL = 0;
+        g2_regions_reset();
+        display_keep();
         g2_bind_frame();
     }
     g2_guard_end(enabled);

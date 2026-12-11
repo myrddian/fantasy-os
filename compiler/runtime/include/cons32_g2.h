@@ -8,6 +8,7 @@
 #define CONS32_G2_H
 
 #include <cons32_device.h>
+#include <cons32_gfx_values.h>
 
 /* LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). A program links it instead of LIBGFX,
  * never both. Its open fails on a V1 machine with CONS32_DEVICE_FAULT_UNAVAILABLE. */
@@ -40,6 +41,11 @@
 #define CONS32_G2_HIDE 0x80u
 #define CONS32_G2_OPAQUE 0x10000u
 #define CONS32_G2_TEXT_CAPACITY 128u
+
+/* The glyph plane's cells, as LIBGFX v1's. */
+#define CONS32_G2_GLYPH_8X16 0u
+#define CONS32_G2_GLYPH_8X8 1u
+#define CONS32_G2_GLYPH_16X16 2u
 
 /* Assets, their surface formats in bits a pixel, the palettes and raw list mode. */
 #define CONS32_G2_ASSET_PAGE 1u

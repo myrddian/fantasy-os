@@ -20,6 +20,8 @@
 #define G2_SETTLE_FRAMES 64u /* the most vertical blanks a wait for one frame takes */
 #define G2_DISPLAY_WORDS 7u
 #define G2_SYSTEM_V2 0x8u /* SYSTEM_FEATURES bit 3: the machine has the V2 device */
+#define G2_PRESENT_WORDS 5u
+#define G2_GLYPH_WORDS 3u
 
 /* The kernel's graphics epoch and ownership test (design ruling V6), found with SymLookup at
  * open. A kernel before plan Task 12 has neither (plan ruling N6). */
@@ -49,6 +51,11 @@ typedef struct {
     G2OwnedFn graphics_owned;
     G2ProbeFn probe;
     G2Submit submit;
+    /* What the session last wrote to the presentation registers (control, origin, clip origin,
+     * clip size, key) and the glyph registers (control, font, origin), for g2_restore (design
+     * ruling V11). */
+    uint32_t present[G2_PRESENT_WORDS];
+    uint32_t glyph[G2_GLYPH_WORDS];
 } G2State;
 
 extern G2State g2_state;
@@ -64,8 +71,21 @@ uint32_t g2_guard_begin(Cons32DeviceStatus *status);
 uint32_t g2_guard_owned(Cons32DeviceStatus *status);
 void g2_guard_end(uint32_t enabled);
 uint32_t g2_epoch_now(void);
-/* pointers.c: a word-aligned buffer of `length` bytes inside RAM. */
+/* pointers.c: a word-aligned buffer of `length` bytes inside RAM, and a buffer of `length`
+ * bytes inside RAM, which may be empty. */
 bool g2_word_buffer(const void *pointer, uint32_t length);
+bool g2_byte_buffer(const void *pointer, uint32_t length);
+
+/* runs.c: copies between RAM and the device's block RAM, each run of at most 16 words or 64
+ * bytes in a guarded span. They stop at the first span that fails and return its status. */
+Cons32DeviceStatus g2_copy_words(volatile uint32_t *to, const volatile uint32_t *from,
+                                 uint32_t count);
+Cons32DeviceStatus g2_copy_bytes(volatile uint8_t *to, const volatile uint8_t *from,
+                                 uint32_t count);
+
+/* display.c: the region table as LIBGFX v1's open and close leave it; the caller holds a
+ * guarded span. */
+void g2_regions_reset(void);
 
 /* commit.c. g2_commit is gfx2_commit_start in a guarded span, a yield or a poll through the copy
  * window, and gfx2_commit_settle in a guarded span: it never returns with the PENDING span

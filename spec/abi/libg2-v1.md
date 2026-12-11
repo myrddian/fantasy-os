@@ -12,8 +12,8 @@ See LICENSE for the terms governing use, modification, and redistribution.
 sections of [its design](../../docs/superpowers/specs/2026-12-11-v2-library-design.md), which holds the rulings V1 to V16 that the text
 names. The [implementation plan](../../docs/superpowers/plans/2026-12-11-graphics-v2-library.md)
 builds it task by task: so far `g2_open`, `g2_close` and `g2_caps` (Task 2), and
-`g2_frame_wait`, `g2_frame_status` and the owner part that `g2_submit` will write (Task 3). The
-header declares every call of this page.
+`g2_frame_wait`, `g2_frame_status` and the owner part that `g2_submit` will write (Task 3), and
+the palette and display calls (Task 4). The header declares every call of this page.
 
 ## Names and build
 
@@ -136,14 +136,16 @@ committed frame is unpublished, and closes nothing.
      itself with `GraphicsRestores(1)` ([the kernel](../../docs/superpowers/specs/2026-12-11-v2-library-design.md#the-kernel-stage-8-for-v2)). A hold key
      pressed between those two calls ends the program, as it ends any borrower that has not
      declared itself. That window of a few hundred edges is accepted.
-  3. It writes GRAPHICS_RELEASE, waits for the frame state IDLE, sets RASTER, initialises the
-     working set and publishes one empty frame whose frame descriptor names the mode's raster
-     pair and the scene pair. It records the graphics epoch.
+  3. It writes GRAPHICS_RELEASE, waits for the frame state IDLE, sets RASTER, turns the
+     presentation and the glyph plane off, resets the region table as LIBGFX v1's open does
+     (region 0 the whole 1024 × 768 screen, the others off), initialises the working set and
+     publishes one empty frame whose frame descriptor names the mode's raster pair and the scene
+     pair. It records the graphics epoch.
 - **`g2_close`** cannot cancel a committed frame. It waits for it, for at most 64 vertical
-  blanks, then writes GRAPHICS_RELEASE and restores the display controls in a guarded span that
-  tests ownership alone. While its screen is lent away it writes nothing to the device and
-  only ends the session's state. Assets are not freed one by one: the heap is the session's
-  and ends with it.
+  blanks, then writes GRAPHICS_RELEASE, turns the glyph plane off, resets the region table and
+  restores the display controls in a guarded span that tests ownership alone. While its screen is
+  lent away it writes nothing to the device and only ends the session's state. Assets are not
+  freed one by one: the heap is the session's and ends with it.
 - **`Cons32G2Caps`** is eight words: the library version (1), TRAM_INPUT_SIZE, TRAM_MAP_SIZE,
   TRAM_OUTPUT_SIZE, VRAM_SIZE, the bytes free in the asset heap, the transfers one pass holds
   (223) and the session's epoch.
@@ -314,6 +316,38 @@ library's own, over the same addresses LIBGFX's shared code uses.
   ([peripherals v14 ruling R5](../devices/mmio-v14.md#rulings)), so
   `g2_copper_commit` may wait more than one blank, and with interrupts off returns BUSY.
 - There is no scene Copper call. Row effects on a scene are `ROWTAB` in raw list mode.
+- **Arguments and checks.** Every call tests the session first, as [the epoch](#holds-and-the-epoch)
+  says, and checks its arguments before it writes anything: a call that returns INVALID has
+  written nothing. Each run of at most 16 words, or 64 bytes of glyph RAM or Font RAM, is one
+  [guarded span](#guarded-spans), reads included, so a call that loses the screen part way
+  returns CONFLICT or LOST with the runs before it written.
+  - `g2_palette_set` and `g2_palette_get` take `which` 0 or 1, `first` 0 to 255 and `count`
+    up to 256 − `first` entries of a word-aligned buffer. Each colour is 0 to `FFFFFF`.
+  - `g2_present` takes the five words as the registers hold them: `control` 0 to 3, `origin`
+    and `clip_origin` packed signed X and Y, `clip_size` packed width and height, `key` 0 to
+    255. They are written in one span, `control` last.
+  - `g2_region_set` takes `index` 0 to 15 and fields of 0 to 65,535, as LIBGFX's
+    `gfx_region_set`.
+  - The glyph plane is the 1024 raster's. In the 640 mode `g2_glyphs`, `g2_glyph_cells`,
+    `g2_glyph_rows`, `g2_glyph_move` and `g2_glyph_load` return INVALID, as LIBGFX v1's do;
+    their arguments and checks are LIBGFX v1's and v2's. `g2_glyph_load` counts `first` in
+    glyphs of the cell size the session last set with `g2_glyphs` (8 × 16 after the open).
+    `CONS32_G2_GLYPH_8X16` 0, `CONS32_G2_GLYPH_8X8` 1 and `CONS32_G2_GLYPH_16X16` 2 name the
+    cells.
+  - `g2_glyph_read` reads `length` bytes from `offset`, with `offset + length` at most 32,768.
+    `g2_font_read` reads the 16 rows of each of `glyphs` glyphs from `first`, with `first +
+    glyphs` at most 256. Both work in either mode.
+  - `g2_copper_commit` takes `count` moves, at most 1,023, of two words each:
+    `CONS32_COPPER_MOVE(line, target)` and the value. It checks them as LIBGFX v1's
+    `gfx_copper_move` checks a display move (line below 768, lines in order, at most 8 on a
+    line, a display target and its value rule), writes them and an END to the bank that is not
+    live, selects that bank and returns OK once the selection is live. A bank that is still live
+    because the last selection has not latched is waited for first. `g2_copper_disable` selects
+    no list and waits the same way. Each wait is at most 64 vertical blanks, then CONFLICT.
+    With interrupts off both return BUSY before they write anything.
+- **What the library keeps.** The presentation words and the glyph words (control, font and
+  origin) the session last wrote, which `g2_restore` writes again (design ruling V11). The
+  open keeps presentation off and the glyph plane off.
 - All of this is *content* in the sense of [the epoch](#holds-and-the-epoch): after `LOST` the
   program sends it again.
 

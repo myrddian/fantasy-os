@@ -6,8 +6,6 @@
 
 #include "internal.h"
 
-#include <string.h>
-
 /* Raw list mode (spec/abi/libg2-v1.md#raw-list-mode): the program writes raw words of the
  * command-list ISA to all 1,024 list words and to descriptor slots 1 to 254. The library keeps
  * slot 0, the frame descriptor, whose flip bits a commit sets, and slot 255. Every device write is
@@ -17,23 +15,10 @@
 #define LIST_WORDS 1024u
 #define LAST_SLOT 254u
 #define RUN_WORDS 16u
-#define NAMING_SLOTS 31u /* slots 1 to 31: the VRAM surfaces a set's upload locks take (U2) */
 #define FLIPS (CONS32_G2_RAW_FLIP_RASTER | CONS32_G2_RAW_FLIP_SCENE)
-#define WORD3_VALID 0x80000000u
-#define WORD3_SPACE_ROLE 0x7070u /* the space, VRAM when 0, and the display role, none when 0 */
 #define RESULT_INDEX_SHIFT 16u
 #define RESULT_INDEX_MASK 0x3ffu
 #define RESULT_CODE_MASK 0xffu
-
-typedef struct {
-    uint32_t base, size, stride, word3;
-} RawSurface;
-
-/* Words 0 to 3 of slots 1 to 31 as the program wrote them, and as the list in force has them. */
-static RawSurface written[NAMING_SLOTS + 1u];
-static RawSurface named[NAMING_SLOTS + 1u];
-static uint32_t named_stamp;
-static bool named_live;
 
 /* The session's test, then raw mode. */
 static Cons32DeviceStatus raw_access(void)
@@ -43,38 +28,26 @@ static Cons32DeviceStatus raw_access(void)
     return status == CONS32_DEVICE_OK && !g2_state.raw ? CONS32_DEVICE_INVALID : status;
 }
 
-/* The end of a surface's extent, BASE + (height - 1) x STRIDE + row bytes; 0 when it wraps. */
-static uint32_t extent_end(const RawSurface *s)
+/* Surface slots 3 to 31 withdrawn (word 3 zero), a guarded span for each 16: what an owner part or
+ * an earlier session left there would otherwise keep its upload locks unseen by g2_raw_names. */
+static Cons32DeviceStatus surfaces_withdraw(void)
 {
-    static const uint8_t bits[8] = {1, 0, 4, 8, 0, 0, 0, 0};
-    uint32_t width = s->size & 0xffffu;
-    uint32_t height = s->size >> 16;
-    uint32_t row = (width * bits[s->word3 & 7u] + 7u) / 8u;
-    uint32_t end = s->base + (height != 0 ? height - 1u : 0u) * s->stride + row;
+    Cons32DeviceStatus status = CONS32_DEVICE_OK;
 
-    return end < s->base ? 0u : end;
+    for (uint32_t slot = GFX2_SLOT_OWNER_SURFACES;
+         slot <= G2_RAW_NAMING_SLOTS && status == CONS32_DEVICE_OK; slot += RUN_WORDS) {
+        uint32_t enabled = g2_guard_begin(&status);
+        for (uint32_t i = slot; status == CONS32_DEVICE_OK && i < slot + RUN_WORDS &&
+                                i <= G2_RAW_NAMING_SLOTS; i++) {
+            CONS32_GFX2_SLOT(i)[3] = 0;
+        }
+        g2_guard_end(enabled);
+    }
+    return status;
 }
 
-bool g2_raw_names(uint32_t vram, uint32_t bytes)
-{
-    if (!g2_state.raw || !named_live ||
-        (!g2_state.free_running && gfx2_published(named_stamp))) {
-        return false;
-    }
-    for (uint32_t slot = 1; slot <= NAMING_SLOTS; slot++) {
-        const RawSurface *s = &named[slot];
-        if ((s->word3 & WORD3_VALID) == 0 || (s->word3 & WORD3_SPACE_ROLE) != 0) {
-            continue;
-        }
-        uint32_t end = extent_end(s);
-        if (s->base < vram + bytes && (end == 0 || end > vram)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/* The list bank zeroed, so an unwritten list is END, a guarded span for each 16 words. */
+/* The list bank zeroed, so an unwritten list is END, a guarded span for each 16 words, and
+ * surface slots 3 to 31 withdrawn. */
 Cons32DeviceStatus g2_raw_begin(void)
 {
     static const uint32_t zero[RUN_WORDS] = {0};
@@ -92,8 +65,10 @@ Cons32DeviceStatus g2_raw_begin(void)
         status = g2_copy_words(CONS32_GFX2_LIST + first, zero, RUN_WORDS);
     }
     if (status == CONS32_DEVICE_OK) {
-        memset(written, 0, sizeof(written));
-        named_live = false;
+        status = surfaces_withdraw();
+    }
+    if (status == CONS32_DEVICE_OK) {
+        g2_raw_named_reset();
         g2_state.raw = true;
     }
     return status;
@@ -125,9 +100,8 @@ Cons32DeviceStatus g2_raw_slot(uint32_t slot, const uint32_t *words)
         return CONS32_DEVICE_INVALID;
     }
     status = g2_copy_words(CONS32_GFX2_SLOT(slot), words, CONS32_GFX2_SLOT_WORDS);
-    if (status == CONS32_DEVICE_OK && slot <= NAMING_SLOTS) {
-        RawSurface s = {words[0], words[1], words[2], words[3]};
-        written[slot] = s;
+    if (status == CONS32_DEVICE_OK) {
+        g2_raw_named_write(slot, words);
     }
     return status;
 }
@@ -212,15 +186,13 @@ static Cons32DeviceStatus commit_settle(uint32_t flags, bool was_free, bool slee
     }
 }
 
-/* An accepted commit is the session's newest fence, and its surfaces are the list in force's. */
-static void committed(uint32_t stamp)
+/* An accepted commit is the session's newest fence, and its surfaces the newest named set. */
+static void committed(uint32_t stamp, uint32_t flags)
 {
     gfx2_fences_note();
     gfx2_state.prior = gfx2_state.issued;
     gfx2_state.issued = stamp;
-    memcpy(named, written, sizeof(named));
-    named_stamp = stamp;
-    named_live = true;
+    g2_raw_named_commit(stamp, (flags & CONS32_G2_RAW_REPEAT) != 0);
 }
 
 /* The session's last commit must have started first, as for a part, so no list is replaced
@@ -252,7 +224,7 @@ Cons32DeviceStatus g2_raw_commit(uint32_t flags, uint32_t *fence)
     uint32_t stamp = gfx2_state.commit_seq;
     status = commit_settle(flags, was_free, sleeps);
     if (status == CONS32_DEVICE_OK) {
-        committed(stamp);
+        committed(stamp, flags);
         *fence = stamp;
     }
     return status;
@@ -353,7 +325,6 @@ Cons32DeviceStatus g2_raw_end(void)
             CONS32_GFX2_SLOT(slot)[3] = 0;
         }
         g2_state.raw = false;
-        named_live = false;
     }
     g2_guard_end(enabled);
     if (status == CONS32_DEVICE_OK) {

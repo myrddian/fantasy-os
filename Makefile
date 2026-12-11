@@ -693,11 +693,15 @@ build/libg2-assets: tests/integration/kernel/libg2/assets.c tests/integration/ke
 	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
 	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
 
-build/libg2-raw: tests/integration/kernel/libg2/raw.c tests/integration/kernel/libg2/probe.h \
-                 tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
-                 $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
-	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
-	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
+LIBG2_RAW_SOURCES = tests/integration/kernel/libg2/raw.c tests/integration/kernel/libg2/raw_named.c
+
+build/libg2-raw.o: $(LIBG2_RAW_SOURCES) tests/integration/kernel/libg2/probe.h \
+                  tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME) \
+                  build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(LIBG2_RAW_SOURCES)
+
+build/libg2-raw: build/libg2-raw.o build/libg2-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-raw.o build/libg2-core.o
 
 build/libg2-both: tests/integration/kernel/libg2/both.c build/libgfx.o build/libg2.o build/libc.o \
                   $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld

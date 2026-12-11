@@ -150,10 +150,18 @@ void g2_assets_lose(void);
  * which g2_asset_free asks, compares starts only. Later commands (the draw list, the atlas) must
  * keep it so; a surface at an offset inside an asset would not hold the free. */
 
-/* raw.c: whether the raw list in force names VRAM in [vram, vram + bytes): a VRAM surface without
- * a display role in slots 1 to 31 (the slots a set's upload locks take, upload ruling U2) whose
- * extent overlaps it, while that list runs freely or its frame is unpublished. */
+/* raw_named.c: whether a raw list that may still touch memory names VRAM in [vram, vram + bytes):
+ * a VRAM surface without a display role in slots 1 to 31 (the slots a set's upload locks take,
+ * upload ruling U2) whose extent overlaps it. The newest accepted list counts while it runs
+ * freely or its frame is unpublished, the one it replaced while its frame is unpublished or, if it
+ * ran freely, until the newest has started. g2_raw_named_reset forgets both and what the program
+ * wrote; g2_raw_named_write records a slot the program wrote; g2_raw_named_commit makes what was
+ * written the newest set. */
+#define G2_RAW_NAMING_SLOTS 31u
 bool g2_raw_names(uint32_t vram, uint32_t bytes);
+void g2_raw_named_reset(void);
+void g2_raw_named_write(uint32_t slot, const uint32_t *words);
+void g2_raw_named_commit(uint32_t stamp, bool repeat);
 
 #endif
 

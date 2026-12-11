@@ -582,8 +582,10 @@ device does, at COMMIT.
 
 **The calls in detail.**
 
-- `g2_raw_begin` zeroes the list bank, so an unwritten list is `END`. Descriptor slots keep what
-  they held. It returns BUSY in raw mode, while the scene is leased, and with interrupts off
+- `g2_raw_begin` zeroes the list bank, so an unwritten list is `END`. It withdraws surface
+  slots 3 to 31 (word 3 zero), since the device's upload locks take every valid surface there
+  and an owner part or an earlier session may have left one; the other slots keep what they
+  held. It returns BUSY in raw mode, while the scene is leased, and with interrupts off
   while the last frame is unpublished.
 - `g2_raw_words` returns INVALID for a range past word 1,023, and `g2_raw_slot` for slots 0 and
   255. Each slot, and each run of at most 16 list words, is one guarded span.
@@ -592,7 +594,7 @@ device does, at COMMIT.
   flip bits from the flags, writes STOP and ONCE and COMMIT; another commit's open copy window is
   BUSY there. On the observed PENDING it writes GFX_CONTROL 0 for `RAW_REPEAT` and ONCE
   otherwise. A refused commit writes GFX_CONTROL 0 again when a free-running list was in force,
-  so that list keeps running, and leaves `*fence` unwritten: only an accepted commit is a fence.
+  so that list resumes (STOP was set during the copy window, so it may skip one restart), and leaves `*fence` unwritten: only an accepted commit is a fence.
   The fence pointer is required. With interrupts off the call polls its own copy window, which
   is `BANK_COPY_EDGES` long, and is BUSY where it would wait for the last commit's start.
 - `g2_raw_result` reads COMMIT_RESULT (the code and the word index) and COMMIT_COST, which a
@@ -605,8 +607,10 @@ device does, at COMMIT.
   publication. It is BUSY with interrupts off.
 - Outside raw mode the raw calls other than `g2_raw_begin` return INVALID.
 - **What a raw list names**, for `g2_asset_free`: a VRAM surface with VALID set and no display
-  role in slots 1 to 31 of the list in force whose extent overlaps the asset, while that list
-  runs freely or its frame is unpublished. These are the slots whose surfaces the device's
+  role in slots 1 to 31 whose extent overlaps the asset, in either of two lists: the newest
+  accepted one, while it runs freely or its frame is unpublished, and the one it replaced, while
+  its own frame is unpublished or, if it ran freely, until the newest has started (it stays in
+  force until then). These are the slots whose surfaces the device's
   upload locks take ([upload ruling U2](../devices/mmio-v14-upload.md#rulings)).
 - **Before kernel ABI v9** ([plan ruling N6](#before-kernel-abi-v9)), ownership is read from
   GFX_CONTROL. A free-running list has ONCE clear, so while one runs the session's mark is STOP

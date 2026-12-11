@@ -38,7 +38,7 @@
 
 static uint8_t image[64];
 
-static uint32_t vram_of(uint32_t asset)
+uint32_t probe_vram_of(uint32_t asset)
 {
     Cons32G2Asset info;
 
@@ -46,8 +46,8 @@ static uint32_t vram_of(uint32_t asset)
 }
 
 /* Descriptor slot `slot` as a surface. */
-static Cons32DeviceStatus surface(uint32_t slot, uint32_t base, uint32_t width, uint32_t height,
-                                  uint32_t word3)
+Cons32DeviceStatus probe_raw_surface(uint32_t slot, uint32_t base, uint32_t width,
+                                     uint32_t height, uint32_t word3)
 {
     uint32_t words[16];
 
@@ -60,8 +60,8 @@ static Cons32DeviceStatus surface(uint32_t slot, uint32_t base, uint32_t width, 
 }
 
 /* Descriptor slot `slot` as a fill of `target` from (0, 0). */
-static Cons32DeviceStatus fill(uint32_t slot, uint32_t target, uint32_t width, uint32_t height,
-                               uint32_t color)
+Cons32DeviceStatus probe_raw_fill(uint32_t slot, uint32_t target, uint32_t width,
+                                  uint32_t height, uint32_t color)
 {
     uint32_t words[16];
 
@@ -73,7 +73,7 @@ static Cons32DeviceStatus fill(uint32_t slot, uint32_t target, uint32_t width, u
 }
 
 /* A list of the fills in `slots`, closed by END. */
-static Cons32DeviceStatus list_of(const uint32_t *slots, uint32_t count)
+Cons32DeviceStatus probe_raw_list(const uint32_t *slots, uint32_t count)
 {
     uint32_t words[4] = {0, 0, 0, 0};
 
@@ -107,9 +107,9 @@ static int32_t raw_once(void)
     CHECK(g2_raw_words(FOREVER, words, 2u) == CONS32_DEVICE_INVALID);
     CHECK(g2_raw_slot(0, words) == CONS32_DEVICE_INVALID);
     CHECK(g2_raw_slot(255u, words) == CONS32_DEVICE_INVALID);
-    OK(surface(SLOT_RASTER, 0, 1024u, 768u, RASTER_BACK));
-    OK(fill(40u, SLOT_RASTER, 16u, 16u, MARK));
-    OK(list_of(once, 1u));
+    OK(probe_raw_surface(SLOT_RASTER, 0, 1024u, 768u, RASTER_BACK));
+    OK(probe_raw_fill(40u, SLOT_RASTER, 16u, 16u, MARK));
+    OK(probe_raw_list(once, 1u));
     uint32_t started = *FRAME_STARTED;
     OK(g2_raw_commit(CONS32_G2_RAW_FLIP_RASTER, &fence));
     CHECK(fence == *COMMIT_SEQ && span_closed());
@@ -166,9 +166,9 @@ static int32_t raw_repeat(void)
 
     OK(g2_asset_alloc(4096, 0, &named));
     OK(g2_asset_alloc(4096, CONS32_G2_ASSET_PAGE, &spare));
-    OK(surface(SLOT_ASSET, vram_of(named), 64u, 64u, SURFACE_8BPP));
-    OK(fill(41u, SLOT_ASSET, 4u, 4u, 9u));
-    OK(list_of(repeat, 1u));
+    OK(probe_raw_surface(SLOT_ASSET, probe_vram_of(named), 64u, 64u, SURFACE_8BPP));
+    OK(probe_raw_fill(41u, SLOT_ASSET, 4u, 4u, 9u));
+    OK(probe_raw_list(repeat, 1u));
     OK(g2_raw_commit(CONS32_G2_RAW_REPEAT, &fence));
     CHECK((*GFX_CONTROL & 3u) == 0);
     OK(g2_raw_result(&code, &index, &cost));
@@ -201,8 +201,8 @@ static int32_t upload_bounds(void)
 
     OK(g2_asset_alloc(4096, CONS32_G2_ASSET_PAGE, &named));
     OK(g2_asset_alloc(4096, CONS32_G2_ASSET_PAGE, &other));
-    OK(surface(SLOT_ASSET, vram_of(named), 64u, 64u, SURFACE_8BPP));
-    OK(list_of(locking, 1u));
+    OK(probe_raw_surface(SLOT_ASSET, probe_vram_of(named), 64u, 64u, SURFACE_8BPP));
+    OK(probe_raw_list(locking, 1u));
     *GFX_CONTROL = 3u;
     *COMMIT_REG = 1u;
     while (COMMIT_STATE() == VALIDATING) {
@@ -217,7 +217,7 @@ static int32_t upload_bounds(void)
         WaitFrame();
     }
 
-    *UPLOAD_DEST = vram_of(other);
+    *UPLOAD_DEST = probe_vram_of(other);
     *UPLOAD_LENGTH = 4u;
     *UPLOAD_CONTROL = 1u;
     CHECK((*UPLOAD_STATUS & 3u) == 1u);
@@ -237,10 +237,10 @@ static int32_t raw_irq_off(void)
     static const uint32_t big[2] = {42u, 43u};
     uint32_t fence = 0, other = 7u;
 
-    OK(fill(42u, SLOT_RASTER, 1024u, 768u, 0));
-    OK(fill(43u, SLOT_RASTER, 1024u, 128u, 0));
-    OK(fill(44u, SLOT_RASTER, 4u, 4u, 0));
-    OK(list_of(small, 1u));
+    OK(probe_raw_fill(42u, SLOT_RASTER, 1024u, 768u, 0));
+    OK(probe_raw_fill(43u, SLOT_RASTER, 1024u, 128u, 0));
+    OK(probe_raw_fill(44u, SLOT_RASTER, 4u, 4u, 0));
+    OK(probe_raw_list(small, 1u));
     __builtin_di();
     Cons32DeviceStatus quiet = g2_raw_commit(0, &fence);
     __builtin_ei();
@@ -255,7 +255,7 @@ static int32_t raw_irq_off(void)
     __builtin_ei();
     CHECK(window == CONS32_DEVICE_BUSY && *COMMIT_SEQ == sequence && other == 7u);
 
-    OK(list_of(big, 2u));
+    OK(probe_raw_list(big, 2u));
     OK(g2_raw_commit(0, &fence));
     OK(g2_frame_wait(fence, CONS32_G2_STARTED, FOREVER));
     __builtin_di();
@@ -287,7 +287,7 @@ static int32_t raw_gates(void)
     OK(g2_asset_alloc(64, 0, &asset));
     OK(g2_asset_upload(asset, 0, image, 64, &done));
     OK(g2_asset_free(asset));
-    OK(surface(20u, 0x800000u, 64u, 64u, SURFACE_8BPP));
+    OK(probe_raw_surface(20u, 0x800000u, 64u, 64u, SURFACE_8BPP));
 
     OK(g2_raw_end());
     CHECK(LIST[0] == FENCE && LIST[1] == JUMP_512 && LIST[1023] == 0);
@@ -308,7 +308,8 @@ static int32_t raw_gates(void)
 
 int32_t main(int argc, char **argv)
 {
-    static int32_t (*const tests[])(void) = {raw_once, raw_repeat, upload_bounds, raw_irq_off,
+    static int32_t (*const tests[])(void) = {probe_raw_begin_withdraws, raw_once, raw_repeat,
+                                             probe_raw_prior, upload_bounds, raw_irq_off,
                                              raw_gates};
     int32_t result = 0;
     uint32_t test = 0;

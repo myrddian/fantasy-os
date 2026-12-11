@@ -67,6 +67,17 @@ int32_t probe_display_is(const uint32_t *expected);
 int32_t probe_v1(void);
 /* display_copper.c: copper_latch, in an open 1024 session. */
 int32_t probe_copper(void);
+/* raw.c: an asset's VRAM address (0 for none); in raw mode, slot `slot` as a surface, slot `slot`
+ * as a fill of surface slot `target` from (0, 0), and list words 0 on as fills of `slots` (at
+ * most 3) closed by END. raw_named.c: begin_withdraws and raw_prior. */
+uint32_t probe_vram_of(uint32_t asset);
+Cons32DeviceStatus probe_raw_surface(uint32_t slot, uint32_t base, uint32_t width,
+                                     uint32_t height, uint32_t word3);
+Cons32DeviceStatus probe_raw_fill(uint32_t slot, uint32_t target, uint32_t width,
+                                  uint32_t height, uint32_t color);
+Cons32DeviceStatus probe_raw_list(const uint32_t *slots, uint32_t count);
+int32_t probe_raw_begin_withdraws(void);
+int32_t probe_raw_prior(void);
 
 #endif
 

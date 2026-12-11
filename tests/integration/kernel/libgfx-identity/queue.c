@@ -6,12 +6,13 @@
 
 #include "identity.h"
 
-/* identity_queue and queue_limits (Graphics V2 Stage 7, Task 7), four checkpoints in a buffered
- * 1024 session: a queue of nine mixed entries submitted at once; the GUI's pattern, a queue
- * submitted for the vertical blank and then a present; a queue of 256 fills, which the V2 driver
- * spreads over two frames (ruling L6); and a long queue for the vertical blank with drawing and
- * a second queue behind it. The V1 Blitter runs the descriptors; the V2 driver
- * records transfers. No call here waits with BlitWait, which a V2 machine cannot serve. */
+/* identity_queue and queue_limits (Graphics V2 Stage 7, Tasks 7 and 8), five checkpoints in a
+ * buffered 1024 session: a queue of nine mixed entries submitted at once; the GUI's pattern, a
+ * queue submitted for the vertical blank and then a present; a queue of 256 fills, which the V2
+ * driver spreads over two frames (ruling L6); a long queue for the vertical blank with drawing
+ * and a second queue behind it; and a scene submitted while a queue waits. The V1 Blitter runs
+ * the descriptors; the V2 driver records transfers. No call here waits with BlitWait, which a
+ * V2 machine cannot serve. */
 
 #define TILE 16u
 #define V2_FRAME_PUBLISHED ((const __device uint32_t *)0xF005C324u)
@@ -173,6 +174,52 @@ static int32_t order(void)
     return 0;
 }
 
+/* Checkpoint 5: a scene submitted while a queue waits for the vertical blank. The V1 submit is
+ * busy until the Blitter has run the queue. Under the V2 driver the queue's entries are in the
+ * batch, and the scene joins it: the drawing, the queue and the scene are one commit and one
+ * frame. The scene shows in a window, through the backdrop's colour. */
+static int32_t with_scene(void)
+{
+    static const uint32_t art[2][8] = {{0x12300321u, 0x45600654u, 0x789AA987u, 0xBCDEEDCBu,
+                                        0xBCDEEDCBu, 0x789AA987u, 0x45600654u, 0x12300321u},
+                                       {0x0F0F0F0Fu, 0xF0F0F0F0u, 0x0F0F0F0Fu, 0xF0F0F0F0u,
+                                        0x0F0F0F0Fu, 0xF0F0F0F0u, 0x0F0F0F0Fu, 0xF0F0F0F0u}};
+    static uint16_t cells[32u * 32u];
+    Cons32GfxBackground ground = {CONS32_BG_CTRL(1, 1, 0, 0, 0, 0, 0), 5, 9,
+                                  {65536, 0, 0, 65536}, 0, 0};
+    Cons32GfxComposition window = {1, 300, 200, {320, 220, 400, 300}, 0x21};
+    Cons32DeviceStatus status = CONS32_DEVICE_BUSY;
+    uint32_t fence = 0;
+    int32_t v2 = v2_driver();
+
+    for (uint32_t i = 0; i < 32u * 32u; i++) {
+        cells[i] = (uint16_t)((i / 3u) & 1u) | (uint16_t)((i & 7u) << 12);
+    }
+    OK(gfx_tile_upload(0, (const uint8_t *)art, sizeof(art)));
+    OK(gfx_map_upload(0, 0, cells, sizeof(cells)));
+    OK(gfx_scene_size(640, 480, 0x35));
+    OK(gfx_scene_background(0, &ground));
+    OK(gfx_scene_compose(&window));
+
+    OK(backdrop(0x21));
+    uint32_t seq = v2 ? *V2_COMMIT_SEQ : 0;
+    OK(gfx_queue_begin());
+    for (int32_t i = 0; i < 40; i++) {
+        Cons32GfxBlit fill = fill_at(310 + 9 * i, 210 + 7 * i, 30, 6, 0xD0u + (uint32_t)(i & 15));
+        OK(gfx_queue_add(&fill, CONS32_GFX_QUEUE_FILL));
+    }
+    OK(gfx_queue_submit(CONS32_GFX_AT_VBLANK));
+    for (uint32_t i = 0; i < 600u && status == CONS32_DEVICE_BUSY; i++) {
+        status = gfx_scene_submit(&fence);
+        if (status == CONS32_DEVICE_BUSY) {
+            OK(gfx_wait_frame(NULL));
+        }
+    }
+    CHECK(status == CONS32_DEVICE_OK && (!v2 || *V2_COMMIT_SEQ == seq + 1u));
+    OK(gfx_scene_wait(fence));
+    return identity_show(5);
+}
+
 /* The statuses that both drivers give outside an open queue and for a bad entry. */
 static int32_t refusals(void)
 {
@@ -217,6 +264,7 @@ static int32_t session(void)
     PART(at_vblank());
     PART(long_queue());
     PART(order());
+    PART(with_scene());
     OK(gfx_close());
     return 0;
 }

@@ -76,6 +76,11 @@ through a per-selection layout table, so one implementation serves both devices.
   *Owner, 2026-12-11:* leaning towards a Copper that sits at the VRAM end on the final render
   target, without PP functionality. To settle: how it differs from the kept Display Copper, which
   already applies per-row effects to the final picture at composition without changing pixels.
+- **(d) A V2-native retained command-list API (owner follow-up, 2026-12-11, not scheduled).** The
+  program keeps a list of raster commands, for example a linked list, and submits it again each
+  frame. Typed text is one text command whose glyph count grows, and each frame rasters it whole
+  or not at all, which is consistent with LIBGFX ruling G16. It is likely a builder library over
+  list mode (Stage 7 Task 12) or over the batch. It needs a brainstorm and an ADR, after Stage 7.
 
 ---
 

@@ -70,13 +70,16 @@
 
 /* An entry the V2 driver does not have yet refuses before a V1 engine or address is reached
  * (ruling L12 extended to each call). The task that ports a call replaces its refusal: the scene
- * calls still have theirs. */
+ * Copper's calls still have theirs. */
 #define GFX2_UNPORTED CONS32_DEVICE_FAULT_UNAVAILABLE
 
 /* Sequence numbers wrap: a has reached b when (a - b) mod 2^32 is below 2^31. */
 #define GFX2_REACHED(a, b) ((uint32_t)((a) - (b)) < 0x80000000u)
 
-enum { GFX2_PART_OWNER, GFX2_PART_SCENE };
+/* The parts of a commit. GFX2_PART_BOTH arms the owner part and the scene part in one span, for
+ * a scene that joins the batch's frame: its flip argument has the raster flip in bit 0 and the
+ * scene flip in bit 1. */
+enum { GFX2_PART_OWNER, GFX2_PART_SCENE, GFX2_PART_BOTH };
 
 /* The session's side of the working set. Stamps and fences are COMMIT_SEQ values. */
 typedef struct {
@@ -192,6 +195,13 @@ Cons32DeviceStatus gfx2_flush(uint32_t flags, uint32_t *fence);
 Cons32DeviceStatus gfx2_flush_step(uint32_t flags, uint32_t *fence);
 Cons32DeviceStatus gfx2_flush_full(bool sleeps);
 void gfx2_batch_reset(void);
+/* For the scene (v2_scene.c): the transfers the open batch holds, 0 with none open;
+ * gfx2_batch_commit, which closes the owner part and commits `part`, GFX2_PART_OWNER or
+ * GFX2_PART_BOTH, as a flush does; and gfx2_batch_close, after a commit of the scene part alone,
+ * so that the next batch waits for that frame to start. */
+uint32_t gfx2_batch_count(void);
+Cons32DeviceStatus gfx2_batch_commit(uint32_t part, uint32_t flip, bool step, uint32_t *stamp);
+void gfx2_batch_close(void);
 /* v2_cost.c: the two figures above, and a descriptor's signed 16-bit field. */
 int32_t gfx2_signed_half(uint32_t value);
 uint32_t gfx2_cost(const Gfx2Transfer *transfer);
@@ -300,6 +310,8 @@ uint32_t gfx2_heap_bytes(void);
 Cons32DeviceStatus gfx2_bitmap_idle(uint32_t base);
 Cons32DeviceStatus gfx2_bitmap_upload(const uint8_t *bytes);
 Cons32DeviceStatus gfx2_bitmap_upload_step(const uint8_t *slice);
+
+#include "v2_scene.h"
 
 #endif
 

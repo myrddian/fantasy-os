@@ -99,8 +99,8 @@ static Cons32DeviceStatus await(uint32_t stamp, uint32_t event)
 /* The display the session shows and the working set it draws through: RASTER and the
  * presentation controls as the V1 open leaves them, the frame descriptor naming the mode's raster
  * pair, and the two raster surfaces. Earlier sessions' surfaces are withdrawn: the owner's, and
- * the scene's when no lessee holds them. The five programs of slots 160 to 164 are written here
- * once the scene builder has them. The caller holds interrupts off. */
+ * the scene's when no lessee holds them, with the five programs of slots 160 to 164 written for
+ * the session's scenes. The caller holds interrupts off. */
 static void bind_display(uint32_t mode)
 {
     bool high = mode == CONS32_GFX_BUFFERED_1024 || mode == CONS32_GFX_DIRECT_1024;
@@ -126,6 +126,9 @@ static void bind_display(uint32_t mode)
     gfx2_slot_write(GFX2_SLOT_RASTER, surface);
     surface[3] = GFX2_SURFACE_WORD3(GFX2_FORMAT_8BPP, GFX2_ROLE_RASTER_FRONT);
     gfx2_slot_write(GFX2_SLOT_RASTER_FRONT, surface);
+    if (SceneLessee() == 0) {
+        gfx2_programs_write();
+    }
 }
 
 static void session_opened(void)
@@ -154,6 +157,7 @@ Cons32DeviceStatus gfx2_open(uint32_t mode)
     gfx2_batch_reset();
     gfx2_stage_reset();
     gfx2_queue_reset();
+    gfx2_scene_reset();
     gfx2_sync_reset();
     gfx_state.job.index = mode;
     return gfx_waiting(CONS32_GFX_WAIT_NONE);
@@ -225,6 +229,7 @@ static Cons32DeviceStatus close_step(GfxJob *job)
 
     release();
     gfx2_queue_reset();
+    gfx2_scene_reset();
     memset(gfx_state.bitmaps, 0, sizeof(gfx_state.bitmaps));
     gfx_atlas_reset();
     gfx_state.opened = false;

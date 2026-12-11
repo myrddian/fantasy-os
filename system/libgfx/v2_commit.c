@@ -14,7 +14,7 @@
 /* Whose a part is: the scene part is the scene holder's, and the owner part never a lessee's. */
 static Cons32DeviceStatus part_owned(uint32_t part)
 {
-    if (part == GFX2_PART_SCENE) {
+    if (part == GFX2_PART_SCENE || (part == GFX2_PART_BOTH && !gfx_state.scene)) {
         return gfx_scene_owned();
     }
     return gfx_state.scene ? CONS32_GFX_REFUSED : CONS32_DEVICE_OK;
@@ -64,7 +64,12 @@ Cons32DeviceStatus gfx2_commit_start(uint32_t part, uint32_t flip, uint32_t *sta
     }
     if (status == CONS32_DEVICE_OK) {
         disarm_started();
-        *stamp = arm(part, flip);
+        if (part == GFX2_PART_BOTH) {
+            (void)arm(GFX2_PART_OWNER, flip & 1u);
+            *stamp = arm(GFX2_PART_SCENE, flip >> 1);
+        } else {
+            *stamp = arm(part, flip);
+        }
         *CONS32_GFX2_CONTROL = CONS32_GFX2_STOP | CONS32_GFX2_ONCE;
         *CONS32_GFX2_COMMIT = 1;
 
@@ -99,7 +104,12 @@ Cons32DeviceStatus gfx2_commit_settle(void)
             *CONS32_GFX2_CONTROL = CONS32_GFX2_ONCE;
         } else if (state == CONS32_GFX2_COMMIT_REFUSED &&
                    *CONS32_GFX2_COMMIT_SEQ == gfx2_state.commit_seq) {
-            gfx2_gate_disarm(gfx2_state.part);
+            if (gfx2_state.part != GFX2_PART_SCENE) {
+                gfx2_gate_disarm(GFX2_PART_OWNER);
+            }
+            if (gfx2_state.part != GFX2_PART_OWNER) {
+                gfx2_gate_disarm(GFX2_PART_SCENE);
+            }
             status = CONS32_DEVICE_IO;
         }
         gfx2_state.settling = false;

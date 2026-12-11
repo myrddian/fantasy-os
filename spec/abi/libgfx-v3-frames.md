@@ -97,6 +97,21 @@ pre-pass follows control flow, so a disarmed part is never decoded and may be ha
   it also uses slots 32 to 191 for transfers: 223 a frame instead of 63. It takes slots 192 to
   254 first. A batch that reaches slots 160 to 165 overwrites the programs and the uniform
   block, which the driver writes again before its next scene.
+- **Scene surfaces** have fixed slots (*ruling F14*):
+
+  | Slot | Surface | Space |
+  | ---: | --- | --- |
+  | 16 | The scene back page: display role 2, stride 640 | VRAM |
+  | 17, 18, 19 | The tile store, the map store and scene staging, each as rows of 256 bytes | VRAM |
+  | 20, 21 | Input TRAM and map RAM as rows of 256 bytes: the destinations of `LOAD` | TRAM |
+  | 22, 23 | BG0's and BG1's resident tile block, 4 bpp, 128 pixels by 512 rows | Input TRAM |
+  | 24 | The sprites' tiles: the first 262,144 bytes of input TRAM, 4 bpp | Input TRAM |
+  | 25, 26 | BG0's and BG1's resident map, `2 × mw` bytes by `mh` rows | Map RAM |
+  | 27–29 | The row tables | Input TRAM |
+
+  Slots 17 to 19 are valid only in a set whose scene part copies from them. A scene that loads
+  nothing leaves them invalid, and the owner's next batch clears them when it takes the owner
+  part, so a frame locks a store against uploads only when it reads the store.
 - **The gate record** is never named by a command. Word 0 is 1 while the owner part is armed and
   word 1 its *stamp*. Words 2 and 3 are the same for the scene part. The other words are zero. A
   stamp is the COMMIT_SEQ value of the commit that first carried the armed part.
@@ -164,7 +179,12 @@ drawing, flushing and presenting calls return `CONS32_DEVICE_CONFLICT` (*ruling 
   rows and assets are. A row shorter than its stride is padded with zero bytes inside the stride.
   A map upload that starts or ends on an odd entry sends that entry to scene staging, and a
   `COPY` at the head of the next scene part places its two bytes, since the driver cannot read
-  the neighbouring entry back.
+  the neighbouring entry back. Sixteen entries wait at most, a word each in the first 64 bytes of
+  scene staging (*ruling F16*). An entry written again takes the place of its earlier value, and
+  one that a later upload covers with whole words is dropped. With no place left, the driver
+  commits a frame whose scene part holds only the `COPY`s, without the scene flip, and waits for
+  its publication. An upload to a store forgets what TRAM holds of the range, so the next scene
+  loads it again.
 - **Before a commit** the driver waits for its own uploads to drain, so the device never defers
   one of its frames: a commit span that finds an upload open or draining is left, as one that
   finds the commit state VALIDATING is.
@@ -196,7 +216,16 @@ authority and is emptied at open, when a lease changes hands and after list mode
 
 A sprite run that wraps past tile 8,191 is loaded as two pieces placed end to end, so the
 rewritten base never wraps. Runs that overlap or touch share one resident extent. A sprite whose
-tiles lie inside a resident background block uses the block.
+tiles lie inside a resident background block uses the block, when the block lies in the first
+262,144 bytes of input TRAM.
+
+**Extents are whole rows of 256 bytes** (*ruling F15*), in the store and in TRAM. A need is
+rounded out to them: a sprite's run from the 256-byte row that holds its first tile to the one
+that holds its last, at most seven tiles more at each end. A background's block and each map
+size are whole rows already. One surface over each store and one over each TRAM space, 256 bytes
+wide, then name every extent as a rectangle, and a `LOAD` is `256 × rows`. The driver places what
+sprites sample from the start of input TRAM upwards and the rest from the end of its space
+downwards.
 
 ### The plan
 
@@ -206,7 +235,11 @@ of these that works.
 1. **Resident.** Everything fits in TRAM together. The driver evicts the least recently used
    extents the scene does not need, and issues a `LOAD` for each missing extent before `BANDS`.
    If the loads need more transfer descriptors than slots 166 to 191 give, the driver first runs
-   frames that only load.
+   frames that only load. As built by Stage 7 Task 8, before the streamed plan: when a need has
+   no room beside what is resident, the driver evicts every extent that the scene does not need,
+   and when that leaves no room either, it lays TRAM out anew and loads every need. A scene of
+   more than 48 separate needs, or one that needs more than 26 transfers before its bands, is
+   refused.
 2. **Streamed.** The driver cuts painter's order into the fewest consecutive groups that each
    fit. The band body then holds, for each group, its `LOAD`s and its draws. Every band reloads
    every group, and the output buffer carries the picture from one group to the next.
@@ -232,12 +265,15 @@ The scene part renders the scene record into the scene back page and sets the sc
   from the highest index to the lowest.
 - **Programs** are the five of the
   [V1 equivalence table](../graphics/pixel-processor-v1.md#v1-equivalence). The backdrop program
-  reads its colour from uniform U0 with `LDU`, so a row table can change it.
+  reads its colour from uniform U0 with `LDU`, so a row table can change it. They read binding S0
+  for the sprites' tiles, S1 for a background's map and S2 for its tile block.
 - **Backgrounds.** For each enabled layer the body binds its tileset and map with `SURF`, loads
   SCROLL, LAYER, the matrix and the reference point with `UNIL` from slot 165, and issues one
-  `DRAW` of the whole target. A disabled layer is not drawn.
-- **Sprites.** The driver writes each accepted sprite's 16 words to its slot with the rewritten
-  tile base and issues one `DRAWD`. It selects the plain or affine program with `PROG` only when
+  `DRAW` of the whole target. A disabled layer is not drawn. Slot 165 holds BG0's SCROLL and
+  LAYER in words 0 and 1 and BG1's eight uniforms, U16 to U23, in words 2 to 9.
+- **Sprites.** The driver writes each accepted sprite's words to its slot with the rewritten
+  tile base and issues one `DRAWD`. It writes the words that `DRAWD` reads: 0 to 3 of a plain
+  sprite and 0 to 9 of an affine one. It selects the plain or affine program with `PROG` only when
   the kind changes. Dropped and disabled sprites are not emitted, so the list holds no `SKIPZ`.
 - **The sprite budget** is applied first, by the
   [rule](libgfx-v3.md#the-sprite-budget) of LIBGFX v3.
@@ -350,6 +386,9 @@ the lease inside its commit span, as v2 tests it inside every scene call.
 | F11 | A lost display is ONCE clear in GFX_CONTROL, or a RASTER or MODE that is not the session's |
 | F12 | Raster staging is taken in runs, one a batch, beside the pages of the run whose frame is still in flight |
 | F13 | A batch clears VALID in the surface slots of the batch before it, so a frame locks only what its own batch names |
+| F14 | The scene surfaces have fixed slots, 16 to 29. The three in VRAM are valid only in a set whose scene part copies from them. Task 8 ruling, pending the owner's acknowledgement |
+| F15 | A resident extent is whole rows of 256 bytes, so a sprite's run is rounded out by at most seven tiles at each end. Task 8 ruling, pending the owner's acknowledgement |
+| F16 | At most sixteen odd map entries are staged. One more commits a frame that only places them. Task 8 ruling, pending the owner's acknowledgement |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

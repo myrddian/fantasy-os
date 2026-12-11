@@ -67,6 +67,17 @@ uint32_t gfx2_batch_id(void)
     return batch.open ? batch.id : 0;
 }
 
+uint32_t gfx2_batch_count(void)
+{
+    return batch.open ? batch.count : 0;
+}
+
+void gfx2_batch_close(void)
+{
+    batch.open = false;
+    batch.count = 0;
+}
+
 /* The part of the raster a transfer can draw: its box, moved by its window's origin and kept
  * inside the window. False for a transfer to a bitmap. */
 static bool raster_box(const Gfx2Transfer *t, GfxBox *box)
@@ -154,6 +165,7 @@ static Cons32DeviceStatus batch_take(bool sleeps)
     for (uint32_t i = 0; i < batch.surfaces; i++) {
         CONS32_GFX2_SLOT(GFX2_SLOT_OWNER_SURFACES + i)[3] = 0;
     }
+    gfx2_scene_withdraw();
     batch.open = true;
     batch.id += batch.id == 0xffffffffu ? 2u : 1u;
     batch.count = 0;
@@ -195,26 +207,33 @@ static void flipped(void)
     ++gfx_state.presents;
 }
 
-/* Closes the part and commits it. BUSY changes nothing and the batch stays. Any other result
- * ends the batch: its frame is committed, or the device refused the list and it is discarded. */
-static Cons32DeviceStatus commit(uint32_t flip, bool step, uint32_t *stamp)
+/* Closes the part and commits it, alone or with the scene part, whose flip is bit 1 of `flip`.
+ * BUSY changes nothing and the batch stays. Any other result ends the batch: its frame is
+ * committed, or the device refused the list and it is discarded. */
+Cons32DeviceStatus gfx2_batch_commit(uint32_t part, uint32_t flip, bool step, uint32_t *stamp)
 {
+    bool raster = (flip & 1u) != 0;
+
     CONS32_GFX2_LIST[GFX2_OWNER_FIRST + batch.count] = GFX2_JUMP(GFX2_SCENE_GATE);
-    Cons32DeviceStatus status = step ? gfx2_commit_start(GFX2_PART_OWNER, flip, stamp)
-                                     : gfx2_commit(GFX2_PART_OWNER, flip, stamp);
+    Cons32DeviceStatus status = step ? gfx2_commit_start(part, flip, stamp)
+                                     : gfx2_commit(part, flip, stamp);
     if (status == CONS32_DEVICE_BUSY) {
         return status;
     }
-    batch.open = false;
-    batch.count = 0;
+    gfx2_batch_close();
     if (status == CONS32_DEVICE_OK) {
         flight_note(*stamp);
-        gfx2_sync_flushed(flip != 0);
-        if (flip != 0 && gfx_state.route != 0) {
+        gfx2_sync_flushed(raster);
+        if (raster && gfx_state.route != 0) {
             flipped();
         }
     }
     return status;
+}
+
+static Cons32DeviceStatus commit(uint32_t flip, bool step, uint32_t *stamp)
+{
+    return gfx2_batch_commit(GFX2_PART_OWNER, flip, step, stamp);
 }
 
 /* A buffered session commits when it has drawing or presents. A direct session commits only

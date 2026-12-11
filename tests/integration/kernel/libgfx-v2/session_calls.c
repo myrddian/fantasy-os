@@ -44,6 +44,8 @@ static int32_t raster_calls(void)
     return 0;
 }
 
+/* The scene calls once each: the scene probe and the identity program test what they do. The
+ * prepared tile upload has no endpoint on this machine (ruling L7). */
 static int32_t scene_calls(void)
 {
     static const uint32_t tile[8] = {0x11111111u};
@@ -52,24 +54,25 @@ static int32_t scene_calls(void)
     Cons32GfxSprite sprite = {0, 0, 0, 0, 0, 1, 1, 0, 0, 0, {0x10000, 0, 0, 0x10000}, {0, 0, 0, 0}};
     uint32_t fence = 0, job = 0;
 
-    UNPORTED(gfx_tile_upload(0, (const uint8_t *)tile, 32));
-    UNPORTED(gfx_map_upload(0, 0, entries, 4));
-    UNPORTED(gfx_scene_size(320, 240, 0));
-    UNPORTED(gfx_scene_background(0, &background));
-    UNPORTED(gfx_scene_sprite(0, &sprite));
-    UNPORTED(gfx_sprites_disable(0, 1));
-    UNPORTED(gfx_scene_submit(&fence));
-    UNPORTED(gfx_scene_poll(0));
-    UNPORTED(gfx_scene_wait(0));
+    OK(gfx_tile_upload(0, (const uint8_t *)tile, 32));
+    OK(gfx_map_upload(0, 0, entries, 4));
+    OK(gfx_scene_size(320, 240, 0));
+    OK(gfx_scene_background(0, &background));
+    OK(gfx_scene_sprite(0, &sprite));
+    OK(gfx_sprites_disable(0, 1));
+    CHECK(gfx_scene_poll(0) == CONS32_DEVICE_CONFLICT);
+    OK(gfx_scene_submit(&fence));
+    CHECK(gfx_scene_poll(fence) == CONS32_DEVICE_PENDING);
+    OK(gfx_scene_wait(fence));
     UNPORTED(gfx_tile_upload_prepare(0, (const uint8_t *)tile, 32, &job));
-    /* The scene Copper is drafted in RAM as under V1; committing it needs the scene builder. */
+    /* The scene Copper is drafted in RAM as under V1; committing it needs the row tables. */
     OK(gfx_copper_begin(CONS32_GFX_COPPER_SCENE));
     OK(gfx_copper_move(4, CONS32_COPPER_BACKDROP, 3));
     UNPORTED(gfx_copper_commit(NULL));
     UNPORTED(gfx_copper_commit_begin());
     UNPORTED(gfx_copper_disable(CONS32_GFX_COPPER_SCENE, NULL));
     UNPORTED(gfx_copper_off_begin(CONS32_GFX_COPPER_SCENE));
-    CHECK(fence == 0 && job == 0);
+    CHECK(job == 0);
     return 0;
 }
 

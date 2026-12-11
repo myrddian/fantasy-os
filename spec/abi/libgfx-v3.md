@@ -196,11 +196,32 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
    `CONS32_DEVICE_BUSY` instead and write nothing. A device refusal part-way returns
    `CONS32_DEVICE_REFUSED` with the earlier chunks written, as the profiled transfers of v1 do.
 8. **Tiles and maps are not CPU memory.** `MOVER` and `MOVEK` to tile RAM through
-   `cons32_block.h`, which [v2 scene sessions](libgfx-v2.md#scene-sessions) allow, are refused by
-   the bus on a V2 machine, whose map has no tile RAM. Programs use `gfx_tile_upload`.
+   `cons32_block.h`, which [v2 scene sessions](libgfx-v2.md#scene-sessions) allow, fail on a V2
+   machine, whose map has no tile RAM. The address is unmapped
+   ([bus memory v9, ruling R1](../bus/memory-v9.md#rulings)), so the access is a bus error, trap
+   reason 12, which ends the program. It is not a flagged device refusal that the program could
+   test for (*ruling G18*). Programs use `gfx_tile_upload`.
 9. **Scene admission.** `gfx_scene_submit` returns `CONS32_DEVICE_BUSY` while a frame is in
    flight or a commit is not yet latched, where V1 tests the renderer and the Blitter. It returns
    `CONS32_DEVICE_NO_SPACE`, drawing nothing, for a scene that cannot be made resident.
+   - **A batch in the scene's slots.** A scene joins the batch's frame while the batch has at most
+     63 transfers. With more, the batch's transfers lie in the slots that the scene's sprites
+     take, so the submit commits the batch, without a flip, and returns `CONS32_DEVICE_BUSY`
+     until that frame is published (*ruling G19*).
+   - **The scene calls are never busy.** `gfx_scene_size`, `gfx_scene_background`,
+     `gfx_scene_sprite` and `gfx_sprites_disable` store into the scene record in RAM, which the
+     submit reads. They return `CONS32_DEVICE_OK` while a scene's frame is in flight, where the
+     V1 driver returns `CONS32_DEVICE_BUSY` until the renderer is idle (*ruling G19*).
+   - **The scene record** is about 6 KiB of the program's heap, taken by the session's first
+     scene call, which returns `CONS32_DEVICE_NO_SPACE` when the heap has no room. It starts as
+     the V1 registers are at reset: 640 × 480, backdrop 0, both layers and every sprite disabled.
+     The V1 registers keep what an earlier session wrote. A program must set what it uses
+     (*ruling G20*).
+   - **A map entry at an odd place.** A `gfx_map_upload` that starts or ends on an odd entry
+     keeps that entry for the next scene's frame, sixteen of them at most. With no place left,
+     the call commits a frame that only places them and waits for its publication, so it may
+     take two vertical blanks, and with interrupts off it returns `CONS32_DEVICE_BUSY`
+     (*ruling G21*).
 10. **A scene and a present are separate frames** unless the present is recorded before the
     submit. V1 shows both on one blank only when the scene is ready by then, so neither device
     promises it.
@@ -501,7 +522,7 @@ LIBGFX first, or run on the V1 selection only until the cut-over.
 | G4 | One raster pair per size, shared by direct and buffered sessions. Raster contents do not carry between sessions |
 | G5 | Residency is automatic. A scene streams when it does not fit and returns `CONS32_DEVICE_NO_SPACE` when one group cannot fit. Backgrounds are resident by whole tile block and whole map |
 | G6 | Uploads go in chunks of at most 1,024 bytes with interrupts off. Busy is waited on. A lock that cannot clear is `CONS32_GFX_REFUSED` |
-| G7 | `gfx_present` returns at publication, as under V1. `gfx_flush` and `gfx_frame_wait` are the non-blocking pair: neither waits for a publication it was not asked for. `gfx_flush` does wait for the frame before it to start when it has a flip to commit, and, with entries of a spread queue left, until they are in a batch (ruling G17). The second is pending the owner's acknowledgement, with G17 and plan ruling L6 |
+| G7 | `gfx_present` returns at publication, as under V1. `gfx_flush` and `gfx_frame_wait` are the non-blocking pair: neither waits for a publication it was not asked for. `gfx_flush` does wait for the frame before it to start when it has a flip to commit, and, with entries of a spread queue left, until they are in a batch (ruling G17). The second was accepted by the owner 2026-12-11, with G17 and plan ruling L6 |
 | G8 | Text is one uploaded 1-bit image and one `EXPAND` per call, with a RAM font cache that keeps v2's reload rule |
 | G9 | The new portable calls are `gfx_caps`, `gfx_flush`, `gfx_frame_wait` and `gfx_frame_status`. Assets and raw lists are optional, V2-only, and return `CONS32_DEVICE_FAULT_UNAVAILABLE` under V1 |
 | G10 | The sprite budget is applied by the V2 driver at submit and reported through `gfx_frame_status` |
@@ -511,7 +532,11 @@ LIBGFX first, or run on the V1 selection only until the cut-over.
 | G14 | A drawing call records all its transfers in one batch or none. With interrupts off `gfx_buffered_bands` reserves every span first and is busy, recording nothing, when they do not fit, and so does a line that the driver steps, through `gfx_line` and through `gfx_line_begin` alike: it counts its runs first and never polls, and `gfx_line_begin` then returns `CONS32_DEVICE_BUSY` where ruling G13 would have it pending (owner, 2026-12-11). The V2 hardware does not guarantee when a frame finishes, so with interrupts off a call that cannot be recorded whole is busy and does not promise to complete later. With interrupts on, a stepped line resumes where a full batch stopped it, and the bands are recorded span by span |
 | G15 | An upload to a locked destination is tried again after each vertical blank, not only once the frame in flight is published: a lock held by the set before the pending one ends when the pending frame starts |
 | G16 | Text is whole or absent. The step form packs a glyph a step and records the string with the last one, so a cancelled text operation draws nothing, and a step that cannot record stays pending instead of ending busy. The owner accepted this on 2026-12-11: on V2 a string, or a glyph raster, is one command operation, so it cannot be partly drawn. Nothing reaches the hardware until COMMIT, and a committed frame cannot be stopped. A `gfx_cancel` before the COMMIT therefore discards the uncommitted work and draws nothing |
-| G17 | A queue submitted with `CONS32_GFX_AT_VBLANK` joins the batch and is drawn by its next flush, not by a frame of its own after it. The identity rule decides this: under LIBGFX the V1 present waits for a waiting queue before it flips, so the entries show with that present. One that fits the batch waits for the program's flush. A queue that a batch cannot hold, with either flag, is spread over frames: the driver has no interrupt (G12), so the later ones are committed from the program's later calls, by a flush, or by `gfx_frame_wait` or `gfx_wait_frame` for the last batch. Pending the owner's acknowledgement |
+| G17 | A queue submitted with `CONS32_GFX_AT_VBLANK` joins the batch and is drawn by its next flush, not by a frame of its own after it. The identity rule decides this: under LIBGFX the V1 present waits for a waiting queue before it flips, so the entries show with that present. One that fits the batch waits for the program's flush. A queue that a batch cannot hold, with either flag, is spread over frames: the driver has no interrupt (G12), so the later ones are committed from the program's later calls, by a flush, or by `gfx_frame_wait` or `gfx_wait_frame` for the last batch. Accepted by the owner 2026-12-11 |
+| G18 | A CPU write to V1's tile RAM or maps on a V2 machine is a bus error that ends the program, as bus memory v9 rules for every retired range. The Stage 7 plan called it a device refusal that a program survives, which the bus specification does not provide. Task 8 ruling, pending the owner's acknowledgement |
+| G19 | `gfx_scene_submit` commits a batch of more than 63 transfers first and is busy until its frame is published. The scene calls that set the record never return `CONS32_DEVICE_BUSY`. Task 8 ruling, pending the owner's acknowledgement |
+| G20 | The scene record is taken from the program's heap by the first scene call of a session and starts at V1's reset values. Task 8 ruling, pending the owner's acknowledgement |
+| G21 | At most sixteen odd map entries wait for the next scene. One more commits a frame that only places them. Task 8 ruling, pending the owner's acknowledgement |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

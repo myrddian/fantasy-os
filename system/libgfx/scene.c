@@ -63,7 +63,7 @@ Cons32DeviceStatus gfx_scene_submit(uint32_t *fence)
         return status;
     }
     if (GFX_V2()) {
-        return GFX2_UNPORTED;
+        return gfx2_scene_submit(fence);
     }
     /* A renderer must not latch assets from a tile copy that can still fail partway. */
     if (GFX_PREPARED_TILES_BUSY) {
@@ -102,7 +102,7 @@ Cons32DeviceStatus gfx_scene_poll(uint32_t fence)
         return status;
     }
     if (GFX_V2()) {
-        return GFX2_UNPORTED;
+        return gfx2_scene_poll(fence);
     }
     if (!fence_live || fence != active_fence) {
         return CONS32_DEVICE_CONFLICT;
@@ -146,7 +146,7 @@ Cons32DeviceStatus gfx_scene_size(uint32_t width, uint32_t height, uint32_t back
         return status;
     }
     if (GFX_V2()) {
-        return GFX2_UNPORTED;
+        return gfx2_scene_size(width, height, backdrop);
     }
     uint32_t enabled = gfx_irq_save();
     status = gfx_scene_guard();

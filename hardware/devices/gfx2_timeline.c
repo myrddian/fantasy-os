@@ -13,9 +13,6 @@
  * memory spans (rulings F5-F9). The cost of an event is the change in cp->cost across one walker
  * step, so this file holds no per-opcode cost of its own (ruling F2). */
 
-/* The bank-set codes of cons32_gfx_read's list banks. */
-enum { SET_WORKING = 8, SET_PENDING = 10, SET_ACTIVE = 12 };
-
 const uint8_t *gfx2_timeline_set(const uint8_t *state, uint32_t set)
 {
     if (!graphics_is_v2(state)) {
@@ -23,14 +20,14 @@ const uint8_t *gfx2_timeline_set(const uint8_t *state, uint32_t set)
     }
     uint32_t commit = gfx2_word(state, GFX2_COMMIT_STATE);
     switch (set) {
-    case SET_WORKING:
+    case GFX2_READ_WORKING_LIST:
         return gfx2_set_const(state, GFX2_WORKING);
-    case SET_PENDING:
+    case GFX2_READ_PENDING_LIST:
         if (commit != GFX2_COMMIT_VALIDATING && commit != GFX2_COMMIT_PENDING) {
             return NULL;
         }
         return gfx2_set_const(state, GFX2_PENDING);
-    case SET_ACTIVE:
+    case GFX2_READ_ACTIVE_LIST:
         return gfx2_set_const(state, GFX2_ACTIVE);
     default:
         return NULL;
@@ -145,7 +142,7 @@ typedef struct {
 } Window;
 
 /* An event as its eight ABI words. The band is the one open before the command ran (ruling F9).
- * Word 7, the detail span count, is level 2's and stays 0 here. */
+ * Word 7 is the event's level-2 span count. */
 static bool window_sink(void *context, const Gfx2TimelineEvent *event)
 {
     Window *window = context;
@@ -162,7 +159,7 @@ static bool window_sink(void *context, const Gfx2TimelineEvent *event)
     words[GFX2_TL_HEADER] = event->header;
     words[GFX2_TL_BAND] = band->open ? band->index : GFX2_TL_NO_BAND;
     words[GFX2_TL_BYTES] = (uint32_t)event->bytes;
-    words[GFX2_TL_SPANS] = 0;
+    words[GFX2_TL_SPANS] = gfx2_timeline_span_count(event);
     return true;
 }
 

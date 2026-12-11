@@ -78,6 +78,21 @@ static inline void timeline_plain(DrawSet *set, const uint32_t *list, uint32_t w
     draw_set_list(set, list, words);
 }
 
+/* FILL, COPY and LINE on two 64 x 64 VRAM surfaces, then END. */
+static inline void timeline_transfer_set(DrawSet *draw)
+{
+    const uint32_t list[] = {FILL << 24 | 33, COPY << 24 | 34, LINE << 24 | 35, 0};
+    timeline_plain(draw, list, 4);
+    draw_set_surface(draw, 1, TARGET_BASE, SIZE(64, 64), 64, SURFACE_VRAM);
+    draw_set_surface(draw, 2, TARGET_BASE + 0x10000, SIZE(64, 64), 64, SURFACE_VRAM);
+    const uint32_t fill[16] = {0, 1, 0, 0, 0, 0, SIZE(64, 64), 0x11};
+    const uint32_t copy[16] = {1, 2, 0, 0, 0, 0, SIZE(64, 64)};
+    const uint32_t line[16] = {0, 2, 0, 0, 0, 0, 0, 9, 0, XY(9, 0)};
+    memcpy(draw->slot[33], fill, sizeof fill);
+    memcpy(draw->slot[34], copy, sizeof copy);
+    memcpy(draw->slot[35], line, sizeof line);
+}
+
 /* A fresh machine holding the set in its working banks. */
 static inline uint8_t *timeline_machine(const DrawSet *set)
 {

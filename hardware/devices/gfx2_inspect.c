@@ -13,20 +13,6 @@
 /* Host inspection of a Graphics V2 array (ABI v22, Inspection). Everything here reads and
  * nothing writes, so a debugger can run between any two edges without altering a replay. */
 
-enum gfx2_space {
-    SPACE_VRAM,
-    SPACE_TRAM_INPUT,
-    SPACE_TRAM_MAP,
-    SPACE_OUTPUT_0,
-    SPACE_OUTPUT_1,
-    SPACE_WORKING_LIST = 8,
-    SPACE_WORKING_DESCRIPTORS,
-    SPACE_PENDING_LIST,
-    SPACE_PENDING_DESCRIPTORS,
-    SPACE_ACTIVE_LIST,
-    SPACE_ACTIVE_DESCRIPTORS,
-};
-
 #define DESCRIPTOR_BYTES UINT32_C(16384)
 
 typedef struct {
@@ -49,25 +35,25 @@ static Space bank_space(const uint8_t *state, enum gfx2_role role, bool descript
 static Space find_space(const uint8_t *state, uint32_t space)
 {
     switch (space) {
-    case SPACE_VRAM:
+    case GFX2_READ_VRAM:
         return (Space){state + gfx2_offset_vram(state), reg_read(state, VRAM_BYTES)};
-    case SPACE_TRAM_INPUT:
+    case GFX2_READ_TRAM_INPUT:
         return (Space){state + gfx2_offset_tram_input(state), reg_read(state, TRAM_INPUT_BYTES)};
-    case SPACE_TRAM_MAP:
+    case GFX2_READ_TRAM_MAP:
         return (Space){state + gfx2_offset_tram_map(state), reg_read(state, TRAM_MAP_BYTES)};
-    case SPACE_OUTPUT_0:
-    case SPACE_OUTPUT_1:
-        return (Space){state + gfx2_offset_tram_output(state, space - SPACE_OUTPUT_0),
+    case GFX2_READ_OUTPUT_0:
+    case GFX2_READ_OUTPUT_1:
+        return (Space){state + gfx2_offset_tram_output(state, space - GFX2_READ_OUTPUT_0),
                        reg_read(state, TRAM_OUTPUT_BYTES)};
-    case SPACE_WORKING_LIST:
-    case SPACE_WORKING_DESCRIPTORS:
-        return bank_space(state, GFX2_WORKING, space == SPACE_WORKING_DESCRIPTORS);
-    case SPACE_PENDING_LIST:
-    case SPACE_PENDING_DESCRIPTORS:
-        return bank_space(state, GFX2_PENDING, space == SPACE_PENDING_DESCRIPTORS);
-    case SPACE_ACTIVE_LIST:
-    case SPACE_ACTIVE_DESCRIPTORS:
-        return bank_space(state, GFX2_ACTIVE, space == SPACE_ACTIVE_DESCRIPTORS);
+    case GFX2_READ_WORKING_LIST:
+    case GFX2_READ_WORKING_DESCRIPTORS:
+        return bank_space(state, GFX2_WORKING, space == GFX2_READ_WORKING_DESCRIPTORS);
+    case GFX2_READ_PENDING_LIST:
+    case GFX2_READ_PENDING_DESCRIPTORS:
+        return bank_space(state, GFX2_PENDING, space == GFX2_READ_PENDING_DESCRIPTORS);
+    case GFX2_READ_ACTIVE_LIST:
+    case GFX2_READ_ACTIVE_DESCRIPTORS:
+        return bank_space(state, GFX2_ACTIVE, space == GFX2_READ_ACTIVE_DESCRIPTORS);
     default:
         return (Space){NULL, 0};
     }

@@ -149,12 +149,21 @@ uint32_t cons32_gfx_frame(const uint8_t *state, uint32_t *words);
  * words per decoded command plus the frame base and the two memory spans, which together sum to
  * the set's frame cost. It returns the event count, writes min(count - first, capacity) events
  * from event first into words (NULL when capacity is 0) and always writes eight summary words. A
- * set that does not validate gives 0 events and its code and index in summary words 0 and 1. */
+ * set that does not validate gives 0 events and its code and index in summary words 0 and 1.
+ * summary must not be NULL. */
 #define CONS32_GFX_TIMELINE_SUMMARY_WORDS UINT32_C(8)
 #define CONS32_GFX_TIMELINE_EVENT_WORDS UINT32_C(8)
 #define CONS32_GFX_TIMELINE_EVENTS_MAX UINT32_C(4099)
 uint32_t cons32_gfx_timeline(const uint8_t *state, uint32_t set, uint32_t first, uint32_t *words,
                              uint32_t capacity, uint32_t *summary);
+/* The detail of one timeline event: spans of four words in quarter edges that tile the event.
+ * It returns the event's span count (0 for an event without detail, an event past the last
+ * command, or a set the timeline refuses) and writes min(count - first, capacity) spans from
+ * span first into words (NULL when capacity is 0). */
+#define CONS32_GFX_TIMELINE_SPAN_WORDS UINT32_C(4)
+#define CONS32_GFX_TIMELINE_SPANS_MAX UINT32_C(263170)
+uint32_t cons32_gfx_timeline_detail(const uint8_t *state, uint32_t set, uint32_t event,
+                                    uint32_t first, uint32_t *words, uint32_t capacity);
 /* Resets the glyph plane: zero registers and map, and the boot font in glyphs 0-255. */
 void cons32_video_glyph_reset(uint8_t *state);
 /* Writes row-major RGB and dimensions. On insufficient capacity, writes nothing. */

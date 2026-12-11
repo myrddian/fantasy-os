@@ -109,6 +109,23 @@ enum gfx2_code {
  * its 4,096-byte list bank followed by its 16,384-byte descriptor bank. */
 enum gfx2_role { GFX2_WORKING, GFX2_PENDING, GFX2_ACTIVE };
 
+/* The space codes of cons32_gfx_read (ABI v22, Inspection). Codes 0-4 are the surface space
+ * codes; each bank set has its list bank at an even code and its descriptor bank after it. The
+ * frame timeline names a set by its list-bank code. */
+enum gfx2_read_space {
+    GFX2_READ_VRAM,
+    GFX2_READ_TRAM_INPUT,
+    GFX2_READ_TRAM_MAP,
+    GFX2_READ_OUTPUT_0,
+    GFX2_READ_OUTPUT_1,
+    GFX2_READ_WORKING_LIST = 8,
+    GFX2_READ_WORKING_DESCRIPTORS,
+    GFX2_READ_PENDING_LIST,
+    GFX2_READ_PENDING_DESCRIPTORS,
+    GFX2_READ_ACTIVE_LIST,
+    GFX2_READ_ACTIVE_DESCRIPTORS
+};
+
 static inline uint32_t gfx2_word(const uint8_t *state, uint32_t word)
 {
     return le_read(state + CONS32_V2_GFX_WORDS_OFFSET + 4 * word);

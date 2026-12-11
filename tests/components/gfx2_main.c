@@ -42,6 +42,8 @@ void test_gfx2_v1_scene(void);
 void test_gfx2_inspect(void);
 void test_gfx2_timeline(void);
 void test_gfx2_timeline_state(void);
+void test_gfx2_timeline_detail(void);
+void test_gfx2_timeline_bound(void);
 
 int main(void)
 {
@@ -81,6 +83,8 @@ int main(void)
     test_gfx2_inspect();
     test_gfx2_timeline();
     test_gfx2_timeline_state();
+    test_gfx2_timeline_detail();
+    test_gfx2_timeline_bound();
     puts("gfx2 tests passed");
     return 0;
 }

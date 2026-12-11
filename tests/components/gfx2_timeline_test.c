@@ -24,7 +24,6 @@ static void assert_event(uint32_t ordinal, uint32_t start, uint32_t duration, ui
     const uint32_t *e = event(ordinal);
     assert(e[EV_START] == start && e[EV_DURATION] == duration && e[EV_KIND] == kind);
     assert(e[EV_INDEX] == index && e[EV_BAND] == band && e[EV_BYTES] == bytes);
-    assert(e[EV_SPANS] == 0);
 }
 
 static void assert_summary(const uint32_t *summary, const uint32_t *expected)
@@ -81,21 +80,6 @@ static void timeline_spec_example(void)
     gfx2_free(state);
 }
 
-/* FILL, COPY and LINE on two 64 x 64 VRAM surfaces, then END. */
-static void transfer_set(DrawSet *draw)
-{
-    const uint32_t list[] = {FILL << 24 | 33, COPY << 24 | 34, LINE << 24 | 35, 0};
-    timeline_plain(draw, list, 4);
-    draw_set_surface(draw, 1, TARGET_BASE, SIZE(64, 64), 64, SURFACE_VRAM);
-    draw_set_surface(draw, 2, TARGET_BASE + 0x10000, SIZE(64, 64), 64, SURFACE_VRAM);
-    const uint32_t fill[16] = {0, 1, 0, 0, 0, 0, SIZE(64, 64), 0x11};
-    const uint32_t copy[16] = {1, 2, 0, 0, 0, 0, SIZE(64, 64)};
-    const uint32_t line[16] = {0, 2, 0, 0, 0, 0, 0, 9, 0, XY(9, 0)};
-    memcpy(draw->slot[33], fill, sizeof fill);
-    memcpy(draw->slot[34], copy, sizeof copy);
-    memcpy(draw->slot[35], line, sizeof line);
-}
-
 /* The working set, then the pending set after COMMIT, then the active set once the frame runs:
  * contiguous each time, ending at COMMIT_COST and then at FRAME_COST. */
 static void sums_case(const DrawSet *draw)
@@ -127,7 +111,7 @@ static void timeline_sums_to_cost(void)
     sums_case(&set);
     timeline_list_e(&set, true);
     sums_case(&set);
-    transfer_set(&set);
+    timeline_transfer_set(&set);
     sums_case(&set);
     const uint32_t loop[] = {TL_LOOP3, 0x02000004, TL_ENDL, 0, FENCE, TL_RET};
     timeline_plain(&set, loop, 6);

@@ -24,6 +24,8 @@ returned address, treating a missing symbol as false.
 
 ## Graphics V2 machines (interim)
 
+[Kernel ABI v9](kernel-v9.md) replaces this section for V2 machines once it is implemented.
+
 A V2 machine ([peripherals v14](../devices/mmio-v14.md#device-selection)) retires the Blitter,
 queue, scene and buffered-raster registers that the graphics calls of
 [kernel v6](kernel-v6.md#lending-the-screen) write. Until a kernel ABI specifies screen lending

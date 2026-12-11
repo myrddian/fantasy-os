@@ -37,13 +37,14 @@ page, and they are always referenced together.
 | `3F0000–3FFFFF` | 65,536 | Scene staging: row tables and unaligned map pieces |
 | `400000–4FFFFF` | 1,048,576 | Raster staging: `gfx_raster_copy` rows and text images |
 | `500000–5FFFFF` | 1,048,576 | Bitmap heap |
-| `600000–7FFFFF` | 2,097,152 | Reserved for the kernel's screen save |
+| `600000–7FFFFF` | 2,097,152 | Unused: the kernel saves nothing ([kernel v9](kernel-v9.md#what-is-not-saved)); its use is decided at the cut-over |
 | `800000` to `VRAM_SIZE − 1` | At least 8 MiB | Asset heap, for LIBG2's [assets](libg2-v1.md#assets); LIBGFX allocates nothing here |
 
 - The tile and map stores hold exactly what V1's tile RAM and maps hold, at the same offsets, so
   `gfx_tile_upload` and `gfx_map_upload` keep their addressing.
 - The stores, the bitmap heap and the raster pages keep their contents between sessions, as V1's
-  graphics memory does. Both staging areas are scratch.
+  graphics memory does, while one program owns the screen. A hold, a return or a resume saves
+  none of them ([kernel v9](kernel-v9.md#what-is-not-saved)). Both staging areas are scratch.
 - **Raster staging** is taken in runs (*ruling F12*). A batch takes its extents, each a multiple
   of 4 bytes, from one run of the area. Its commit names them through surfaces, so the device
   locks their 64 KiB pages until its frame is published. The next batch therefore starts its run
@@ -428,7 +429,7 @@ the lease inside its commit span, as v2 tests it inside every scene call.
 
 | Ruling | Decision |
 | --- | --- |
-| F1 | The fixed VRAM map. The reset display bindings are the 1024 raster pair and the scene pair. 2 MiB is reserved for the kernel |
+| F1 | The fixed VRAM map. The reset display bindings are the 1024 raster pair and the scene pair. 2 MiB is reserved for the kernel, unused since [kernel v9](kernel-v9.md#what-is-not-saved) |
 | F2 | The working set has an owner part and a scene part behind one-word gates, with fixed slot ranges and a gate record in slot 255 |
 | F3 | The commit procedure: disarm what has started, arm, set STOP and ONCE, COMMIT, and clear STOP only on an observed PENDING |
 | F4 | The residency units and the three-step plan. Loads may be spread over load-only frames |

@@ -308,7 +308,8 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
     flush, frame call or drawing call. A program that submits and then calls none of them never
     gets those entries, where V1 draws the queue at the next vertical blank. `gfx_bitmap_free`
     waits for a queue, as item 12 states, where V1 returns `CONS32_DEVICE_BUSY` while one runs.
-    No program may call `BlitWait` on a V2 machine.
+    On a V2 machine `BlitWait` is [kernel v9](kernel-v9.md#blitwait)'s wait for a quiet
+    device, which tells nothing about a queue; programs wait with `gfx_frame_wait`.
 
 ### The queue
 
@@ -351,8 +352,8 @@ kept until the session closes.
   first wait until every entry of the submitted queue is in a batch. Where they cannot wait they
   return `CONS32_DEVICE_BUSY`.
 - **Waiting.** `gfx_frame_wait` waits for a queue, on the fence that `gfx_flush` gives after the
-  submit. The kernel's `BlitWait` has no event to wait for on a V2 machine, and programs must
-  not call it there.
+  submit. On a V2 machine the kernel's `BlitWait` is
+  [kernel v9](kernel-v9.md#blitwait)'s bounded wait for a quiet device, not a wait for a queue.
 - A scene may be submitted while a queue waits: it joins the same frame or the next.
 
 ## The sprite budget

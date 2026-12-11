@@ -44,8 +44,13 @@ static int32_t upload_busy_and_locked(void)
     CHECK(*UPLOAD_REFUSALS == 0 && *UPLOAD_DEST == HEAP && *UPLOAD_LENGTH == 256u);
 
     /* The commit span alone, so that its copy window is still open: gfx_flush would wait it
-     * out. The empty batch makes it an empty frame. The upload reaches its OPEN within the
-     * window's 5,120 edges because its rows go as they lie, with no packing. */
+     * out. The empty batch makes it an empty frame. The check of `busy` holds only while the
+     * upload reaches its OPEN within BANK_COPY_EDGES, 5,120 edges, of the COMMIT, which it does
+     * because its rows go as they lie, with no packing. Measured at Stage 7 Task 6 with the
+     * timer read around both calls: gfx2_commit_start takes 1,700 edges and gfx_bitmap_upload
+     * 2,709 up to its return, so the OPEN comes at most 4,409 edges after the COMMIT and the
+     * margin is at least 711 edges, and up to 2,411, since the COMMIT is written late in the
+     * span. If either call grows past that, `busy` is CONS32_DEVICE_OK here and the check fails. */
     uint32_t seq = *COMMIT_SEQ;
     __builtin_di();
     int32_t committed = gfx2_commit_start(GFX2_PART_OWNER, 0, &fence);

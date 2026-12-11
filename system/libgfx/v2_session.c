@@ -150,6 +150,7 @@ Cons32DeviceStatus gfx2_open(uint32_t mode)
 {
     *CONS32_GRAPHICS_RELEASE = 1;
     gfx_state.detached = true;
+    gfx_state.text_step = gfx2_text_step;
     gfx2_batch_reset();
     gfx2_stage_reset();
     gfx2_sync_reset();

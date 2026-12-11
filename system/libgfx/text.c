@@ -58,17 +58,14 @@ Cons32DeviceStatus gfx_text_begin(int32_t x, int32_t y, uint32_t length, uint32_
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
-    if (GFX_V2()) {
-        return GFX2_UNPORTED;
-    }
 
     GfxBox text = gfx_box(x, y, length * GFX_GLYPH_WIDTH, GFX_GLYPH_HEIGHT);
     GfxBox clipped = gfx_intersect(&text, &gfx_state.clip);
     if (gfx_empty(&clipped)) {
         return CONS32_DEVICE_OK;
     }
-    if (gfx_state.pane) {
-        return gfx_pane_text_begin(&text, &clipped, length, color, background);
+    if (gfx_state.detached) {
+        return gfx_detached_text_begin(&text, &clipped, length, color, background);
     }
 
     gfx_job_begin(GFX_TEXT);
@@ -280,8 +277,12 @@ Cons32DeviceStatus gfx_text(int32_t x, int32_t y, const uint8_t *glyphs, uint32_
     if (status != CONS32_DEVICE_PENDING) {
         return status;
     }
-    /* A pane has every glyph at hand, so it draws them without the step loop's overhead. */
-    return gfx_state.pane ? gfx_pane_text_finish(glyphs) : text_finish(glyphs);
+    /* A pane has every glyph at hand, so it draws them without the step loop's overhead, and the
+     * V2 driver records the whole string at once. */
+    if (gfx_state.detached) {
+        return gfx_state.pane ? gfx_pane_text_finish(glyphs) : gfx2_text_finish(glyphs);
+    }
+    return text_finish(glyphs);
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

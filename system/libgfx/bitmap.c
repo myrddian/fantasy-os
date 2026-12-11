@@ -142,9 +142,6 @@ Cons32DeviceStatus gfx_bitmap_upload_begin(uint32_t handle, uint32_t length, uin
         entry->height - 1u > (length - entry->width) / stride) {
         return CONS32_DEVICE_INVALID;
     }
-    if (GFX_V2()) {
-        return gfx2_bitmap_upload_begin(handle, stride);
-    }
     gfx_job_begin(GFX_UPLOAD);
     gfx_surface(handle, &gfx_state.job.destination);
     gfx_state.job.stride = stride;

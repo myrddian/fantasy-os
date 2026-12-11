@@ -53,6 +53,17 @@ Cons32DeviceStatus gfx_detached_blit(const GfxSurface *source, const GfxSurface 
     return gfx2_blit_begin(source, destination, box, source_x, source_y, keyed, key);
 }
 
+/* gfx_text_begin after its checks and clipping, for a box that is not empty: a pane session
+ * draws on the CPU, and the V2 driver packs the string (v2_text.c). */
+Cons32DeviceStatus gfx_detached_text_begin(const GfxBox *text, const GfxBox *clipped,
+                                           uint32_t length, uint32_t color, uint32_t background)
+{
+    if (gfx_state.pane) {
+        return gfx_pane_text_begin(text, clipped, length, color, background);
+    }
+    return gfx2_text_begin(text, clipped, length, color, background);
+}
+
 /* gfx_raster_copy: a pane session refuses it, and the V2 driver makes the same checks. */
 Cons32DeviceStatus gfx_detached_raster_copy(int32_t x, int32_t y, const uint8_t *source,
                                             uint32_t stride, uint32_t width, uint32_t height)

@@ -118,6 +118,7 @@ static int32_t busy_calls(void)
     CHECK(gfx_blit_key(&copy) == CONS32_DEVICE_BUSY);
     CHECK(gfx_buffered_bands(&band, 1) == CONS32_DEVICE_BUSY);
     CHECK(gfx_raster_copy(0, 0, bytes, 4, 4, 4) == CONS32_DEVICE_BUSY);
+    CHECK(gfx_text(0, 0, bytes, 3, 7, 8) == CONS32_DEVICE_BUSY);
     return 0;
 }
 
@@ -176,7 +177,7 @@ static int32_t step_forms(void)
 int32_t main(void)
 {
     static int32_t (*const tests[])(void) = {open_close_v2, step_forms, session_calls,
-                                             session_batch};
+                                             session_batch, session_text, session_line};
 
     for (uint32_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
         int32_t result = tests[i]();

@@ -45,12 +45,17 @@ static int32_t gfx_checkpoint(uint32_t n)
     return (answer & GFX_CHECKPOINT_SKEW) != 0 ? 1 : 0;
 }
 
-/* Checkpoint n over a picture that may be of one colour, for the programs that show one: they
- * define GFX_CHECKPOINT_WITH_UNIFORM before they include this header. */
+/* Checkpoint n, from 1 to 32,766, over a picture that may be of one colour, for the programs
+ * that show one: they define GFX_CHECKPOINT_WITH_UNIFORM before they include this header. Number
+ * 32,767 with the flag would be GFX_CHECKPOINT_END, which ends the run, so it is posted without
+ * the flag: the harness then compares it as any other checkpoint. */
 #ifdef GFX_CHECKPOINT_WITH_UNIFORM
 static void gfx_checkpoint_uniform(uint32_t n)
 {
-    (void)gfx_checkpoint_word(GFX_CHECKPOINT_BASE + GFX_CHECKPOINT_UNIFORM + (n & 0x7FFFu));
+    uint32_t number = n & 0x7FFFu;
+    uint32_t flag = number == 0x7FFFu ? 0u : GFX_CHECKPOINT_UNIFORM;
+
+    (void)gfx_checkpoint_word(GFX_CHECKPOINT_BASE + flag + number);
 }
 #endif
 

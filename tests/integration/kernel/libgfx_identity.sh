@@ -7,7 +7,8 @@
 # Usage: libgfx_identity.sh GFXDIFF MCP KERNEL DISK-TOOL SYSTEM-IMG GFXID-DIR PANE
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule) and the tests of its
 # harness, cons32-gfxdiff. GFXID-DIR holds the programs built from libgfx-identity/: shared, its
-# variants skew, fail, blank, early and uniform, drawing, batch, transfers, lines and raster_copy.
+# variants skew, fail, blank, early and uniform, drawing, batch, transfers, lines, raster_copy and
+# text.
 # PANE is the pane suite's program.
 set -eu
 
@@ -97,7 +98,8 @@ echo "libgfx identity: harness_guards passed"
 
 # v2_identity: each program composes the same frames on the V1 machine and on the V2 machine with
 # the oracle sizes, and with the minimum sizes (ruling L4), which these programs do not strain.
-for run in 'shared 4' 'drawing 8' 'batch 4' 'transfers 10' 'lines 8' 'raster_copy 3'; do
+for run in 'shared 4' 'drawing 8' 'batch 4' 'transfers 10' 'lines 8' 'raster_copy 3' \
+    'text 6'; do
     set -- $run
     [ -f "$scratch/$1.img" ] || identity_disk "$1"
     identical "$1" "$kernel" "$scratch/$1.img" "$2"

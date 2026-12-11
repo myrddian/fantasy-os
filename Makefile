@@ -706,7 +706,7 @@ build/cons32-gfxdiff: $(MACHINE_SOURCES) $(wildcard tools/gfxdiff/*.odin) build/
 GFXID_HEADERS = tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME)
 
 GFXID_HEADERS += tests/integration/kernel/libgfx-identity/identity.h
-GFXID_SESSIONS = shared drawing batch transfers lines raster_copy
+GFXID_SESSIONS = shared drawing batch transfers lines raster_copy text
 
 $(GFXID_SESSIONS:%=build/gfxid/%.o): build/gfxid/%.o: \
         tests/integration/kernel/libgfx-identity/%.c $(GFXID_HEADERS) build/cons32cc

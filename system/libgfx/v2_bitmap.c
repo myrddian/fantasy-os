@@ -49,16 +49,6 @@ Cons32DeviceStatus gfx2_bitmap_idle(uint32_t base)
     return status;
 }
 
-/* gfx_bitmap_upload_begin after its checks: an operation that takes the rows in slices, as the
- * V1 driver's does (bitmap.c gives the slices). */
-Cons32DeviceStatus gfx2_bitmap_upload_begin(uint32_t handle, uint32_t stride)
-{
-    gfx_job_begin(GFX_UPLOAD);
-    gfx_surface(handle, &gfx_state.job.destination);
-    gfx_state.job.stride = stride;
-    return CONS32_DEVICE_PENDING;
-}
-
 /* gfx_bitmap_upload: the operation just begun, done at once. The rows go as they lie in RAM
  * when the caller's stride is the bitmap's, and are packed otherwise, each padded with zero
  * bytes to the bitmap's stride. */

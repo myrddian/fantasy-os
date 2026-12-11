@@ -261,6 +261,8 @@ Cons32DeviceStatus gfx_detached_rectangle(uint32_t kind, const GfxBox *original,
 Cons32DeviceStatus gfx_detached_blit(const GfxSurface *source, const GfxSurface *destination,
                                      const GfxBox *box, int32_t source_x, int32_t source_y,
                                      bool keyed, uint32_t key);
+Cons32DeviceStatus gfx_detached_text_begin(const GfxBox *text, const GfxBox *clipped,
+                                           uint32_t length, uint32_t color, uint32_t background);
 Cons32DeviceStatus gfx_detached_raster_copy(int32_t x, int32_t y, const uint8_t *source,
                                             uint32_t stride, uint32_t width, uint32_t height);
 /* raster_copy.c: gfx_raster_copy's checks of its rectangle and its source. */

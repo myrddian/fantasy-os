@@ -291,7 +291,14 @@ A committed scene-domain list is compiled into row tables, which replace the V1 
   of `gfx_raster_copy` and the page sync below, which are replace.
 - **Text.** The driver packs the string's n glyphs from its RAM font cache into a 1-bit image,
   `4 × ceil(n / 4)` bytes a row and 16 rows, uploads it to raster staging and issues one
-  `EXPAND`.
+  `EXPAND` of `8 × n` by 16 pixels from it, as a 1 bpp surface, to the window surface of the
+  clip, at the string's origin relative to the clip. In replace, opaque text carries its
+  background in the `EXPAND`. In a logic mode it is a `FILL` of the clipped box with the
+  background and then a transparent `EXPAND`, both in one batch. The transfers, the staging
+  extent and the surfaces are taken in the batch before the image is uploaded, and the transfers
+  are appended after it, so a call that fails has recorded nothing. The font cache is 4,096 bytes
+  of RAM: a glyph's 16 rows are read from Font RAM on its first use after an open or a
+  `gfx_font_reload`.
 - **A direct session** flips at every flush that has drawing, and a flush with none starts no
   frame. Its next owner part begins with one replace `COPY` from the raster front surface, slot 2
   with role 3, to the raster, covering the bounding box of what the previous frame drew. Both

@@ -70,6 +70,8 @@ clocks 20000000
 call frame_read "$FIRST_ROW"
 call mailbox_send '{"word":1196949507}'
 clocks 30000000
+# The stepped lines of session_line: about 33,000 stepper steps a walk, with interrupts off.
+clocks 200000000
 screen
 call video_inspect
 finish "$scratch/v2.img"
@@ -104,7 +106,7 @@ cp "$system_img" "$scratch/core.img"
 "$disk_tool" "$scratch/core.img" put "$core" /BIN/TST/GFXCORE
 start core
 keys 'run /BIN/TST/GFXCORE\n'
-clocks 100000000
+clocks 200000000
 call frame_read "$ROW"
 call mailbox_send '{"word":1196949505}'
 clocks 20000000
@@ -131,7 +133,7 @@ echo "libgfx v2: the working set, commit span, fences and frame calls passed"
 # pane_binds_nothing: the pane suite, unedited, on the V2 machine.
 # The V1 suite's probes for the calls the V2 driver has. A later task adds its probe's name here
 # when it ports the calls (ruling L5 guards the V1 pixel and register reads inside each probe).
-LIBGFX_PROBES='sessions fills lines blits' sh "$(dirname "$0")/libgfx.sh" "$mcp" "$kernel" "$disk_tool" \
+LIBGFX_PROBES='sessions fills lines blits text' sh "$(dirname "$0")/libgfx.sh" "$mcp" "$kernel" "$disk_tool" \
     "$system_img" "$library" "$probe"
 
 sh "$(dirname "$0")/libgfx_pane.sh" "$mcp" "$kernel" "$disk_tool" "$system_img" "$pane"

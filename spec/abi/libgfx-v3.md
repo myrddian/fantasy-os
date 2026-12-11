@@ -98,9 +98,11 @@ interrupts off returns `CONS32_DEVICE_BUSY`, changing nothing.
   interrupts off it is always busy.
 - **A line the driver steps** ([the frame builder](libgfx-v3-frames.md#building-the-owner-part))
   may take more transfers than a batch has left. Its operation then keeps what it has recorded
-  and goes on from there after the next frame starts, so no pixel is drawn twice. Once part of
-  it is recorded the call is no longer busy: with interrupts off it polls until it is done, as a
-  V1 call does.
+  and goes on from there after the next frame starts, so no pixel is drawn twice. With
+  interrupts off the call cannot wait for that frame, and it never polls: the driver counts the
+  line's runs first and records them all in one batch, or returns `CONS32_DEVICE_BUSY` with none
+  recorded, as `gfx_buffered_bands` does (*ruling G14*). `gfx_line_begin` with interrupts off
+  does the same. A line with more runs than a frame has transfer slots is then always busy.
 
 ## The calls under the V2 driver
 
@@ -210,6 +212,14 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
     chunk, because the window is busy or a frame in flight locks the bitmap, ends the operation
     with `CONS32_DEVICE_BUSY`, as item 7 states. The chunks sent before it stay, and the caller
     begins the upload again.
+19. **Stepped text is drawn with its last glyph** (*ruling G16*). A step of `gfx_text_begin`
+    takes one glyph, as in v1, and packs it. The string is recorded by the step that takes the
+    last glyph. When the batch or the upload window is busy then, that step returns
+    `CONS32_DEVICE_PENDING` and the steps after it take no glyph, as the V1 step that waits for
+    the last expand does. A `gfx_cancel` before the string is recorded returns `CONS32_DEVICE_OK`
+    at once and nothing is drawn, where the V1 driver returns `CONS32_DEVICE_PENDING` and keeps
+    the glyphs it drew. With interrupts off, `gfx_text` returns `CONS32_DEVICE_BUSY` and records
+    nothing when it would have to wait.
 
 ### The queue
 
@@ -425,8 +435,9 @@ LIBGFX first, or run on the V1 selection only until the cut-over.
 | G11 | Pane sessions bind no driver. Scene sessions share the working set with the owner under the V2 driver |
 | G12 | The driver paces on the vertical blank and the frame counters, because frames start and publish only at vertical blanks. It needs no kernel service for interrupt source 9 |
 | G13 | Under the V2 driver a `_begin` form never sleeps: a drawing call is recorded at once or becomes an operation that `gfx_step` retries, and open, close, present and wait_frame are stepped operations |
-| G14 | A drawing call records all its transfers in one batch or none. With interrupts off `gfx_buffered_bands` reserves every span first and is busy, recording nothing, when they do not fit. A line that the driver steps is the exception: it resumes where a full batch stopped it |
+| G14 | A drawing call records all its transfers in one batch or none. With interrupts off `gfx_buffered_bands` reserves every span first and is busy, recording nothing, when they do not fit, and so does a line that the driver steps: it counts its runs first and never polls (owner, 2026-12-11). With interrupts on, a stepped line resumes where a full batch stopped it, and the bands are recorded span by span |
 | G15 | An upload to a locked destination is tried again after each vertical blank, not only once the frame in flight is published: a lock held by the set before the pending one ends when the pending frame starts |
+| G16 | Text is whole or absent. The step form packs a glyph a step and records the string with the last one, so a cancelled text operation draws nothing, and a step that cannot record stays pending instead of ending busy |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

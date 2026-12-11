@@ -68,8 +68,8 @@
 #define GFX2_SCENE_SLOTS 160u /* and 32 to 191 while the batch has no scene and no lessee */
 
 /* An entry the V2 driver does not have yet refuses before a V1 engine or address is reached
- * (ruling L12 extended to each call). The task that ports a call replaces its refusal: text, the
- * queue and the scene calls still have theirs. */
+ * (ruling L12 extended to each call). The task that ports a call replaces its refusal: the queue
+ * and the scene calls still have theirs. */
 #define GFX2_UNPORTED CONS32_DEVICE_FAULT_UNAVAILABLE
 
 /* Sequence numbers wrap: a has reached b when (a - b) mod 2^32 is below 2^31. */
@@ -220,6 +220,14 @@ Cons32DeviceStatus gfx2_expand(const GfxExpand *e, int32_t x, int32_t y, uint32_
 Cons32DeviceStatus gfx2_raster_copy(int32_t x, int32_t y, const uint8_t *source, uint32_t stride,
                                     uint32_t width, uint32_t height);
 
+/* v2_text.c: raster text. gfx2_text_begin is gfx_text_begin after its checks and clipping,
+ * gfx2_text_step the session's text step, which takes a glyph and records the string with the
+ * last, and gfx2_text_finish the rest of gfx_text, which has every glyph at hand. */
+Cons32DeviceStatus gfx2_text_begin(const GfxBox *text, const GfxBox *clipped, uint32_t length,
+                                   uint32_t color, uint32_t background);
+Cons32DeviceStatus gfx2_text_step(const uint8_t *slice);
+Cons32DeviceStatus gfx2_text_finish(const uint8_t *glyphs);
+
 /* v2_upload.c: uploads through the window, in chunks of at most 1,024 bytes. `vram` and `length`
  * are multiples of 4. gfx2_upload sends the range and gives the bytes written. It sleeps while
  * the window is busy (OPEN results 1 and 2) and, for a locked destination (4), until the frame in
@@ -251,7 +259,6 @@ void gfx2_stage_reset(void);
 uint32_t gfx2_heap_base(void);
 uint32_t gfx2_heap_bytes(void);
 Cons32DeviceStatus gfx2_bitmap_idle(uint32_t base);
-Cons32DeviceStatus gfx2_bitmap_upload_begin(uint32_t handle, uint32_t stride);
 Cons32DeviceStatus gfx2_bitmap_upload(const uint8_t *bytes);
 Cons32DeviceStatus gfx2_bitmap_upload_step(const uint8_t *slice);
 

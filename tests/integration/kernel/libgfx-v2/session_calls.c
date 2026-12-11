@@ -13,11 +13,8 @@
  * retired address is a bus refusal that ends the program, and scratch is the working bank. */
 static int32_t unported_calls(void)
 {
-    static const uint8_t bytes[32] = {1, 2, 3, 4};
     Cons32GfxBlit copy = {0, 0, 0, 0, 16, 16, 8, 8, 0};
 
-    UNPORTED(gfx_text(0, 0, bytes, 4, 1, 2));
-    UNPORTED(gfx_text_begin(0, 0, 4, 1, 2));
     UNPORTED(gfx_queue_begin());
     UNPORTED(gfx_queue_add(&copy, CONS32_GFX_QUEUE_COPY));
     CHECK(gfx_queue_submit(0) == CONS32_DEVICE_INVALID);

@@ -39,7 +39,7 @@ static Layout layout(const uint8_t *source, uint32_t stride, uint32_t width, uin
         l.direct = true;
         l.lead = lead;
         l.row = row;
-        l.pitch = stride - row <= JOIN_BYTES ? stride : row;
+        l.pitch = stride >= row && stride - row <= JOIN_BYTES ? stride : row;
     }
     l.bytes = (height - 1u) * l.pitch + l.row;
     return l;

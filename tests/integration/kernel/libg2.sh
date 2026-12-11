@@ -4,11 +4,12 @@
 # Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
 # See LICENSE for the terms governing use, modification, and redistribution.
 
-# Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH
+# Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH FRAMES
 # LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). LIBRARY is build/libg2.o, read with
 # SYMBOLS (build/ld-symbols) for its names. SESSION is the session probe
 # (tests/integration/kernel/libg2/session.c), run on a V1 machine and on a V2 machine with the
-# oracle sizes. BOTH is the program linked with both libraries, which only has to exist.
+# oracle sizes. BOTH is the program linked with both libraries, which only has to exist. FRAMES
+# is the frames probe (tests/integration/kernel/libg2/frames.c).
 set -eu
 
 mcp=$1
@@ -19,6 +20,7 @@ session=$5
 library=$6
 symbols=$7
 both=$8
+frames=$9
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -37,7 +39,7 @@ STEP_CLOCKS=50000000
 "$symbols" "$library" >"$scratch/syms" || fail "cannot read $library"
 others=$(awk '$2 == "G" && $3 != "UND" && $5 !~ /^g2_/ { print $5 }' "$scratch/syms" | tr '\n' ' ')
 [ -z "$others" ] || fail "libg2.o exports names outside g2_: $others"
-for name in g2_open g2_close g2_caps; do
+for name in g2_open g2_close g2_caps g2_frame_wait g2_frame_status; do
     awk -v name="$name" '$2 == "G" && $3 != "UND" && $5 == name { found = 1 } END { exit !found }' \
         "$scratch/syms" || fail "libg2.o does not export $name"
 done
@@ -95,3 +97,15 @@ echo "libg2: open_close, open_640 and close_irq_off passed"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes
 # SPDX-License-Identifier: GPL-3.0-or-later
+
+# The frames probe: one_frame, pipeline_60hz, pending_span_closed, status_words, wait_results,
+# slot_wait_busy and lease_refused in one session, which the release ends; then guard_refuses.
+cp "$system_img" "$scratch/frames.img"
+"$disk_tool" "$scratch/frames.img" put "$frames" /BIN/TST/G2FRAME
+start frames
+cmd 'run /BIN/TST/G2FRAME' 150000000
+cmd 'run /BIN/TST/G2FRAME guard' 60000000
+finish "$scratch/frames.img"
+expect_lines 1 '/> run /BIN/TST/G2FRAME' '/>' 'LIBG2 frame checks passed' 'exit 0'
+expect_lines 2 '/> run /BIN/TST/G2FRAME guard' '/>' 'LIBG2 frame checks passed' 'exit 0'
+echo "libg2: frames, fences and waits passed"

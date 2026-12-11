@@ -10,6 +10,7 @@
 /* The LIBG2 probes see the library through <cons32_g2.h> and the device through the bus at
  * addresses written out here, so the checks do not depend on the library's own headers. */
 #include <cons32_g2.h>
+#include <stdbool.h>
 
 #include "../libgfx/checkpoint.h"
 
@@ -22,8 +23,11 @@
 #define GFX_CONTROL GFX_REGISTER(0x304u)
 #define GFX_STATUS GFX_REGISTER(0x308u)
 #define COMMIT_SEQ GFX_REGISTER(0x310u)
+#define FRAME_COMMIT GFX_REGISTER(0x31Cu)
 #define FRAME_STARTED GFX_REGISTER(0x320u)
 #define FRAME_PUBLISHED GFX_REGISTER(0x324u)
+#define FRAME_COST GFX_REGISTER(0x328u)
+#define GRAPHICS_RELEASE GFX_REGISTER(0x0B0u)
 #define SLOT(n) ((volatile uint32_t *)(0xF0260000u + 64u * (uint32_t)(n)))
 #define LIST ((volatile uint32_t *)0xF0264000)
 
@@ -34,6 +38,26 @@
 /* The library's commit, exported for the probes by build/libg2-core.o only: part 0 is the owner
  * part. */
 Cons32DeviceStatus g2_commit(uint32_t part, uint32_t flip, uint32_t *stamp);
+
+/* The library's owner part (system/libg2/internal.h), exported for the probes by
+ * build/libg2-core.o only, with a transfer laid out as the library's Gfx2Transfer. */
+typedef struct {
+    uint32_t op, source, destination, src_xy, dst_xy, size, color, mode, end_xy;
+} ProbeTransfer;
+
+Cons32DeviceStatus g2_slot_wait(bool sleeps);
+void g2_part_open(void);
+bool g2_part_fits(uint32_t transfers, uint32_t surfaces, uint32_t cost);
+void g2_part_add(const ProbeTransfer *t);
+uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_t stride,
+                         uint32_t word3);
+Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence);
+/* The probe build's switch (system/libg2/probe/hook.c): from the span-th guarded span on, the
+ * span's test fails with CONFLICT; 0 only counts the spans. g2_probe_spans is the count since
+ * the switch was set, g2_probe_settling the shared commit span's `settling`. */
+void g2_probe_fail_from(uint32_t span);
+uint32_t g2_probe_spans(void);
+bool g2_probe_settling(void);
 
 /* session.c: MODE, RASTER and the five presentation registers, and whether they read as given
  * with the device stopped and idle. */

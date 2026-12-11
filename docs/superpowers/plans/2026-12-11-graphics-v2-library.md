@@ -473,79 +473,51 @@ depend on them. These are the plan's own.
 - [ ] Implement.
 - [ ] `make test`; commit.
 
-### Task 15A: The GUI behind one graphics file, V1 byte-identical
+> **Owner scope cut, 2026-12-12.** Tasks 15A, 15B, 16 and 17 as first written are withdrawn. The
+> GUI stays on LIBGFX and runs on a V2 machine through the Stage 7 compatibility layer; one demo
+> moves to LIBG2. Moving the GUI and other programs to LIBG2 is left to a later plan or the V1
+> stream. Rulings that only served the withdrawn tasks (the GUI's `draw.h`, `gui-v2.img`, the
+> `list_is_live` grep and `no_v1_layer`) lapse; `scripts/graphics-v1-only.txt` is still written in
+> Task 15 below, from the grep, without a test.
+
+### Task 15: The system boots and runs on a V2 machine
 
 **Files:**
-- Create: `system/gui/draw.h` (the GUI's own drawing interface: fills, the pane copy, the queue's entries, the palette, the glyph plane, the Display Copper, present and the frame wait), `system/gui/draw_v1.HC` (those over LIBGFX, holding every `gfx_` call the GUI makes today)
-- Modify: every GUI file that calls `gfx_` today: `system/gui/bench.HC`, `chrome.HC`, `cmdline.HC`, `fullscreen.HC`, `gui.HC`, `icons.HC`, `look.HC`, `pane.HC`, `pane_ink.HC`, `pixel_pane.HC`, `scene_pane.HC`, `text_pane.HC`, and `gui.h` (calls go through `draw.h`; `look.HC` reads Font RAM through it); `make/gui.mk` (`build/programs/GUI` links `draw_v1.HC`, and nothing else changes)
+- Create: `tests/integration/graphics-v2-system.sh`, `scripts/graphics-v1-only.txt`
+- Modify: `Makefile` (`test-system-v2`, joining `make test` if under 60 seconds, else `test-slow`)
 
 **Interfaces:**
-- Rules: ruling N9 (the V1 build composes today's frames). No V2 code yet.
-- The step before any code lists every `gfx_` call under `system/gui/` with `grep` and maps each to a `draw.h` entry; the file list above is that grep on 2026-12-11 and the task adds any file it finds besides. A call with no V2 counterpart is reported in the task's report for Task 15B, not worked around.
+- Consumes: Tasks 9 to 14; the Stage 7 compatibility layer (LIBGFX on V2).
+- Boots `build/system-v2.img` on a V2 machine (`--graphics v2`, oracle sizes) with the kernel of
+  Tasks 10 to 13.
 
-- [ ] Test `gui_v1_unchanged`: `make test-gui` passes with no expectation edited, and three GUI states (the empty desktop, two text panes with the command line, a pixel pane) give `frame_read` samples equal to those recorded before the change.
-- [ ] Test `gui_bench_gate` (owner decision D2): `make bench-gui` is within noise of the figure logged before the task. A slower result stops the task for the owner.
-- [ ] Test `no_gfx_outside_draw`: no file under `system/gui/` but `draw_v1.HC` names a `gfx_` call (a grep in the task's script).
-- [ ] Test `libgfx_unchanged`.
-- [ ] Implement.
+- [ ] Test `consoles_v2`: the kernel's text consoles come up; the rescue SHELL on console 2 runs a
+  command and its output is read back (MCP `console_cells` or the monitor's text export).
+- [ ] Test `gui_v2`: the GUI starts in buffered 1024 × 768 through LIBGFX, MAIN's text pane runs
+  `/BIN/SHELL`, a typed command's output shows in the pane, and a present publishes (FRAME_PUBLISHED
+  advances). A scene pane shows its "not available" state and `SceneLessee()` stays 0.
+- [ ] Test `hold_resume_v2`: the GUI lends the screen to the Task 16 demo, holds it, and resumes it;
+  the demo redraws after `LOST` and `g2_restore`.
+- [ ] `scripts/graphics-v1-only.txt` lists the programs that stay LIBGFX-only (the design's list),
+  for the V1 stream.
 - [ ] `make test`; commit.
 
-### Task 15B: `draw_v2` and the V2 GUI image
+### Task 16: One demo on LIBG2: copblit and its logo, measurements and the hand-off
 
 **Files:**
-- Create: `system/gui/draw_v2.HC` (`draw.h` over `LIBG2`: one draw list of chrome fills and pane `COPY`s, a page-aligned asset for each pixel pane, `g2_submit` at the GUI's present, LOST handled by `g2_restore` and a full redraw), `system/gui/g2.h` (the HolyC32 mirror of `<cons32_g2.h>`: `Cons32G2Cmd` with `I16` and `U8` fields in the C layout, 40 bytes, and `Cons32G2List`, 20 bytes, with the constants and prototypes), `tests/integration/gui/session_v2.sh`
-- Modify: `make/gui.mk` (`build/programs/GUI2` with `draw_v2.HC` and `build/libg2.o`; `build/gui-v2.img`; `test-gui-v2`), `spec/abi/libg2-v1.md` if the GUI shows a gap
+- Create: `system/graphics/copblit_v2.c` (or a build of `copblit.c` with a small LIBG2 shim; the
+  implementer chooses and records it), `tests/integration/kernel/libg2/demo.c`
+- Modify: `Makefile`, `docs/research/perf-log.md`, the handover document
 
 **Interfaces:**
-- Consumes: Tasks 2 to 8, 14 and 15A.
-- Rules: N10 (pixel panes are assets; a scene pane shows "not available" on V2, and `GUI2` never calls `SceneLease`) and N11.
+- The logo (one tile background layer from `logo_tiles` and `logo_map`) is expanded once at start
+  into a bitmap asset and copied by the draw list each frame; the Copper effects use
+  `g2_copper_commit`. The V1 `copblit.c` is unchanged and stays on LIBGFX.
 
-- [ ] Test `g2_layout`: a HolyC32 probe and a C probe report the same `sizeof` and field offsets for `Cons32G2Cmd` and `Cons32G2List`.
-- [ ] Test `gui_v2_boots` (`session_v2.sh`, oracle sizes): `build/gui-v2.img` boots to the desktop on `--graphics v2` with no trap; FRAME_PUBLISHED rises; UPLOAD_REFUSALS and COMMIT_REFUSALS stay 0.
-- [ ] Test `gui_v2_identity`: the three states of Task 15A are equal on the V1 machine running `GUI` and the V2 machine running `GUI2`, as checkpoints under `cons32-gfxdiff` (the session program of each image posts them).
-- [ ] Test `gui_v2_text_pane` and `gui_v2_layout`: the `text_pane.sh` and `layout.sh` scripts pass on the V2 image, with the frame counts the V2 device gives recorded beside the V1 values and no pixel expectation changed.
-- [ ] Test `gui_v2_pixel_pane`: a pane program that draws 100 frames into its pixel console is shown; each damaged rectangle reaches the asset and the next GUI frame shows it; the pane program is a LIBGFX pane session, unchanged.
-- [ ] Test `gui_v2_scene_pane`: opening a scene pane on V2 shows the "not available" text in the pane, `SceneLessee()` stays 0 and the GUI runs on.
-- [ ] Test `libgfx_unchanged`.
-- [ ] Implement.
-- [ ] `make test`; commit.
-
-### Task 16: Full-screen lending in the V2 GUI, `vector.c` and the access check
-
-**Files:**
-- Create: `system/graphics/vector_v1.c` and `vector_v2.c` (the program's drawing over each library, ruling N9), `scripts/check-graphics-access.sh`, `scripts/graphics-v1-only.txt`, `tests/integration/gui/fullscreen_v2.sh`, `tests/kernel/programs/g2full.c` (a full-screen `LIBG2` program that restores after LOST)
-- Modify: `system/gui/fullscreen.HC` and `draw_v2.HC` (lend, the held and returned events, `g2_restore` and the redraw on LOST, `GraphicsResume`), `system/graphics/vector.c`, `Makefile` (`build/programs/VECTOR2`, the V2 image's contents, `check` runs the script), `docs/coding-standard.md` (one bullet: graphics hardware is reached only through LIBGFX, `LIBG2` or the kernel's device layer; in its own commit, as the standard requires)
-
-**Interfaces:**
-- The script is Stage 8 Task 8's, with two changes: `system/libg2/` is an allowed set beside `system/libgfx/`, and the kernel's allowed files are those of Tasks 10 to 13 (`gfx_device*.c`, `graphics_bind.c`, `graphics_epoch.c`, `timing/graphics_wait.c`) in place of the save and VRAM files that are not built.
-- `scripts/graphics-v1-only.txt` lists the programs that stay LIBGFX-only until the V1 stream or a V2 scene interface (owner decision D4, ruling N14): `system/lisp/device/` (the whole GFX family, not only scenes), `system/lisp/media/GFX.LSP`, `examples/lisp/maze-3d.lsp`, `maze-cute.lsp`, `avdemo.lsp` and the `maze-cute-*.c` helpers, `system/graphics/copblit.c`, `copper.c` and `logo.c`, `examples/lisp/robo-maze/`, `examples/lisp/robo-soccer/`, `examples/railball/`, `examples/graphics/guest/`, the LIBGFX fixtures under `tests/` (Stage 8 Task 8's fixture list, with `tests/benchmarks/`), and `system/gui/draw_v1.HC`, the V1 GUI's one graphics file.
-
-- [ ] Test `fullscreen_v2`: the V2 GUI lends its screen to `g2full`; the hold key returns to the GUI, which gets LOST, restores and redraws its desktop (identity checkpoint against the desktop before the lend); `GraphicsResume` shows `g2full`'s picture again after its own restore (samples equal to a run without the hold).
-- [ ] Test `fullscreen_v2_legacy`: a LIBGFX full-screen program on the V2 image, which does not call `GraphicsRestores`, is ended by the hold key and the GUI gets `0901xx03` and redraws.
-- [ ] Test `vector_twins`: `VECTOR` on V1 and `VECTOR2` on V2 are equal at a checkpoint, and `VECTOR` on V1 gives the frame it gave before the split.
-- [ ] Test `check_passes`, `check_catches` and `list_is_live`, as Stage 8 Task 8 states them, with `system/libg2/session.c` as the file where an access is allowed. `list_is_live` also greps the tree for `gfx_open`, `GFX-OPEN` (any case) and `GraphicsAcquire` outside `system/libgfx/`, `system/libg2/`, `kernel/` and the V2 builds of ruling N9, and fails when a hit is not covered by `graphics-v1-only.txt` or a listed entry matches nothing.
-- [ ] Test `gui_v1_unchanged`: `make test-gui` and `fullscreen.sh` pass unedited on V1.
-- [ ] Implement.
-- [ ] `make test`; commit.
-
-### Task 17: The whole system on V2, measurements and the hand-off
-
-**Files:**
-- Modify: `make/gui.mk` (`bench-gui-v2`), `Makefile` (`test` and `test-slow` membership by ruling N12; `test-vcon-v2`, `test-pixels-v2`), `kernel/graphics.c` and `kernel/test/` (a test-kernel build switch that logs each `GraphicsAcquire` caller's program name; review M13), `tests/integration/kernel/no_v1_layer.sh`, `tests/gui/bench.sh` (an optional graphics argument), `tools/emulatorbench/main.odin` (a `LIBG2` workload in place of the Stage 6 placeholder, if it still names one), `spec/abi/libg2-v1.md`, `spec/abi/kernel-v9.md` and `spec/devices/mmio-v14.md` (status lines; any ruling the implementation corrected, in each file's Rulings table), `docs/research/perf-log.md`, `README.md`, `docs/superpowers/plans/2026-12-11-graphics-v2-handover.md` (the V2 stream's state)
-
-**Interfaces:**
-- Consumes: every earlier task.
-
-- [ ] Test `system_v2`: `build/gui-v2.img` boots on the oracle sizes and on the minimum sizes, runs a shell pane, a Lisp pane and a pixel pane, lends to `g2full`, holds and resumes, with no kernel trap and no refusal counter above 0.
-- [ ] Test `no_v1_layer` (the scope of ruling N14, and no more): on the V2 image's run of boot, the consoles, the desktop, a shell pane, a Lisp pane that draws nothing, a pixel pane whose program is a LIBGFX pane session, lending to `g2full`, the hold and the resume, the test kernel's log of `GraphicsAcquire` callers by program name holds only `GUI2` and `g2full`, so no LIBGFX hardware session opened. The programs of `graphics-v1-only.txt` are outside this test by owner decision D4, and `list_is_live` (Task 16) keeps that list complete.
-- [ ] Test `vcon_pixels_v2`: `test-vcon-v2` and `test-pixels-v2` pass, kernel consoles being text-plane and RAM work (K20).
-- [ ] Test `identity_all`: `make test-libgfx-identity` reports the LIBGFX programs' checkpoint counts unchanged and the twins': display 3, drawing 8, text 6, and the GUI's 3.
-- [ ] Test `whole_suite_v1`: `make test-libgfx test-libgfx-video test-gfx-demos test-scene-lease test-gui test-lend test-kernel` pass with the V1 selection and no edit to their expectations.
-- [ ] Measure, do not assert: `make bench-gui` and `bench-gui-v2`; the frame cost `g2_frame_status` reports for the desktop, for one typed character and for a full pixel pane; the submit's CPU edges for an unchanged 200-command list, for one touched command and for a rebuild (a wrap-safe clock, not timer 0); the two-copy text upload in edges a glyph; `bench-lend` on V1 beside the V2 hold and resume in edges and vertical blanks; `bench-emulator-v2`. Log them in `docs/research/perf-log.md` with the V1 figures beside them.
-- [ ] Update the status lines, `README.md` (how to run the V2 system: `cons32-desktop --graphics v2 --tram-input-kib 512 --tram-map-kib 64 --disk build/gui-v2.img --disk-volatile build/kernel.c32n`) and the handover.
-- [ ] `make test`, `make test-desktop`, then `PATH="/usr/bin:$PATH" make test-all` once before the stream is offered for merge; commit.
-
-<!--
-SPDX-FileCopyrightText: 2026 Enzo Reyes
-SPDX-License-Identifier: GPL-3.0-or-later
--->
+- [ ] Test `copblit_v2`: the demo runs 120 frames at 60 Hz (FRAME_PUBLISHED advances by 120 within
+  122 vertical blanks) and its checkpoint frame matches the V1 copblit's frame byte for byte where
+  the scene layer is not involved, or matches a recorded golden frame.
+- [ ] Measure and log in `perf-log.md`: frame cost and CPU edges per frame of the V2 demo against
+  V1 copblit; `g2_submit` cost for an unchanged and a fully changed draw list.
+- [ ] Update the handover document: what is done, what the V1 stream still owns.
+- [ ] `PATH="/usr/bin:$PATH" make test-all` once; commit.

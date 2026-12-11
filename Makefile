@@ -636,21 +636,24 @@ LIBG2_SOURCES = $(sort $(wildcard system/libg2/*.c))
 LIBG2_OBJECTS = $(patsubst system/libg2/%.c,build/libg2-objs/%.o,$(LIBG2_SOURCES))
 LIBG2_SHARED = $(addprefix build/libgfx-objs/,v2_set.o v2_commit.o v2_fence.o v2_upload.o v2_cost.o \
                v2_flight.o)
-LIBG2_NAMES = g2_open g2_close g2_caps
-# The library's commit, exported for its probes only by build/libg2-core.o.
-LIBG2_CORE_NAMES = g2_commit
+LIBG2_NAMES = g2_open g2_close g2_caps g2_frame_wait g2_frame_status
+# The library's commit and owner part, and the probe build's switch (system/libg2/probe/), exported
+# for its probes only by build/libg2-core.o.
+LIBG2_CORE_NAMES = g2_commit g2_slot_wait g2_part_open g2_part_fits g2_part_add g2_part_surface \
+                   g2_part_commit g2_probe_fail_from g2_probe_spans g2_probe_settling
+LIBG2_PROBE_OBJECTS = build/libg2-objs/probe/hook.o
 
 build/libg2-objs/%.o: system/libg2/%.c $(wildcard system/libg2/*.h) $(wildcard system/libgfx/*.h) \
                      $(KERNEL_HEADERS) $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
 	mkdir -p $(@D)
-	build/cons32cc --isa=6 -I kernel/include -I system/include -o $@ $<
+	$(LIBGFX_CC) -o $@ $<
 
 build/libg2.o: $(LIBG2_OBJECTS) $(LIBG2_SHARED) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES)) -o $@ $(LIBG2_OBJECTS) $(LIBG2_SHARED)
 
-build/libg2-core.o: $(LIBG2_OBJECTS) $(LIBG2_SHARED) build/cons32-ld
+build/libg2-core.o: $(LIBG2_OBJECTS) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES) $(LIBG2_CORE_NAMES)) -o $@ \
-	    $(LIBG2_OBJECTS) $(LIBG2_SHARED)
+	    $(LIBG2_OBJECTS) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED)
 
 LIBG2_SESSION_SOURCES = tests/integration/kernel/libg2/session.c tests/integration/kernel/libg2/v1.c
 
@@ -661,6 +664,12 @@ build/libg2-session.o: $(LIBG2_SESSION_SOURCES) tests/integration/kernel/libg2/p
 
 build/libg2-session: build/libg2-session.o build/libg2-core.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/libg2-session.o build/libg2-core.o
+
+build/libg2-frames: tests/integration/kernel/libg2/frames.c tests/integration/kernel/libg2/probe.h \
+                    tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
+                    $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
 
 build/libg2-both: tests/integration/kernel/libg2/both.c build/libgfx.o build/libg2.o build/libc.o \
                   $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
@@ -674,9 +683,10 @@ build/system-v2.img: build/system.img build/libg2.o build/cons32-disk
 	mv $@.tmp $@
 
 test-libg2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img build/libg2-session \
-            build/libg2.o build/ld-symbols build/libg2-both
+            build/libg2.o build/ld-symbols build/libg2-both build/libg2-frames
 	sh tests/integration/kernel/libg2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
-	    build/system-v2.img build/libg2-session build/libg2.o build/ld-symbols build/libg2-both
+	    build/system-v2.img build/libg2-session build/libg2.o build/ld-symbols build/libg2-both \
+	    build/libg2-frames
 
 LIBGFX_PROBE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx/*.c))
 

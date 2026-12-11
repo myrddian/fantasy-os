@@ -11,8 +11,9 @@ See LICENSE for the terms governing use, modification, and redistribution.
 [ADR 0038 §10 and §11](../../docs/adr/0038-graphics-v2-contract.md), taken from the API
 sections of [its design](../../docs/superpowers/specs/2026-12-11-v2-library-design.md), which holds the rulings V1 to V16 that the text
 names. The [implementation plan](../../docs/superpowers/plans/2026-12-11-graphics-v2-library.md)
-builds it task by task: so far `g2_open`, `g2_close` and `g2_caps` exist (Task 2). The header
-declares every call of this page.
+builds it task by task: so far `g2_open`, `g2_close` and `g2_caps` (Task 2), and
+`g2_frame_wait`, `g2_frame_status` and the owner part that `g2_submit` will write (Task 3). The
+header declares every call of this page.
 
 ## Names and build
 
@@ -117,12 +118,14 @@ committed frame is unpublished, and closes nothing.
 | Call | Result |
 | --- | --- |
 | `g2_open(uint32_t mode, uint32_t flags)` | Opens the session; OK, FAULT_UNAVAILABLE, BUSY, INVALID |
-| `g2_close(void)` | Waits for the last committed frame's publication, restores the display controls and releases the claim |
+| `g2_close(void)` | Waits for the last committed frame's publication and restores the display controls; the graphics claim stays the task's until it exits |
 | `g2_caps(Cons32G2Caps *out)` | Reports the machine and the session |
 | `g2_restore(void)` | Acknowledges `LOST` and re-establishes the session on the device |
 
 - **`g2_open`.** `mode` is `CONS32_G2_1024` (0) or `CONS32_G2_640` (1). `flags` are the display
-  flags of LIBGFX v1's `gfx_open`, with the same values, since MODE is a kept register.
+  flags of LIBGFX v1's `gfx_open`, with the same values, since MODE is a kept register: 0,
+  `CONS32_G2_TEXT_OVERLAY` or `CONS32_G2_HIDDEN`, in the 640 mode only. Any other value, both
+  flags (3) included, and any flag in the 1024 mode return INVALID, as LIBGFX v1's do.
   1. It reads SYSTEM_FEATURES. With bit 3 clear it returns
      `CONS32_DEVICE_FAULT_UNAVAILABLE` before it takes the claim, reads another register or
      changes any state. This is the only thing the library does on a V1 machine.
@@ -144,7 +147,10 @@ committed frame is unpublished, and closes nothing.
 - **`Cons32G2Caps`** is eight words: the library version (1), TRAM_INPUT_SIZE, TRAM_MAP_SIZE,
   TRAM_OUTPUT_SIZE, VRAM_SIZE, the bytes free in the asset heap, the transfers one pass holds
   (223) and the session's epoch.
-- **One session per program**, as LIBGFX.
+- **One session per program.** The graphics claim that `g2_open` takes is the task's until it
+  exits, so a second `g2_open` in the same program returns BUSY, also after `g2_close`. A
+  program cannot switch between the 1024 and 640 modes by reopening. (LIBGFX v1 allows a
+  reopen after `gfx_close`; LIBG2 does not.)
 
 ## Frames, fences and waits
 
@@ -184,11 +190,26 @@ v3's: 0, 1 to `0x7fffffff` milliseconds, or `0xffffffff`.
 
 - *Started* means the commit was latched. The next `g2_submit` will not wait.
 - *Published* means the picture is on screen. Source 10 rises in that tick.
+- With interrupts off a wait that would have to sleep returns BUSY, as every call does; a poll
+  (timeout 0) still returns PENDING. A fence is valid from the session's bind frame to the last
+  commit it issued; an event other than 1 or 2 is INVALID.
+- A timeout counts vertical blanks: `timeout_ms` is rounded up to whole frames at 60 Hz, as in
+  LIBGFX v3.
 
 **`Cons32G2Frame`** is fourteen words: the frame state, the last fence issued, started and
 published, the cost and the remaining edges of the frame in flight, the deferred flag, and of
 the last submit its passes, commands drawn, transfers, summed cost, text bytes uploaded and
-bank words written, and one reserved word.
+bank words written, and one reserved word. `bank_words` counts the words the submit's owner
+parts wrote: 16 for each descriptor slot, one for each list word (the closing `JUMP 512`
+included) and one for each surface slot withdrawn. The gate words that the commit span writes
+are not counted. The state, cost, remaining and deferred words are the device's FRAME state,
+FRAME_COST, FRAME_REMAINING and DEFERRED as the call reads them.
+
+**The owner part.** One device frame's owner part takes the transfer slots 192 to 254 and then
+32 to 191, at most 223 transfers and 13 surface slots (3 to 15), with list words from 1 and a
+closing `JUMP 512`. A part is written only after the session's previous commit has started,
+and slots that an earlier part named and this one does not are withdrawn (word 3 zero) before
+the commit. While the scene is leased a part writes nothing and its commit returns BUSY.
 
 ### How the library waits
 

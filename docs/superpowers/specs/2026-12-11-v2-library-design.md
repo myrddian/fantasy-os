@@ -11,7 +11,7 @@ See LICENSE for the terms governing use, modification, and redistribution.
 It designs the V2 library of
 [ADR 0038 §10](../../adr/0038-graphics-v2-contract.md): a V2-only static library that a program
 links instead of LIBGFX. Items marked *ruling* were decided by the writer and are listed under
-[Rulings](#rulings). Items marked **Owner decision needed** are collected under
+[Rulings](#rulings). The owner decisions are recorded under
 [Owner decisions needed](#owner-decisions-needed). The implementation plan is
 [Graphics V2: the V2 library and the V2-only Stage 8](../plans/2026-12-11-graphics-v2-library.md).
 
@@ -101,7 +101,7 @@ committed frame is unpublished, and closes nothing.
 | Call | Result |
 | --- | --- |
 | `g2_open(uint32_t mode, uint32_t flags)` | Opens the session; OK, FAULT_UNAVAILABLE, BUSY, INVALID |
-| `g2_close(void)` | Waits for the last committed frame's publication, restores the display controls and releases the claim |
+| `g2_close(void)` | Waits for the last committed frame's publication and restores the display controls; the graphics claim stays the task's until it exits |
 | `g2_caps(Cons32G2Caps *out)` | Reports the machine and the session |
 | `g2_restore(void)` | Acknowledges `LOST` and re-establishes the session on the device |
 
@@ -128,7 +128,9 @@ committed frame is unpublished, and closes nothing.
 - **`Cons32G2Caps`** is eight words: the library version (1), TRAM_INPUT_SIZE, TRAM_MAP_SIZE,
   TRAM_OUTPUT_SIZE, VRAM_SIZE, the bytes free in the asset heap, the transfers one pass holds
   (223) and the session's epoch.
-- **One session per program**, as LIBGFX.
+- **One session per program.** The claim is the task's until it exits, so a second `g2_open`
+  in the same program returns BUSY, also after `g2_close`: a program cannot switch between the
+  1024 and 640 modes by reopening, as a LIBGFX v1 program can.
 
 ## Frames, fences and waits
 

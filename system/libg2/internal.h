@@ -25,6 +25,14 @@
  * open. A kernel before plan Task 12 has neither (plan ruling N6). */
 typedef uint32_t (*G2EpochFn)(void);
 typedef int32_t (*G2OwnedFn)(void);
+/* A probe build's hook on each guarded span's test (system/libg2/probe/hook.c); NULL in LIBG2. */
+typedef Cons32DeviceStatus (*G2ProbeFn)(Cons32DeviceStatus status);
+
+/* The last submit, as g2_frame_status reports it. bank_words counts the words its owner parts
+ * wrote to the working banks: slots, list words and withdrawn surfaces. */
+typedef struct {
+    uint32_t passes, commands, transfers, cost, text_bytes, bank_words;
+} G2Submit;
 
 typedef struct {
     bool open; /* a session exists, from the claim to the close */
@@ -39,6 +47,8 @@ typedef struct {
     uint32_t saved[G2_DISPLAY_WORDS];
     G2EpochFn graphics_epoch;
     G2OwnedFn graphics_owned;
+    G2ProbeFn probe;
+    G2Submit submit;
 } G2State;
 
 extern G2State g2_state;
@@ -65,6 +75,29 @@ bool g2_word_buffer(const void *pointer, uint32_t length);
 Cons32DeviceStatus g2_commit(uint32_t part, uint32_t flip, uint32_t *stamp);
 void g2_bind_frame(void);
 Cons32DeviceStatus g2_wait_published(uint32_t stamp);
+
+/* frame.c. g2_slot_wait waits until the session's last commit has started, which frees the
+ * working set and the pending slot; where it cannot sleep (`sleeps` false or interrupts off) it
+ * returns BUSY instead. It returns CONFLICT or LOST once the device is not the session's, and
+ * CONFLICT for a commit that was discarded or that has not started after G2_SETTLE_FRAMES
+ * blanks. */
+Cons32DeviceStatus g2_slot_wait(bool sleeps);
+
+/* part.c: the owner part of one device frame (spec/abi/libg2-v1.md#guarded-spans). The caller
+ * has waited for the slot. g2_part_open starts an empty part; g2_part_fits says whether it can
+ * take `transfers` more transfers, `surfaces` more surface slots and `cost` more edges (an upper
+ * bound, gfx2_charge's); g2_part_add appends one transfer that fits; g2_part_surface gives the
+ * slot, 3 to 15, of a surface, or 0 when none is left or the part has failed. Every slot and
+ * every run of at most 16 list words is written in a guarded span. Once a span fails, or while
+ * the scene is leased, the part writes nothing more and g2_part_commit returns that status
+ * (CONFLICT, LOST or BUSY); otherwise it closes the part with JUMP 512 and commits it with
+ * g2_commit. */
+void g2_part_open(void);
+bool g2_part_fits(uint32_t transfers, uint32_t surfaces, uint32_t cost);
+void g2_part_add(const Gfx2Transfer *t);
+uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_t stride,
+                         uint32_t word3);
+Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence);
 
 #endif
 

@@ -18,6 +18,7 @@ the files it names.
   `make test` before every commit; `make test-all` once before the branch is offered for merge.
   Never run `make test-selfhost` or `make test-slow` unless the owner asks.
 - Commit trailer: `Co-Authored-By: <the model that did the work> <noreply@anthropic.com>`.
+- Model note (2026-12-11): the Fable model limit resets on 17 December; use Opus (design, review) and Sonnet (simpler implementation) until then.
 - Process: superpowers *subagent-driven development*. One implementer per task, then an
   independent reviewer (task spec + code quality), fix loop up to 5 rounds, minors deferred in
   the ledger. Shared rules: `.superpowers/sdd/implementer-common.md` and `reviewer-common.md`.

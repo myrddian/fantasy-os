@@ -179,6 +179,14 @@ These are the two implementations:
   - Which HDMI frame first shows a publication may vary. Nothing guest-visible depends on it.
 - **The software implementation does not model the scaler.** The C17 model and the emulator keep composing with `cons32_video_compose` and presenting through SDL and the headless export, as today. The composition pass is a hardware detail, checked against that function's output.
 
+### 9. Amendment: the V1-style libgfx calls are frozen (owner, 2026-12-11)
+
+Decided by the owner on 2026-12-11, while the V2 driver of [LIBGFX v3](../../spec/abi/libgfx-v3.md) was being written. It amends §7.
+
+- **Frozen.** The V1-style libgfx calls are the calls of [LIBGFX v1](../../spec/abi/libgfx-v1.md) and [v2](../../spec/abi/libgfx-v2.md): immediate drawing, bitmaps, raster text, the Blitter queue, the scene record and the rest. They stay on both drivers as a compatibility layer, with their names, arguments, status values and results. They are not extended: no call of theirs gains an argument, a flag, a mode or a new behaviour, on either driver.
+- **New features are V2-native.** A new graphics feature is a call of the V2-native interface, which is shaped by the V2 device's model: batches, frames, fences, residency and lists. LIBGFX v3 lists those calls, and Stage 7 Tasks 8 to 12 of the [implementation plan](../superpowers/plans/2026-12-10-graphics-v2-stage7-libgfx.md) build them.
+- **Porting is not extending.** Making an existing call work under the V2 driver is compatibility. The V2 driver's queue (Stage 7 Task 7) is that: `gfx_queue_begin`, `gfx_queue_add` and `gfx_queue_submit` for the programs that call them today, such as the GUI. A correction that the identity rule of §7 needs, or a defect fix, is not an extension either.
+
 ## Not decided here
 
 - **The CPU pool clock:** 96 MHz or 128 MHz.

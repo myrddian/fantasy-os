@@ -153,6 +153,7 @@ Cons32DeviceStatus gfx2_open(uint32_t mode)
     gfx_state.text_step = gfx2_text_step;
     gfx2_batch_reset();
     gfx2_stage_reset();
+    gfx2_queue_reset();
     gfx2_sync_reset();
     gfx_state.job.index = mode;
     return gfx_waiting(CONS32_GFX_WAIT_NONE);
@@ -223,6 +224,7 @@ static Cons32DeviceStatus close_step(GfxJob *job)
     }
 
     release();
+    gfx2_queue_reset();
     memset(gfx_state.bitmaps, 0, sizeof(gfx_state.bitmaps));
     gfx_atlas_reset();
     gfx_state.opened = false;
@@ -254,7 +256,8 @@ static Cons32DeviceStatus present_step(GfxJob *job)
 }
 
 /* A direct session flushes first, in phase 0. The commit's PENDING span must run before its
- * frame can start, so the wait for the next FRAME count sees it through. */
+ * frame can start, so the wait for the next FRAME count sees it through. A queue that the driver
+ * owes a commit gets it here, since a program that waits for frames may call nothing else. */
 static Cons32DeviceStatus frame_step(GfxJob *job)
 {
     Cons32DeviceStatus status;
@@ -266,6 +269,7 @@ static Cons32DeviceStatus frame_step(GfxJob *job)
         }
         job->phase = 1;
     }
+    gfx2_queue_pump();
     status = gfx2_commit_settle();
     if (status == CONS32_DEVICE_PENDING) {
         return gfx_waiting(CONS32_GFX_WAIT_NONE);

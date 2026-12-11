@@ -22,6 +22,9 @@
 #define GFX_CHECKPOINT_END 0x4758FFFFu
 #define GFX_CHECKPOINT_SKEW 0x00010000u
 #define GFX_CHECKPOINT_UNIFORM 0x00008000u
+/* What a uniform checkpoint with a number outside 1 to 32,766 posts: checkpoint 0, which no run
+ * expects, so the harness stops there and prints the word. */
+#define GFX_CHECKPOINT_RANGE GFX_CHECKPOINT_BASE
 
 /* Sends word and returns the host's answer to it, flags included. Other words are discarded. */
 static uint32_t gfx_checkpoint_word(uint32_t word)
@@ -47,15 +50,19 @@ static int32_t gfx_checkpoint(uint32_t n)
 
 /* Checkpoint n, from 1 to 32,766, over a picture that may be of one colour, for the programs
  * that show one: they define GFX_CHECKPOINT_WITH_UNIFORM before they include this header. Number
- * 32,767 with the flag would be GFX_CHECKPOINT_END, which ends the run, so it is posted without
- * the flag: the harness then compares it as any other checkpoint. */
+ * 32,767 with the flag would be GFX_CHECKPOINT_END, which ends the run, and a larger one would
+ * wrap. Such a number fails at once and by name: the program prints it and posts
+ * GFX_CHECKPOINT_RANGE, which the harness reports as a word it did not expect, and the program
+ * then waits for an answer that never comes. */
 #ifdef GFX_CHECKPOINT_WITH_UNIFORM
 static void gfx_checkpoint_uniform(uint32_t n)
 {
-    uint32_t number = n & 0x7FFFu;
-    uint32_t flag = number == 0x7FFFu ? 0u : GFX_CHECKPOINT_UNIFORM;
-
-    (void)gfx_checkpoint_word(GFX_CHECKPOINT_BASE + flag + number);
+    if (n == 0 || n > 0x7FFEu) {
+        Print("GFX checkpoint %u: a uniform checkpoint is numbered 1 to 32766\n", n);
+        (void)gfx_checkpoint_word(GFX_CHECKPOINT_RANGE);
+        return;
+    }
+    (void)gfx_checkpoint_word(GFX_CHECKPOINT_BASE + GFX_CHECKPOINT_UNIFORM + n);
 }
 #endif
 

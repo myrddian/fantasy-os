@@ -7,8 +7,8 @@
 # Usage: libgfx_identity.sh GFXDIFF MCP KERNEL DISK-TOOL SYSTEM-IMG GFXID-DIR PANE
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule) and the tests of its
 # harness, cons32-gfxdiff. GFXID-DIR holds the programs built from libgfx-identity/: shared, its
-# variants skew, fail, blank, early and uniform, drawing, batch, transfers, lines, raster_copy and
-# text.
+# variants skew, fail, blank, early, uniform and range, drawing, batch, transfers, lines,
+# raster_copy, text and queue.
 # PANE is the pane suite's program.
 set -eu
 
@@ -94,18 +94,33 @@ diff_fails blank 'checkpoint 1: v1 frame is uniform, 000000' "$kernel" "$scratch
 identical uniform-self --self "$kernel" "$scratch/uniform.img" 1
 identical uniform "$kernel" "$scratch/uniform.img" 1
 identical early "$kernel" "$scratch/early.img" 4
+# A uniform checkpoint numbered 32,767 would be the end word: the program posts checkpoint 0
+# instead, and the harness names it.
+identity_disk range
+diff_fails range 'checkpoint 1: v1 posted 47580000, not 47580001' \
+    --self "$kernel" "$scratch/range.img" 4
 echo "libgfx identity: harness_guards passed"
 
 # v2_identity: each program composes the same frames on the V1 machine and on the V2 machine with
 # the oracle sizes, and with the minimum sizes (ruling L4), which these programs do not strain.
 for run in 'shared 4' 'drawing 8' 'batch 4' 'transfers 10' 'lines 8' 'raster_copy 3' \
-    'text 6'; do
+    'text 6' 'queue 4'; do
     set -- $run
     [ -f "$scratch/$1.img" ] || identity_disk "$1"
     identical "$1" "$kernel" "$scratch/$1.img" "$2"
     identical "$1-minimum" --minimum "$kernel" "$scratch/$1.img" "$2"
 done
 echo "libgfx identity: v2_identity passed on the oracle and the minimum sizes"
+
+# no_blitwait: no program that runs on the V2 machine calls the kernel's BlitWait, which has no
+# event to wait for there (spec/abi/libgfx-v3.md, The queue): the identity programs, the V2
+# probes and the V1 suite's probes, some of which the V2 run selects.
+here=$(dirname "$0")
+if grep -l 'BlitWait *(' "$here"/libgfx-identity/*.c "$here"/libgfx-v2/*.c "$here"/libgfx/*.c \
+    >"$scratch/blitwait.txt"; then
+    fail "BlitWait is called in a program for the V2 machine: $(tr '\n' ' ' <"$scratch/blitwait.txt")"
+fi
+echo "libgfx identity: no_blitwait passed"
 
 INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"identity-test","version":"1"}}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}'

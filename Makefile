@@ -698,22 +698,22 @@ test-libgfx-v2: build/cons32-mcp build/cons32-monitor build/kernel.c32n build/co
 # The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule). cons32-gfxdiff boots one
 # disk on a V1 and a V2 machine and compares the composed frames at guest checkpoints. Each
 # program in libgfx-identity/ is a session; the harness's own tests build variants of shared.c
-# from a generated file that defines GFXID_SKEW, GFXID_FAIL, GFXID_BLANK, GFXID_EARLY or
-# GFXID_UNIFORM, as cons32cc has no -D.
+# from a generated file that defines GFXID_SKEW, GFXID_FAIL, GFXID_BLANK, GFXID_EARLY,
+# GFXID_UNIFORM or GFXID_RANGE, as cons32cc has no -D.
 build/cons32-gfxdiff: $(MACHINE_SOURCES) $(wildcard tools/gfxdiff/*.odin) build/libcons32.a
 	$(ODIN) build tools/gfxdiff $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
 
 GFXID_HEADERS = tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME)
 
 GFXID_HEADERS += tests/integration/kernel/libgfx-identity/identity.h
-GFXID_SESSIONS = shared drawing batch transfers lines raster_copy text
+GFXID_SESSIONS = shared drawing batch transfers lines raster_copy text queue
 
 $(GFXID_SESSIONS:%=build/gfxid/%.o): build/gfxid/%.o: \
         tests/integration/kernel/libgfx-identity/%.c $(GFXID_HEADERS) build/cons32cc
 	mkdir -p $(@D)
 	build/cons32cc --isa=6 -I kernel/include -o $@ $<
 
-GFXID_VARIANTS = skew fail blank early uniform
+GFXID_VARIANTS = skew fail blank early uniform range
 
 $(GFXID_VARIANTS:%=build/gfxid/%.c): Makefile
 	mkdir -p $(@D)

@@ -7,11 +7,17 @@
 #include "session.h"
 
 /* Raster text under the V2 driver (Graphics V2 Stage 7, Task 6): what a call records in the
- * working set, the step form, and where its image is staged. The identity program text.c
- * compares the pixels. A FILL is command 35 and an EXPAND 36; the owner's transfers take slots
- * from 192 (C0) and its surfaces slots from 3. */
+ * working set, the step form, a step that finds the upload window busy, and where its image is
+ * staged. The identity program text.c compares the pixels. A FILL is command 35 and an EXPAND
+ * 36; the owner's transfers take slots from 192 (C0) and its surfaces slots from 3. */
 
 #define UPLOAD_REFUSALS GFX_REGISTER(0x334u)
+#define UPLOAD_DEST GFX_REGISTER(0x340u)
+#define UPLOAD_LENGTH GFX_REGISTER(0x344u)
+#define UPLOAD_CONTROL GFX_REGISTER(0x348u)
+#define UPLOAD_OPEN 1u
+#define UPLOAD_ABORT 2u
+#define ASSETS 0x00800000u /* the asset heap, which no frame of the driver's names */
 #define STAGING 0x00400000u
 #define BITS_SURFACE 0x80000000u /* VALID, VRAM, 1 bpp, no display role */
 #define ROWS 16u
@@ -120,6 +126,40 @@ static int32_t steps(void)
     return 0;
 }
 
+/* The last step of a stepped string while the upload window is busy: the batch is open and has
+ * room, the image has its staging, and the upload's OPEN is refused, so the step asks for
+ * another and records nothing. The steps after it take no glyph and send the image again, to
+ * the same extent, which the next string's image follows. The window is busy with an upload
+ * that the probe opens itself, to the asset heap, and aborts: an OPEN is then refused for as
+ * long as the probe likes, where a commit's copy window would end 5,120 edges after it began,
+ * before the step reaches its OPEN. */
+static int32_t busy_window(void)
+{
+    OK(gfx_open(CONS32_GFX_BUFFERED_640, 0));
+    OK(gfx_pixel(0, 0, 1));
+    CHECK(gfx_text_begin(8, 8, 2, 5, 6) == CONS32_DEVICE_PENDING);
+    CHECK(gfx_step(glyphs, 1, NULL) == CONS32_DEVICE_PENDING);
+    uint32_t refusals = *UPLOAD_REFUSALS;
+    uint32_t seq = *COMMIT_SEQ;
+    LIST[2] = JUMP_512;
+    *UPLOAD_DEST = ASSETS;
+    *UPLOAD_LENGTH = 4u;
+    *UPLOAD_CONTROL = UPLOAD_OPEN;
+    CHECK(gfx_step(glyphs + 1, 1, NULL) == CONS32_DEVICE_PENDING);
+    CHECK(*UPLOAD_REFUSALS == refusals + 1u && LIST[2] == JUMP_512);
+    CHECK(gfx_step(NULL, 0, NULL) == CONS32_DEVICE_PENDING);
+    CHECK(*UPLOAD_REFUSALS == refusals + 2u && LIST[2] == JUMP_512);
+    *UPLOAD_CONTROL = UPLOAD_ABORT;
+    CHECK(finish_steps() == CONS32_DEVICE_OK && *COMMIT_SEQ == seq);
+    CHECK(*UPLOAD_REFUSALS == refusals + 2u);
+    CHECK(LIST[2] == 0x360000C1u && SLOT(193)[6] == ((ROWS << 16) | 16u));
+    CHECK(SLOT(SLOT(193)[0])[0] == STAGING && SLOT(SLOT(193)[0])[2] == 4u);
+    OK(gfx_text(0, 40, glyphs, 3, 1, 2));
+    CHECK(LIST[3] == 0x360000C2u && SLOT(SLOT(194)[0])[0] == STAGING + 4u * ROWS);
+    OK(gfx_close());
+    return 0;
+}
+
 /* A batch stages beside the run that the frame in flight locks, so text drawn while the earlier
  * frame runs is uploaded without a refusal. */
 static int32_t staging(void)
@@ -150,7 +190,8 @@ int32_t session_text(void)
     }
     CHECK(records() == 0);
     CHECK(steps() == 0);
-    return staging();
+    int32_t result = busy_window();
+    return result != 0 ? result : staging();
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

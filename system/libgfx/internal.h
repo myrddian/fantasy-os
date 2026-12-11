@@ -285,6 +285,8 @@ Cons32DeviceStatus gfx_drain(void);
 bool gfx_queue_try_seq(uint32_t flags, Cons32DeviceStatus *status);
 void gfx_descriptor_store(volatile uint32_t *d, const GfxCommand *command);
 void gfx_queue_close_seq(void);
+/* queue.c: the checks of a queued copy, fill or keyed copy, which both drivers make. */
+bool gfx_queue_rectangles_valid(const Cons32GfxBlit *blit, uint32_t op);
 
 typedef struct {
     uint32_t handle, target_frame;

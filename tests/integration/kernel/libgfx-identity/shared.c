@@ -9,7 +9,7 @@
 #include <cons32_gfx.h>
 #include <kernel.h>
 
-#ifdef GFXID_UNIFORM
+#if defined(GFXID_UNIFORM) || defined(GFXID_RANGE)
 #define GFX_CHECKPOINT_WITH_UNIFORM 1
 #endif
 #include "../libgfx/checkpoint.h"
@@ -27,7 +27,9 @@
  * page of one colour, which the harness must refuse to compare. GFXID_EARLY posts each checkpoint
  * after a gfx_flush that does not wait, so on a V2 machine the frame is not yet published and the
  * harness must wait for it. GFXID_UNIFORM posts the same page of one colour as GFXID_BLANK, but
- * as a checkpoint that may be uniform, which the harness must compare, and ends there. */
+ * as a checkpoint that may be uniform, which the harness must compare, and ends there.
+ * GFXID_RANGE posts uniform checkpoint 32,767, which has no word of its own: the harness must
+ * stop at the word posted in its place. */
 
 #define OK(call) do { if ((call) != CONS32_DEVICE_OK) return __LINE__; } while (0)
 #ifdef GFXID_EARLY
@@ -112,6 +114,9 @@ static int32_t run(void)
     OK(gfx_fill(0, 0, 1024, 768, 0));
     OK(SHOW());
     (void)gfx_checkpoint(1);
+#endif
+#ifdef GFXID_RANGE
+    gfx_checkpoint_uniform(32767);
 #endif
 #ifdef GFXID_UNIFORM
     OK(gfx_fill(0, 0, 1024, 768, 0));

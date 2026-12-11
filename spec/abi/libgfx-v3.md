@@ -21,6 +21,13 @@ observe a difference, and the new calls. Its companion,
 [the V2 frame builder](libgfx-v3-frames.md), gives the lists, descriptors and uploads the V2
 driver produces.
 
+**The v1 and v2 calls are frozen** (owner, 2026-12-11:
+[ADR 0038 §9](../../docs/adr/0038-graphics-v2-contract.md#9-amendment-the-v1-style-libgfx-calls-are-frozen-owner-2026-12-11)).
+They stay on both drivers as a compatibility layer and are not extended. A new graphics feature
+is a call of the V2-native interface, under [New calls](#new-calls). What this page gives for a
+v1 or v2 call under the V2 driver is compatibility for an existing call, [the queue](#the-queue)
+included.
+
 The header `<cons32_gfx.h>`, the object `/SYS/LIB/LIBGFX.O` and the
 [guest device ABI](guest-device-v1.md) are unchanged apart from the additions under
 [New calls](#new-calls).
@@ -92,6 +99,13 @@ because the earlier flush has not started or the batch is full, they return
 `CONS32_GFX_WAIT_FRAME` as their wait. A synchronous drawing call sleeps instead, and with
 interrupts off returns `CONS32_DEVICE_BUSY`, changing nothing.
 
+**The exception** (owner, 2026-12-11, *ruling G14*) is `gfx_line_begin` of a line that the driver
+steps, called with interrupts off. When its runs cannot all be recorded in one batch it returns
+`CONS32_DEVICE_BUSY`, with none recorded and no operation admitted, and not
+`CONS32_DEVICE_PENDING`. The V2 hardware does not guarantee when a frame finishes. So with
+interrupts off, a call that cannot be recorded whole returns busy instead of promising to
+complete later.
+
 - **Whole or nothing.** A call records all of its transfers in one batch or none: the fills of an
   outline, and with interrupts off every span of a `gfx_buffered_bands` call (*ruling G14*). A
   call with more spans than a frame has transfer slots needs a wait between frames, so with
@@ -103,6 +117,10 @@ interrupts off returns `CONS32_DEVICE_BUSY`, changing nothing.
   line's runs first and records them all in one batch, or returns `CONS32_DEVICE_BUSY` with none
   recorded, as `gfx_buffered_bands` does (*ruling G14*). `gfx_line_begin` with interrupts off
   does the same. A line with more runs than a frame has transfer slots is then always busy.
+  The count walks the line only as far as the clip's far side, and the record only the pixels
+  inside the clip. A line that the device draws itself pays nothing for the rule: the driver
+  decides once, when the call begins, whether it must step the line, and it reads the interrupt
+  state only for a line that it steps.
 
 ## The calls under the V2 driver
 
@@ -125,7 +143,7 @@ those of v1 and v2 unless [What callers observe](#what-callers-observe) says oth
 | `gfx_bitmap_alloc`, `gfx_bitmap_free` | Allocates from, and returns to, the bitmap heap in VRAM. Handles, slots, generations and the stride rule are v1's |
 | `gfx_bitmap_upload`, `gfx_bitmap_upload_begin` | An upload to the bitmap's VRAM extent. The stepped form takes its rows in the slices `gfx_progress` gives, as v1, and sends a chunk when its buffer is full |
 | `gfx_raster_copy` | An upload of the rows to a staging area, then one `COPY` to the raster in replace mode |
-| `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` | Entries are transfers, held apart from the batch and appended to it at submit, which flushes without waiting. See [the queue](#the-queue) |
+| `gfx_queue_begin`, `gfx_queue_add`, `gfx_queue_submit` | Entries are transfers, held apart from the batch and appended to it at submit. A submit with 0 then flushes without waiting, and one for the vertical blank leaves the entries for the batch's next flush. See [the queue](#the-queue) |
 | `gfx_present`, `gfx_present_begin` | Flushes with the raster flip bit set and waits for publication |
 | `gfx_wait_frame`, `gfx_wait_frame_begin` | Waits for the next FRAME count, as v1. In a direct session it flushes first |
 | `gfx_palette_set`, `gfx_palette_get`, `gfx_scene_palette_set`, `gfx_scene_palette_get` | Shared code: the palette memories are unchanged |
@@ -220,19 +238,54 @@ These are all the differences a caller of v1 and v2 calls can observe under the 
     at once and nothing is drawn, where the V1 driver returns `CONS32_DEVICE_PENDING` and keeps
     the glyphs it drew. With interrupts off, `gfx_text` returns `CONS32_DEVICE_BUSY` and records
     nothing when it would have to wait.
+    The owner accepted this difference on 2026-12-11. On V2 a string is one command operation,
+    so it cannot be partly drawn: nothing reaches the hardware until COMMIT, and a committed
+    frame cannot be stopped.
+
+20. **The queue** (*ruling G17*). An entry is one transfer and is never split into bands, so a
+    queue holds 256 entries of any size, where a V1 queue of large entries returns
+    `CONS32_DEVICE_NO_SPACE` sooner. `gfx_queue_begin` returns `CONS32_DEVICE_NO_SPACE` when the
+    program's heap, not scratch, has no room for the entries. A submit with interrupts off
+    returns `CONS32_DEVICE_BUSY` where the V1 driver polls the Blitter. A queue for the vertical
+    blank is drawn by the batch's next flush, and a queue of more than a frame over several
+    frames: both differ from V1 only in frame timing. `gfx_bitmap_free` waits for a queue, as
+    item 12 states, where V1 returns `CONS32_DEVICE_BUSY` while one runs. No program may call
+    `BlitWait` on a V2 machine.
 
 ### The queue
 
 `gfx_queue_add` validates and clips as v1 and records a transfer. It never splits an entry into
-bands, so each entry takes one descriptor of `CONS32_GFX_QUEUE_LIMIT`.
+bands, so each entry takes one descriptor of `CONS32_GFX_QUEUE_LIMIT`. An entry is held in RAM,
+apart from the batch, until the submit, and keeps the clip, the logic mode and the surfaces of
+its add. The session's first `gfx_queue_begin` takes the store for the entries, about 13 KiB,
+from the program's heap, and returns `CONS32_DEVICE_NO_SPACE` when it has none. The store is
+kept until the session closes.
 
 - **`gfx_queue_submit(0)`** appends the entries to the batch and flushes. It returns when the
   COMMIT is written, without waiting, as v1 returns at admission.
-- **`gfx_queue_submit(CONS32_GFX_AT_VBLANK)`** holds the entries for the frame after the batch's
-  frame. If that frame flips the raster, the queue draws on the page the flip frees, as in v1.
-  The driver starts the queue's frame itself.
-- **Waiting.** `gfx_frame_wait` waits for a queue. The kernel's `BlitWait` has no event to wait
-  for on a V2 machine, and programs must not call it there.
+- **`gfx_queue_submit(CONS32_GFX_AT_VBLANK)`** appends the entries to the batch and does not
+  flush (*ruling G17*). They are drawn by the batch's next flush, after what was drawn before
+  the submit and before what is drawn after it. This is what a caller of the V1 driver sees:
+  its `gfx_present` waits for the Blitter, and so for a queue that waits for the vertical blank,
+  before it asks for the flip. The entries are therefore on the page that the present shows, on
+  both drivers, and under the V2 driver the drawing, the queue and the flip are one frame.
+- **The batch.** A submit needs the owner part. While the earlier flush has not started it
+  sleeps, for at most a frame, as the V1 submit waits for the Blitter. With interrupts off it
+  returns `CONS32_DEVICE_BUSY` instead, and the queue stays open for another submit.
+- **A queue of more than a frame** (*ruling G17*). A batch holds 223 transfers, and 63
+  while a scene lessee shares the set. A submit returns with the first batch committed, without
+  a flip, and does not wait for a second. The entries that are left go first into each batch
+  that the session takes after it, so later drawing still follows every entry. The driver
+  commits the last of those batches itself. It has no interrupt (*ruling G12*), so it does so
+  in the session's next `gfx_frame_wait` or `gfx_wait_frame`, or with the next call that
+  flushes. This holds for either submit flag.
+- **The entries are one store.** `gfx_queue_begin`, `gfx_bitmap_free` and an upload to a bitmap
+  first wait until every entry of the submitted queue is in a batch. Where they cannot wait they
+  return `CONS32_DEVICE_BUSY`.
+- **Waiting.** `gfx_frame_wait` waits for a queue: a fence that `gfx_flush` gives after the
+  submit waits for the queue's last frame, also when the queue was spread over several. The
+  kernel's `BlitWait` has no event to wait for on a V2 machine, and programs must not call it
+  there.
 - A scene may be submitted while a queue waits: it joins the same frame or the next.
 
 ## The sprite budget
@@ -434,10 +487,11 @@ LIBGFX first, or run on the V1 selection only until the cut-over.
 | G10 | The sprite budget is applied by the V2 driver at submit and reported through `gfx_frame_status` |
 | G11 | Pane sessions bind no driver. Scene sessions share the working set with the owner under the V2 driver |
 | G12 | The driver paces on the vertical blank and the frame counters, because frames start and publish only at vertical blanks. It needs no kernel service for interrupt source 9 |
-| G13 | Under the V2 driver a `_begin` form never sleeps: a drawing call is recorded at once or becomes an operation that `gfx_step` retries, and open, close, present and wait_frame are stepped operations |
-| G14 | A drawing call records all its transfers in one batch or none. With interrupts off `gfx_buffered_bands` reserves every span first and is busy, recording nothing, when they do not fit, and so does a line that the driver steps: it counts its runs first and never polls (owner, 2026-12-11). With interrupts on, a stepped line resumes where a full batch stopped it, and the bands are recorded span by span |
+| G13 | Under the V2 driver a `_begin` form never sleeps: a drawing call is recorded at once or becomes an operation that `gfx_step` retries, and open, close, present and wait_frame are stepped operations. `gfx_line_begin` of a stepped line with interrupts off is the exception of ruling G14 |
+| G14 | A drawing call records all its transfers in one batch or none. With interrupts off `gfx_buffered_bands` reserves every span first and is busy, recording nothing, when they do not fit, and so does a line that the driver steps, through `gfx_line` and through `gfx_line_begin` alike: it counts its runs first and never polls, and `gfx_line_begin` then returns `CONS32_DEVICE_BUSY` where ruling G13 would have it pending (owner, 2026-12-11). The V2 hardware does not guarantee when a frame finishes, so with interrupts off a call that cannot be recorded whole is busy and does not promise to complete later. With interrupts on, a stepped line resumes where a full batch stopped it, and the bands are recorded span by span |
 | G15 | An upload to a locked destination is tried again after each vertical blank, not only once the frame in flight is published: a lock held by the set before the pending one ends when the pending frame starts |
-| G16 | Text is whole or absent. The step form packs a glyph a step and records the string with the last one, so a cancelled text operation draws nothing, and a step that cannot record stays pending instead of ending busy |
+| G17 | A queue submitted with `CONS32_GFX_AT_VBLANK` joins the batch and is drawn by its next flush, not by a frame of its own after it. The identity rule decides this: under LIBGFX the V1 present waits for a waiting queue before it flips, so the entries show with that present. A queue that a batch cannot hold is spread over frames, the last of which the driver commits from the session's next frame call |
+| G16 | Text is whole or absent. The step form packs a glyph a step and records the string with the last one, so a cancelled text operation draws nothing, and a step that cannot record stays pending instead of ending busy. The owner accepted this on 2026-12-11: on V2 a string, or a glyph raster, is one command operation, so it cannot be partly drawn. Nothing reaches the hardware until COMMIT, and a committed frame cannot be stopped. A `gfx_cancel` before the COMMIT therefore discards the uncommitted work and draws nothing |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

@@ -299,6 +299,13 @@ A committed scene-domain list is compiled into row tables, which replace the V1 
   are appended after it, so a call that fails has recorded nothing. The font cache is 4,096 bytes
   of RAM: a glyph's 16 rows are read from Font RAM on its first use after an open or a
   `gfx_font_reload`.
+- **The queue.** An entry of [the queue](libgfx-v3.md#the-queue) is kept in RAM as the transfer
+  it will be and the two surfaces it names: a `FILL`, `COPY` or `KEY` with the box that the
+  shared code clipped, an `EXPAND` on the window surface of the clip at its add, or a `LINE` on
+  slot 1, since V1 queues a line only with the clip at the whole page. The submit records the
+  entries in order, each as a drawing call records its transfer, so they take the batch's
+  transfer and surface slots and its cost. An entry that does not fit flushes the batch, and
+  the entries after it wait for the next batch, which takes them before anything else.
 - **A direct session** flips at every flush that has drawing, and a flush with none starts no
   frame. Its next owner part begins with one replace `COPY` from the raster front surface, slot 2
   with role 3, to the raster, covering the bounding box of what the previous frame drew. Both

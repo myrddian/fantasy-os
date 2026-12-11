@@ -26,9 +26,15 @@ uint32_t gfx2_heap_bytes(void)
     return HEAP_BYTES;
 }
 
-/* Flushes the batch if it names the bitmap at `base`. */
+/* Flushes the batch if it names the bitmap at `base`, once the entries of a submitted queue,
+ * which may name it too, are all in a batch. */
 static Cons32DeviceStatus flush_named(uint32_t base, bool sleeps)
 {
+    Cons32DeviceStatus status = gfx2_queue_drain(sleeps);
+
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
     return gfx2_batch_names(base) ? gfx2_flush_full(sleeps) : CONS32_DEVICE_OK;
 }
 

@@ -158,13 +158,9 @@ void gfx2_append(const Gfx2Transfer *transfer)
  * A wait that ends in CONFLICT found the earlier commit discarded and nothing more will start it:
  * by a refusal already reported, after which the session draws on, or by a release, which
  * gfx2_route_current sees once the wait is over. */
-static Cons32DeviceStatus batch_open(bool sleeps)
+static Cons32DeviceStatus batch_take(bool sleeps)
 {
     GfxBox box;
-
-    if (batch.open) {
-        return CONS32_DEVICE_OK;
-    }
     Cons32DeviceStatus status =
         gfx2_wait(gfx2_state.issued, CONS32_GFX_FRAME_STARTED, sleeps ? NO_LIMIT : 0);
     if (!gfx2_route_current()) {
@@ -195,6 +191,22 @@ static Cons32DeviceStatus batch_open(bool sleeps)
         append(&copy, false);
     }
     return CONS32_DEVICE_OK;
+}
+
+/* A batch that is taken gets first the entries of a submitted queue that no batch has yet
+ * (v2_queue.c), so what is drawn from now on follows them. They may fill it. It is then flushed,
+ * and the next batch is waited for. */
+static Cons32DeviceStatus batch_open(bool sleeps)
+{
+    Cons32DeviceStatus status = CONS32_DEVICE_OK;
+
+    while (status == CONS32_DEVICE_OK && !batch.open) {
+        status = batch_take(sleeps);
+        if (status == CONS32_DEVICE_OK) {
+            (void)gfx2_queue_feed();
+        }
+    }
+    return status;
 }
 
 /* A buffered session's committed flip: what is recorded from now on draws the page that the flip

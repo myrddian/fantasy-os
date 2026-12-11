@@ -13,11 +13,12 @@
 /* session_calls.c: the calls the V2 driver does not have yet refuse cleanly, and the shared code
  * works. session_batch.c: the batch's costs, surface slots and window surface. session_text.c:
  * what raster text records, its step form and its staging. session_line.c: a stepped line with
- * interrupts off. */
+ * interrupts off. session_queue.c: what the queue records, and a queue of more than a frame. */
 int32_t session_calls(void);
 int32_t session_batch(void);
 int32_t session_text(void);
 int32_t session_line(void);
+int32_t session_queue(void);
 
 #endif
 

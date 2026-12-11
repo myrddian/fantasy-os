@@ -72,6 +72,8 @@ call mailbox_send '{"word":1196949507}'
 clocks 30000000
 # The stepped lines of session_line: about 33,000 stepper steps a walk, with interrupts off.
 clocks 200000000
+# session_queue: four queues of up to 256 entries and the frames they wait for.
+clocks 60000000
 screen
 call video_inspect
 finish "$scratch/v2.img"

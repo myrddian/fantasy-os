@@ -68,8 +68,8 @@
 #define GFX2_SCENE_SLOTS 160u /* and 32 to 191 while the batch has no scene and no lessee */
 
 /* An entry the V2 driver does not have yet refuses before a V1 engine or address is reached
- * (ruling L12 extended to each call). The task that ports a call replaces its refusal: the queue
- * and the scene calls still have theirs. */
+ * (ruling L12 extended to each call). The task that ports a call replaces its refusal: the scene
+ * calls still have theirs. */
 #define GFX2_UNPORTED CONS32_DEVICE_FAULT_UNAVAILABLE
 
 /* Sequence numbers wrap: a has reached b when (a - b) mod 2^32 is below 2^31. */
@@ -248,6 +248,20 @@ void gfx2_pack_begin(uint32_t vram);
 uint32_t gfx2_pack_room(void);
 void gfx2_pack_add(const uint8_t *bytes, uint32_t count, uint32_t zeros);
 Cons32DeviceStatus gfx2_pack_send(bool sleeps);
+
+/* v2_queue.c: the queue calls after their shared checks. gfx2_queue_feed appends the submitted
+ * entries that no batch has yet to the batch just taken, gfx2_queue_pump commits the batch that
+ * the driver owes a queue, and neither sleeps. gfx2_queue_drain waits until every entry is in a
+ * batch, or returns CONS32_DEVICE_BUSY where it cannot wait. gfx2_queue_wait is gfx_frame_wait,
+ * which waits for the last frame of a queue that was spread over several (ruling L6). */
+Cons32DeviceStatus gfx2_queue_begin(void);
+Cons32DeviceStatus gfx2_queue_add(const Cons32GfxBlit *blit, uint32_t op);
+Cons32DeviceStatus gfx2_queue_submit(uint32_t flags);
+Cons32DeviceStatus gfx2_queue_feed(void);
+void gfx2_queue_pump(void);
+Cons32DeviceStatus gfx2_queue_drain(bool sleeps);
+Cons32DeviceStatus gfx2_queue_wait(uint32_t fence, uint32_t event, uint32_t timeout_ms);
+void gfx2_queue_reset(void);
 
 /* v2_stage.c: a word-aligned extent of raster staging for the open batch, or 0 when the batch
  * must be flushed first. */

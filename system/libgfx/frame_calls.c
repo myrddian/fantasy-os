@@ -182,7 +182,7 @@ Cons32DeviceStatus gfx_frame_wait(uint32_t fence, uint32_t event, uint32_t timeo
         return status;
     }
     if (GFX_V2()) {
-        return gfx2_wait(fence, event, timeout_ms);
+        return gfx2_queue_wait(fence, event, timeout_ms);
     }
     return v1_wait(fence, event, timeout_ms);
 }

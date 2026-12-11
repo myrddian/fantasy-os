@@ -177,7 +177,8 @@ static int32_t step_forms(void)
 int32_t main(void)
 {
     static int32_t (*const tests[])(void) = {open_close_v2, step_forms, session_calls,
-                                             session_batch, session_text, session_line};
+                                             session_batch, session_text, session_line,
+                                             session_queue};
 
     for (uint32_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
         int32_t result = tests[i]();

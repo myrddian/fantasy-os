@@ -40,6 +40,13 @@ int32_t session_line(void)
     uint32_t seq = *COMMIT_SEQ;
     CHECK(diagonal(COLOR) == CONS32_DEVICE_BUSY && *COMMIT_SEQ == seq + 1u);
     CHECK(SLOT(69)[7] != COLOR && SLOT(192)[7] != COLOR);
+    /* The step form with interrupts off is busy too, and admits no operation (ruling G14). */
+    Cons32GfxProgress next;
+    __builtin_di();
+    int32_t begun = gfx_line_begin(FAR_LOW, FAR_LOW, NEAR, NEAR, COLOR);
+    __builtin_ei();
+    CHECK(begun == CONS32_DEVICE_BUSY && gfx_progress(&next) == CONS32_DEVICE_INVALID);
+    CHECK(SLOT(192)[7] != COLOR && *COMMIT_SEQ == seq + 1u);
     CHECK(gfx_line_begin(FAR_LOW, FAR_LOW, NEAR, NEAR, COLOR) == CONS32_DEVICE_PENDING);
     OK(gfx_cancel());
 

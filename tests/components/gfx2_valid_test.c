@@ -211,10 +211,22 @@ static void valid_retired_zero(void)
         assert(!valid_with(state, reserved[i], 1));
     }
     assert(!valid_with_register(state, IRQ_PENDING, UINT32_C(1) << 7));
-    assert(!valid_with_register(state, IRQ_ENABLE, UINT32_C(1) << 10));
+    assert(!valid_with_register(state, IRQ_ENABLE, UINT32_C(1) << 11));
+    assert(!valid_with_register(state, IRQ_PENDING, UINT32_C(1) << 11));
     assert(valid_with_register(state, IRQ_ENABLE, UINT32_C(1) << 9));
+    assert(valid_with_register(state, IRQ_ENABLE, UINT32_C(1) << 10));
+    assert(valid_with_register(state, IRQ_PENDING, UINT32_C(1) << 10));
     assert(restorable(state));
     free(state);
+
+    /* A V1 machine never holds bit 9 or 10 in ENABLE or bit 10 in PENDING. */
+    uint8_t *v1 = calloc(CONS32_DEVICE_BYTES, 1);
+    assert(v1 != NULL);
+    cons32_devices_reset(v1, CONS32_RAM_BYTES);
+    assert(cons32_devices_valid(v1) == 1);
+    assert(!valid_with_register(v1, IRQ_PENDING, UINT32_C(1) << 10));
+    assert(!valid_with_register(v1, IRQ_ENABLE, UINT32_C(1) << 10));
+    free(v1);
 }
 
 /* The kept display-side values follow the V1 payload's rules. Every region word is valid state

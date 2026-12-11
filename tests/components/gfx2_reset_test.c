@@ -91,13 +91,13 @@ static void validity(void)
     assert(valid_with(state, gfx2_gfx_word(state, 0), 3));
     assert(valid_with(state, gfx2_gfx_word(state, 24), (1u << 16) | 1u));
 
-    /* Interrupt bit 9 is a V2 source, and bit 7, BLIT, never rises in peripherals v14. */
-    assert(gfx2_write(state, IRQ_PENDING_ADDRESS + 4, 0x3ff) == CONS32_BUS_READY);
+    /* Interrupt bits 9 and 10 are V2 sources, and bit 7, BLIT, never rises in peripherals v14. */
+    assert(gfx2_write(state, IRQ_PENDING_ADDRESS + 4, 0x7ff) == CONS32_BUS_READY);
     assert(cons32_devices_valid(state) == 1);
     uint8_t *pending = state + CONS32_FONT_OFFSET + CONS32_FONT_BYTES + 4 * 22;
-    assert(valid_with(state, pending, 0x37f));
+    assert(valid_with(state, pending, 0x77f));
     assert(!valid_with(state, pending, 0x80));
-    assert(!valid_with(state, pending, 0x400));
+    assert(!valid_with(state, pending, 0x800));
     gfx2_free(state);
 }
 

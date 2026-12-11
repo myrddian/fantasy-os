@@ -10,6 +10,7 @@
 
 #define ZERO_COST UINT32_C(4161)
 #define FRAME_START_BIT (UINT32_C(1) << 9)
+#define PUBLISHED_BIT (UINT32_C(1) << 10)
 #define FRAME_STARTED 0x320
 #define FRAME_PUBLISHED 0x324
 
@@ -46,16 +47,18 @@ static void first_frame(void)
     assert(gfx2_frame_state(state) == 1 && gfx2_reg(state, 0x32c) == 1);
     cons32_devices_tick(state);
     assert(gfx2_frame_state(state) == 2 && gfx2_reg(state, 0x32c) == 0);
-    assert(gfx2_reg(state, FRAME_PUBLISHED) == 0);
+    assert(gfx2_reg(state, FRAME_PUBLISHED) == 0 && (irq_pending(state) & PUBLISHED_BIT) == 0);
     assert(cons32_devices_valid(state) == 1);
 
-    /* The next vertical blank publishes it and restarts the same list, raising source 9 again. */
+    /* The next vertical blank publishes it, raising source 10, and restarts the same list, raising
+     * source 9 again. */
     assert(gfx2_write(state, GFX2_IRQ_PENDING + 8, FRAME_START_BIT) == CONS32_BUS_READY);
     to_vblank(state);
     assert(gfx2_reg(state, FRAME_PUBLISHED) == 1 && gfx2_reg(state, FRAME_STARTED) == 2);
     assert(gfx2_frame_state(state) == 1 && gfx2_reg(state, 0x31c) == 1);
     assert(gfx2_reg(state, 0x328) == ZERO_COST);
     assert(irq_pending(state) & FRAME_START_BIT);
+    assert(irq_pending(state) & PUBLISHED_BIT);
     assert((irq_pending(state) & (UINT32_C(1) << 7)) == 0);
     gfx2_free(state);
 }
@@ -239,6 +242,12 @@ static void quiet_skip(void)
     assert(device_quiet_edges(state) == 0);
     quiet_run(state, 1);
     assert(gfx2_frame_state(state) == 2);
+
+    /* The skip never crosses the publishing vertical blank: source 10 rises on its edge. */
+    quiet_run(state, gfx2_edges_to_vblank(state) - 1);
+    assert((irq_pending(state) & PUBLISHED_BIT) == 0 && gfx2_reg(state, FRAME_PUBLISHED) == 0);
+    quiet_run(state, 1);
+    assert((irq_pending(state) & PUBLISHED_BIT) && gfx2_reg(state, FRAME_PUBLISHED) == 1);
     gfx2_free(state);
 }
 

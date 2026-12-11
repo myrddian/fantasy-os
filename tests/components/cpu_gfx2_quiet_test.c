@@ -167,6 +167,8 @@ static void machine_run_matches_step(void)
     assert(gfx_word(&step, GFX2_COPY_WINDOW) == 0 && gfx_word(&step, GFX2_UPLOAD_NEXT_DRAIN) == 0);
     assert(gfx_word(&step, GFX2_UPLOAD_DRAINED) == PUSHED_WORDS);
     assert(gfx_word(&step, GFX2_FRAME_STARTED) > started && gfx_word(&step, GFX2_FRAME_PUBLISHED) > 0);
+    /* Every publication raised source 10 in both runs, though no source is enabled. */
+    assert(reg_read(step.devices, IRQ_PENDING) & (1u << IRQ_FRAME_PUBLISHED));
     assert(cons32_machine_state_valid(run.cpu, run.devices, CONS32_RAM_BYTES));
     bench_free(&run);
     bench_free(&step);

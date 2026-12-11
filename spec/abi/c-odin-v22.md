@@ -123,9 +123,11 @@ No bus entry point changes its signature. Each routes by the machine's selection
 - **`cons32_devices_tick`** runs the per-edge and vertical-blank steps of
   [peripherals v14](../devices/mmio-v14.md#per-edge-steps) after the timer, disk and sound ticks.
   A frame executes inside the tick that starts it.
-- **Interrupts.** On a V2 machine PENDING, ENABLE and ACK hold 10 bits. `cons32_devices_irq` and
-  `cons32_devices_seq_irq_access` use the mask `3FF`, and source 9 is FRAME_START. A V1 machine
-  keeps its 9-bit machine mask.
+- **Interrupts.** On a V2 machine PENDING, ENABLE and ACK hold 11 bits. `cons32_devices_irq` and
+  `cons32_devices_seq_irq_access` use the mask `7FF`, source 9 is FRAME_START and source 10 is
+  FRAME_PUBLISHED. The sequencer reads and acknowledges bit 10 through its interrupt endpoint as
+  it does bit 9, and gains no WAIT on it. A V1 machine keeps its 9-bit machine mask and never
+  sees bits 9 or 10.
 - **The machine loop.** `cons32_machine_run`, `cons32_machine_step` and
   `cons32_machine_run_watched` apply the bus contract of the CPU they are given: the v9 map, the
   refresh rule and the retired certified retry. The quiet-edge skip treats a drain edge, a frame's

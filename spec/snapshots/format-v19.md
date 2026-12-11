@@ -94,9 +94,10 @@ and sound RAM. Three things differ.
 - **The legacy framebuffer.** Bytes 0–307,199 held the 640 × 480 framebuffer. A V2 machine has
   none, and the bytes are zero (*ruling S3*). Keeping the range gives every later byte of part 1
   its v10 offset.
-- **Interrupt registers.** General register words 22 and 23, PENDING and ENABLE, hold 10 sources:
-  bit 9 is FRAME_START. PENDING bit 7, BLIT, is zero, because that source never rises in
-  peripherals v14. Bits 31:10 are zero.
+- **Interrupt registers.** General register words 22 and 23, PENDING and ENABLE, hold 11 sources:
+  bit 9 is FRAME_START and bit 10 is FRAME_PUBLISHED. PENDING bit 7, BLIT, is zero, because that
+  source never rises in peripherals v14. Bits 31:11 are zero. A snapshot with bit 10 set is valid
+  on a V2 machine and invalid on a V1 machine.
 - **The configuration words**, below.
 
 ### The configuration words

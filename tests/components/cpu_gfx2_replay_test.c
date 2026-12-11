@@ -13,6 +13,7 @@
 
 #define BANK_WORD (GFX2_DESCRIPTOR_BANK + 64 * 100)
 #define FRAME_START_BIT (UINT32_C(1) << IRQ_FRAME_START)
+#define PUBLISHED_BIT (UINT32_C(1) << IRQ_FRAME_PUBLISHED)
 
 /* Forks 1, 2,560 and 5,119 edges after a COMMIT made while a frame runs. The CPU parks on the
  * first of those edges, so the batched runs skip quiet edges. */
@@ -109,9 +110,12 @@ static void replay_long_access(uint32_t distance)
     bench_free(&bench);
 }
 
-/* Publications seen on machine 0: each flips the raster front index on its edge. */
+/* Publications seen on machine 0: each flips the raster front index and raises source 10 on its
+ * edge. Nothing acknowledges the source, so bit 10 is set exactly when it was set at the fork or
+ * a publication has been seen. */
 typedef struct {
     uint32_t published, front, count;
+    bool raised;
 } Publications;
 
 static void watch_publications(void *context, uint32_t edge, uint32_t event,
@@ -129,6 +133,8 @@ static void watch_publications(void *context, uint32_t edge, uint32_t event,
     } else {
         assert(front == seen->front);
     }
+    bool raised = (reg_read(machine->devices, IRQ_PENDING) & PUBLISHED_BIT) != 0;
+    assert(raised == (seen->raised || seen->count != 0));
     seen->published = published;
     seen->front = front;
 }
@@ -136,20 +142,22 @@ static void watch_publications(void *context, uint32_t edge, uint32_t event,
 static void replay_frame_fork(const Bench *bench)
 {
     Publications seen = {gfx2_word(bench->devices, GFX2_FRAME_PUBLISHED),
-                         gfx2_word(bench->devices, GFX2_RASTER_FRONT), 0};
+                         gfx2_word(bench->devices, GFX2_RASTER_FRONT), 0,
+                         (reg_read(bench->devices, IRQ_PENDING) & PUBLISHED_BIT) != 0};
     Replay replay;
     replay_fork(&replay, bench);
     replay.watch = watch_publications;
     replay.context = &seen;
     replay_run(&replay, REPLAY_EDGES);
     assert(seen.count >= 2);
-    assert((reg_read(replay.machine[1].devices, IRQ_PENDING) & FRAME_START_BIT) != 0);
+    uint32_t bits = FRAME_START_BIT | PUBLISHED_BIT;
+    assert((reg_read(replay.machine[1].devices, IRQ_PENDING) & bits) == bits);
     replay_free(&replay);
 }
 
-/* Forks with the frame RUNNING at half its cost and at FRAME_REMAINING 1, and COMPLETE one edge
- * before a vertical blank, the CPU parked. With pending set, a second commit is PENDING behind
- * it. */
+/* Forks with the frame RUNNING at half its cost and at FRAME_REMAINING 1, COMPLETE one edge
+ * before a vertical blank, and just after that vertical blank publishes it with source 10
+ * pending, the CPU parked. With pending set, a second commit is PENDING behind it. */
 static void replay_frame_states(bool pending)
 {
     Bench bench;
@@ -171,6 +179,11 @@ static void replay_frame_states(bool pending)
     assert(replay_word(&bench, GFX2_FRAME_STATE) == GFX2_FRAME_COMPLETE);
     uint32_t commit = pending ? GFX2_COMMIT_PENDING : GFX2_COMMIT_NONE;
     assert(replay_word(&bench, GFX2_COMMIT_STATE) == commit);
+    assert((reg_read(bench.devices, IRQ_PENDING) & PUBLISHED_BIT) == 0);
+    replay_frame_fork(&bench);
+    replay_steps(&bench, 1);
+    assert(replay_word(&bench, GFX2_FRAME_PUBLISHED) == 1);
+    assert(reg_read(bench.devices, IRQ_PENDING) & PUBLISHED_BIT);
     replay_frame_fork(&bench);
     bench_free(&bench);
 }

@@ -67,8 +67,9 @@
 #define CONS32_IRQ_SOUND (1u << 5)
 #define CONS32_IRQ_VBLANK (1u << 6)
 #define CONS32_IRQ_BLIT (1u << 7)
-/* Graphics V2 (peripherals v14): set at every frame start. */
+/* Graphics V2 (peripherals v14): set at every frame start and at every publication. */
 #define CONS32_IRQ_FRAME_START (1u << 9)
+#define CONS32_IRQ_FRAME_PUBLISHED (1u << 10)
 
 /* SYSTEM_FEATURES (peripherals v12), global offset 018 of the CPU control aperture. Bit 3 reports
  * the Graphics V2 device of peripherals v14. */

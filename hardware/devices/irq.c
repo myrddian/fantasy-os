@@ -47,7 +47,7 @@ static uint64_t irq_access(uint8_t *state, uint32_t offset, bool write, uint32_t
     }
 }
 
-/* A V2 machine widens PENDING, ENABLE and ACK to 10 bits for every master (peripherals v14). */
+/* A V2 machine widens PENDING, ENABLE and ACK to 11 bits for every master (peripherals v14). */
 uint32_t irq_machine_mask(const uint8_t *state)
 {
     return graphics_is_v2(state) ? IRQ_V2_MASK : IRQ_MACHINE_MASK;

@@ -135,7 +135,7 @@ static bool retired_video_zero(const uint8_t *state)
 
 /* The legacy framebuffer, the retired video and extension words, the Blitter queue claim in the
  * sequencer suffix (words 264-269), the reserved Graphics V2 words, PENDING bit 7 (BLIT never
- * rises in peripherals v14) and bits 31:10 of PENDING and ENABLE are zero. */
+ * rises in peripherals v14) and bits 31:11 of PENDING and ENABLE are zero. */
 bool gfx2_retired_zero(const uint8_t *state)
 {
     if (!bytes_zero(state, CONS32_FRAME_BYTES) || !retired_video_zero(state)) {

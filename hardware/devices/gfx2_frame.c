@@ -50,7 +50,8 @@ static void publish_pair(uint8_t *state, const uint8_t *set, uint32_t pair)
     }
 }
 
-/* Vertical-blank step 5. A pair that is not valid keeps its binding and scene size. */
+/* Vertical-blank step 5. A pair that is not valid keeps its binding and scene size. Every
+ * publication raises source 10 after the counter, before step 6 can raise source 9 (ruling R11). */
 static void frame_publication(uint8_t *state)
 {
     if (gfx2_word(state, GFX2_FRAME_STATE) != GFX2_FRAME_COMPLETE) {
@@ -61,6 +62,7 @@ static void frame_publication(uint8_t *state)
     publish_pair(state, active, 1);
     gfx2_word_write(state, GFX2_FRAME_PUBLISHED, gfx2_word(state, GFX2_FRAME_PUBLISHED) + 1);
     gfx2_word_write(state, GFX2_FRAME_STATE, GFX2_FRAME_IDLE);
+    irq_raise(state, IRQ_FRAME_PUBLISHED);
 }
 
 /* Activation: the pending set becomes active and the commit state returns to NONE. */

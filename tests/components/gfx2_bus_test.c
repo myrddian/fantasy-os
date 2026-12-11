@@ -174,20 +174,25 @@ static void kept_window_regions(void)
 static void irq_width(void)
 {
     uint8_t *state = gfx2_machine();
-    assert(gfx2_write(state, IRQ_ENABLE_ADDRESS, 0x3ff) == CONS32_BUS_READY);
-    assert(gfx2_read(state, IRQ_ENABLE_ADDRESS) == (CONS32_BUS_READY | 0x3ff));
+    /* Eleven bits: bit 11 and above are not kept. */
+    assert(gfx2_write(state, IRQ_ENABLE_ADDRESS, 0xfff) == CONS32_BUS_READY);
+    assert(gfx2_read(state, IRQ_ENABLE_ADDRESS) == (CONS32_BUS_READY | 0x7ff));
     assert(cons32_devices_seq_irq_access(state, CONS32_BUS_READ, IRQ_ENABLE_ADDRESS, 0, 15,
-                                         CONS32_BUS_PROFILE_V5_1) == (CONS32_BUS_READY | 0x3ff));
+                                         CONS32_BUS_PROFILE_V5_1) == (CONS32_BUS_READY | 0x7ff));
+    assert(cons32_devices_seq_irq_access(state, CONS32_BUS_WRITE, IRQ_ENABLE_ADDRESS, 0x400, 15,
+                                         CONS32_BUS_PROFILE_V5_1) == CONS32_BUS_READY);
+    assert(gfx2_read(state, IRQ_ENABLE_ADDRESS) == (CONS32_BUS_READY | 0x400));
     assert(cons32_devices_valid(state) == 1);
     gfx2_free(state);
 
-    /* A V1 machine keeps its masks: the CPU's 8 bits and the sequencer's 9. Bit 9 is dropped. */
+    /* A V1 machine keeps its masks: the CPU's 8 bits and the sequencer's 9. Bits 9 and 10 are
+     * dropped from the CPU's view and bit 10 from the sequencer's. */
     uint8_t *v1 = calloc(CONS32_DEVICE_BYTES, 1);
     assert(v1 != NULL);
     cons32_devices_reset(v1, CONS32_RAM_BYTES);
-    assert(gfx2_write(v1, IRQ_ENABLE_ADDRESS, 0x3ff) == CONS32_BUS_READY);
+    assert(gfx2_write(v1, IRQ_ENABLE_ADDRESS, 0x7ff) == CONS32_BUS_READY);
     assert(gfx2_read(v1, IRQ_ENABLE_ADDRESS) == (CONS32_BUS_READY | 0xff));
-    assert(cons32_devices_seq_irq_access(v1, CONS32_BUS_WRITE, IRQ_ENABLE_ADDRESS, 0x3ff, 15,
+    assert(cons32_devices_seq_irq_access(v1, CONS32_BUS_WRITE, IRQ_ENABLE_ADDRESS, 0x7ff, 15,
                                          CONS32_BUS_PROFILE_V5_1) == CONS32_BUS_READY);
     assert(cons32_devices_seq_irq_access(v1, CONS32_BUS_READ, IRQ_ENABLE_ADDRESS, 0, 15,
                                          CONS32_BUS_PROFILE_V5_1) == (CONS32_BUS_READY | 0x1ff));

@@ -95,9 +95,6 @@ case $(page 2003) in
 esac
 echo "libg2: open_close, open_640 and close_irq_off passed"
 
-# SPDX-FileCopyrightText: 2026 Enzo Reyes
-# SPDX-License-Identifier: GPL-3.0-or-later
-
 # The frames probe: one_frame, pipeline_60hz, pending_span_closed, status_words, wait_results,
 # slot_wait_busy and lease_refused in one session, which the release ends; then guard_refuses.
 cp "$system_img" "$scratch/frames.img"
@@ -109,3 +106,6 @@ finish "$scratch/frames.img"
 expect_lines 1 '/> run /BIN/TST/G2FRAME' '/>' 'LIBG2 frame checks passed' 'exit 0'
 expect_lines 2 '/> run /BIN/TST/G2FRAME guard' '/>' 'LIBG2 frame checks passed' 'exit 0'
 echo "libg2: frames, fences and waits passed"
+
+# SPDX-FileCopyrightText: 2026 Enzo Reyes
+# SPDX-License-Identifier: GPL-3.0-or-later

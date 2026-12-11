@@ -14,12 +14,14 @@
 
 #define FOREVER 0xffffffffu
 
-/* Whether the event of a fence has happened: PENDING while its commit is live and has not
- * started, CONFLICT once it can never start, since a GRAPHICS_RELEASE discarded it. */
+/* Whether the event has happened, or the commit that carried the stamp was discarded: by a
+ * GRAPHICS_RELEASE, or with a refused set. The commit state is read before FRAME_COMMIT, so a
+ * start between the two reads is seen as a start. (As poll in system/libgfx/v2_fence.c.) */
 static Cons32DeviceStatus poll(uint32_t fence, uint32_t event)
 {
+    uint32_t commit = CONS32_GFX2_COMMIT_STATE(*CONS32_GFX2_STATUS);
+
     if (!gfx2_started(fence)) {
-        uint32_t commit = CONS32_GFX2_COMMIT_STATE(*CONS32_GFX2_STATUS);
         bool live = commit == CONS32_GFX2_COMMIT_VALIDATING || commit == CONS32_GFX2_COMMIT_PENDING;
         return live ? CONS32_DEVICE_PENDING : CONS32_DEVICE_CONFLICT;
     }
@@ -30,11 +32,12 @@ static Cons32DeviceStatus poll(uint32_t fence, uint32_t event)
 }
 
 /* A pending commit starts at the blank that publishes the frame before it, which takes at most
- * G2_SETTLE_FRAMES blanks for frames the library builds. */
+ * G2_SETTLE_FRAMES blanks for frames the library builds: the wait sleeps that many blanks at
+ * most and polls once after the last. */
 Cons32DeviceStatus g2_slot_wait(bool sleeps)
 {
     sleeps = sleeps && __builtin_rdctx(7) != 0;
-    for (uint32_t blanks = 0; blanks <= G2_SETTLE_FRAMES; blanks++) {
+    for (uint32_t blanks = 0;; blanks++) {
         Cons32DeviceStatus status = g2_access();
         if (status == CONS32_DEVICE_OK) {
             status = poll(gfx2_state.issued, CONS32_G2_STARTED);
@@ -45,9 +48,11 @@ Cons32DeviceStatus g2_slot_wait(bool sleeps)
         if (!sleeps) {
             return CONS32_DEVICE_BUSY;
         }
+        if (blanks == G2_SETTLE_FRAMES) {
+            return CONS32_DEVICE_CONFLICT;
+        }
         gfx_wait(CONS32_GFX_WAIT_FRAME);
     }
-    return CONS32_DEVICE_CONFLICT;
 }
 
 static bool fence_issued(uint32_t fence)

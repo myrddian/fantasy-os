@@ -13,7 +13,8 @@
  * then 32 to 191, which an owner with no scene lessee may use; list words from 1, closed with
  * JUMP 512. Each slot and each run of at most 16 list words is one guarded span. */
 
-/* What every frame costs before its transfers, as the frame builder bounds it. */
+/* What every frame costs before its transfers, as the frame builder bounds it (FRAME_FIXED in
+ * system/libgfx/v2_batch.c). */
 #define FRAME_FIXED (64u + 4096u + 8u)
 #define RUN_WORDS 16u
 
@@ -85,7 +86,8 @@ static void run_add(uint32_t word)
     part.run[part.run_count++] = word;
 }
 
-/* The surface slots an earlier part wrote and this one does not use. */
+/* The surface slots an earlier part wrote and this one does not use (as batch_take in
+ * system/libgfx/v2_batch.c withdraws the earlier batch's surfaces). */
 static void surfaces_withdraw(void)
 {
     if (part.status != CONS32_DEVICE_OK || surfaces_live <= part.surfaces) {
@@ -112,19 +114,22 @@ void g2_part_open(void)
     part.run_first = GFX2_OWNER_FIRST;
 }
 
+/* As fits in system/libgfx/v2_batch.c, with the surface slots counted too. */
 bool g2_part_fits(uint32_t transfers, uint32_t surfaces, uint32_t cost)
 {
     return part.count + transfers <= G2_PASS_TRANSFERS &&
            part.surfaces + surfaces <= GFX2_OWNER_SURFACES && part.cost + cost <= GFX2_PART_COST;
 }
 
-/* The transfer slot of the part's n-th command: the owner's own range first. */
+/* The transfer slot of the part's n-th command: the owner's own range first (transfer_slot in
+ * system/libgfx/v2_batch.c). */
 static uint32_t transfer_slot(uint32_t n)
 {
     return n < GFX2_OWNER_SLOTS ? GFX2_SLOT_OWNER_TRANSFERS + n
                                 : GFX2_SLOT_SPRITES + (n - GFX2_OWNER_SLOTS);
 }
 
+/* As append in system/libgfx/v2_batch.c, with the list word in a run. */
 void g2_part_add(const Gfx2Transfer *t)
 {
     uint32_t words[CONS32_GFX2_SLOT_WORDS] = {t->source, t->destination, t->src_xy, t->dst_xy, 0,
@@ -137,7 +142,7 @@ void g2_part_add(const Gfx2Transfer *t)
     part.cost += gfx2_charge(t);
 }
 
-/* A surface the part already names keeps its slot. */
+/* A surface the part already names keeps its slot (gfx2_surface in system/libgfx/v2_batch.c). */
 uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_t stride,
                          uint32_t word3)
 {
@@ -164,8 +169,8 @@ uint32_t g2_part_surface(uint32_t base, uint32_t width, uint32_t height, uint32_
     return slot;
 }
 
-/* The part's surfaces, for the frames in flight (v2_flight.c), and its counts for
- * g2_frame_status. */
+/* The part's surfaces, for the frames in flight (v2_flight.c; flight_note in v2_batch.c), and
+ * its counts for g2_frame_status. */
 static void committed(uint32_t stamp)
 {
     uint32_t bases[GFX2_OWNER_SURFACES];
@@ -181,6 +186,7 @@ static void committed(uint32_t stamp)
     g2_state.submit.bank_words = part.words;
 }
 
+/* As gfx2_batch_commit in system/libgfx/v2_batch.c, in guarded spans. */
 Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence)
 {
     if (part.status == CONS32_DEVICE_OK && SceneLessee() != 0) {

@@ -84,7 +84,8 @@ gfx_timeline :: proc(
 }
 
 // Writes spans first to first + len(spans) - 1 of one event's detail and returns the event's span
-// count. Returns false on a V1 machine or an absent set; an event without detail has total 0.
+// count. Returns false on a V1 machine. An absent set, an invalid set and an event without detail
+// all have total 0.
 gfx_timeline_detail :: proc(
 	system: ^Machine,
 	set: Gfx_Set,
@@ -97,8 +98,7 @@ gfx_timeline_detail :: proc(
 	if event < 0 || first < 0 {
 		return 0, 0, false
 	}
-	_, _, present := gfx_timeline(system, set, 0, nil)
-	if !present {
+	if _, is_v2 := inspect_gfx2(system); !is_v2 {
 		return 0, 0, false
 	}
 	window: [^]u32

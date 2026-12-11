@@ -17,6 +17,10 @@ Options :: struct {
 	program, native_program, restore, save, rom: string,
 	frame, wav, disk, disk_out, text, profile, hotspots, symbols: string,
 	clocks, max_clocks, vblanks, ram_bytes:     u32,
+	// The Graphics V2 timeline exports (--gfx-timeline, --gfx-timeline-detail, --gfx-timeline-event).
+	gfx_timeline, gfx_timeline_detail: string,
+	gfx_timeline_event: u32,
+	has_timeline_event: bool,
 	explicit_clocks, trace_micro, volatile_disk, sequencer_state: bool,
 	// The graphics selection and sizes (--graphics and its four size options). config_explicit is
 	// set when --graphics was given, which restore reads (Stage 6 ruling N3).
@@ -75,6 +79,10 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			if message := config_argument(&config_parse, arg, args[index:]); message != "" {
 				return {}, message
 			}
+		case "--gfx-timeline-event":
+			if message := set_timeline_event(&options, args[index:]); message != "" {
+				return {}, message
+			}
 		case "--disk-volatile":
 			if options.volatile_disk {
 				return {}, "Duplicate --disk-volatile"
@@ -88,7 +96,7 @@ parse_options :: proc(args: []string) -> (Options, string) {
 			options.trace_micro = true
 			continue
 		case "--rom", "--restore", "--save", "--native", "--frame", "--wav", "--disk", "--disk-out",
-		     "--text", "--profile", "--hotspots", "--symbols":
+		     "--text", "--profile", "--hotspots", "--symbols", "--gfx-timeline", "--gfx-timeline-detail":
 			if index == len(args) || args[index] == "" {
 				return {}, "Expected a non-empty file path"
 			}
@@ -119,6 +127,19 @@ parse_options :: proc(args: []string) -> (Options, string) {
 	return validate_options(options)
 }
 
+// Reads the ordinal of --gfx-timeline-event, the first of rest, or returns the usage message.
+set_timeline_event :: proc(options: ^Options, rest: []string) -> string {
+	if options.has_timeline_event || len(rest) == 0 {
+		return "Expected one --gfx-timeline-event ordinal"
+	}
+	value, ok := parse_timeline_event(rest[0])
+	if !ok {
+		return "--gfx-timeline-event takes an event ordinal from 0 to 4098"
+	}
+	options.gfx_timeline_event, options.has_timeline_event = value, true
+	return ""
+}
+
 // Forwards one configuration option and its value, the first of rest, to the shared parser.
 config_argument :: proc(parse: ^machine.Config_Parse, name: string, rest: []string) -> string {
 	if len(rest) == 0 {
@@ -129,6 +150,9 @@ config_argument :: proc(parse: ^machine.Config_Parse, name: string, rest: []stri
 
 validate_options :: proc(options: Options) -> (Options, string) {
 	options := options
+	if message := timeline_options_error(options); message != "" {
+		return {}, message
+	}
 	if options.hotspots != "" && options.hotspots == options.profile {
 		return {}, "--hotspots and --profile need separate output files"
 	}
@@ -180,6 +204,10 @@ set_file_option :: proc(options: ^Options, arg, path: string) -> bool {
 		slot = &options.symbols
 	case "--hotspots":
 		slot = &options.hotspots
+	case "--gfx-timeline":
+		slot = &options.gfx_timeline
+	case "--gfx-timeline-detail":
+		slot = &options.gfx_timeline_detail
 	}
 	if slot^ != "" {
 		return false

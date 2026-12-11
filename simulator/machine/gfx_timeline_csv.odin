@@ -15,14 +15,13 @@ import "core:io"
 @(private = "file")
 CSV_WINDOW :: 256
 
-@(private = "file")
+// Event and span kind names, indexed by the ABI kind code.
 EVENT_KINDS := [5]string{"FRAME_BASE", "COMMAND", "SKIPPED", "MEM_LATENCY", "MEM_TRANSFER"}
 
-@(private = "file")
 SPAN_KINDS := [9]string{"", "DECODE", "SETUP", "ROW", "GROUP", "PAD", "ROWS", "MOVE", "STEPS"}
 
-@(private = "file")
-opcode_name :: proc(opcode: u32) -> string {
+// The name of a command opcode, or "?" for one the command list does not define.
+gfx_opcode_name :: proc(opcode: u32) -> string {
 	switch opcode {
 	case 0x00: return "END"
 	case 0x01: return "JUMP"
@@ -91,7 +90,7 @@ write_event_row :: proc(out: io.Writer, ordinal: int, event: Gfx_Timeline_Event)
 	if event.kind == 1 || event.kind == 2 {
 		n = fmt.wprintf(
 			out, "%d,%d,%d,%s,%d,%s,%08x,", ordinal, event.start, event.duration, kind, event.index,
-			opcode_name(event.header >> 24), event.header,
+			gfx_opcode_name(event.header >> 24), event.header,
 		)
 		if n > 0 && event.band != 0xffff_ffff {
 			n = fmt.wprintf(out, "%d", event.band)

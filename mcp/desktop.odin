@@ -18,6 +18,7 @@ desktop_shared_tool :: proc(name: string) -> bool {
 	}
 	switch name {
 	case "console_read", "console_type", "cpu_inspect", "video_inspect", "sequencer_state", "glyph_read",
+	     "gfx_timeline", "gfx_timeline_detail",
 	     "task_list", "symbol_lookup", "crash_report", "breakpoint_set", "breakpoint_clear", "memory_read", "stack_read",
 	     "profile_start", "profile_read", "profile_stop":
 		return true
@@ -63,6 +64,9 @@ call_desktop_tool :: proc(
 	}
 	if workbench_tool(name) {
 		return call_workbench(system, pending, view.paused, call, name, arguments)
+	}
+	if gfx_timeline_tool(name) {
+		return call_gfx_timeline(system, call, name, arguments)
 	}
 	switch name {
 	case "machine_status", "machine_pause", "machine_resume", "step_native":

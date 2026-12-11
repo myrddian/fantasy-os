@@ -172,6 +172,59 @@ mcp_pure_session plain > "$scratch/plain"
 test "$(wc -l < "$scratch/plain" | tr -d '[:space:]')" = 5
 cmp "$scratch/inspected" "$scratch/plain"
 
+# mcp_v2_timeline: the modelled frame timeline of the v2_fill fixture, read twice around video_inspect.
+{
+    printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"v2-test","version":"1"}}}'
+    printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+    printf '%s\n' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"run_until","arguments":{"clocks":1066667}}}'
+    n=3
+    for call in '"video_inspect"' '"gfx_timeline"' '"gfx_timeline_detail","arguments":{"event":1}' \
+        '"gfx_timeline_detail","arguments":{"event":2}' '"gfx_timeline","arguments":{"count":257}' \
+        '"gfx_timeline","arguments":{"set":"pending"}' '"video_inspect"'; do
+        printf '{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%s}}\n' "$n" "$call"
+        n=$((n + 1))
+    done
+} | "$mcp" "$fixture" --graphics v2 > "$scratch/tl"
+jq -e -s '
+    (map({key: (.id | tostring), value: .result}) | from_entries) as $r |
+    ($r["4"].structuredContent | .summary.cost == 4262 and .summary.events == 5 and
+        .events[1].opcode == "FILL" and .events[1].duration == 97 and .events[1].bytes == 32 and
+        .events[4].kind == "MEM_TRANSFER" and .events[4].duration == 4) and
+    ($r["5"].structuredContent | .total == 4 and ([.spans[].kind] == ["DECODE", "SETUP", "ROWS", "MOVE"]) and
+        ([.spans[].duration_q] == [4, 128, 128, 128])) and
+    ($r["6"].structuredContent.total == 0) and
+    ($r["7"].isError == true and ($r["7"].content[0].text | contains("256"))) and
+    ($r["8"].isError == true) and
+    ($r["9"].structuredContent == $r["3"].structuredContent)
+' "$scratch/tl" > /dev/null
+
+# monitor_v2_timeline: the CSV exports, and the run itself is unchanged by asking for them.
+"$monitor" --graphics v2 --native "$fixture" --vblanks 4 --save "$scratch/p.c32s" --frame "$scratch/p.ppm" > /dev/null
+"$monitor" --graphics v2 --native "$fixture" --vblanks 4 --save "$scratch/q.c32s" --frame "$scratch/q.ppm" \
+    --gfx-timeline "$scratch/t.csv" --gfx-timeline-event 1 --gfx-timeline-detail "$scratch/d.csv" > /dev/null
+cmp "$scratch/p.c32s" "$scratch/q.c32s"
+cmp "$scratch/p.ppm" "$scratch/q.ppm"
+test "$(wc -l < "$scratch/t.csv" | tr -d '[:space:]')" = 6
+test "$(awk -F, 'NR > 1 { sum += $3 } END { print sum }' "$scratch/t.csv")" = 4262
+test "$(wc -l < "$scratch/d.csv" | tr -d '[:space:]')" = 5
+if "$monitor" --native "$fixture" --vblanks 4 --gfx-timeline "$scratch/x.csv" > /dev/null 2> "$scratch/err"; then
+    exit 1
+fi
+grep -q -- '--gfx-timeline' "$scratch/err"
+test ! -e "$scratch/x.csv"
+if "$monitor" --graphics v2 --native "$fixture" --vblanks 4 --gfx-timeline-detail "$scratch/x.csv" > /dev/null \
+    2> "$scratch/err"; then
+    exit 1
+fi
+grep -q -- '--gfx-timeline-event' "$scratch/err"
+# An ordinal outside the five events is an error that names the option, and writes no detail file.
+if "$monitor" --graphics v2 --native "$fixture" --vblanks 4 --gfx-timeline-event 9 \
+    --gfx-timeline-detail "$scratch/e.csv" > /dev/null 2> "$scratch/err"; then
+    exit 1
+fi
+grep -q -- '--gfx-timeline-event' "$scratch/err"
+test ! -e "$scratch/e.csv"
+
 # desktop_v2_once: the desktop's headless export of a V2 machine equals the monitor's, byte for
 # byte, because both compose through cons32_video_compose.
 if [ -n "$desktop" ]; then

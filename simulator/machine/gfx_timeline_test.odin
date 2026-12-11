@@ -146,13 +146,17 @@ timeline_snapshot_neutral :: proc(t: ^testing.T) {
 	testing.expect(t, save_snapshot(&system, before))
 	events: [8]Gfx_Timeline_Event
 	spans: [8]Gfx_Timeline_Span
-	gfx_timeline(&system, .Active, 0, events[:])
-	gfx_timeline_detail(&system, .Active, 3, 0, spans[:])
+	_, _, events_ok := gfx_timeline(&system, .Active, 0, events[:])
+	testing.expect(t, events_ok)
+	testing.expect(t, events[1].duration > 0)
+	total, _, detail_ok := gfx_timeline_detail(&system, .Active, 1, 0, spans[:])
+	testing.expect(t, detail_ok)
+	testing.expect(t, total > 0)
 	builder: bytes.Buffer
 	defer bytes.buffer_destroy(&builder)
 	stream := bytes.buffer_to_stream(&builder)
 	testing.expect(t, gfx_timeline_csv(&system, .Active, stream))
-	testing.expect(t, gfx_timeline_detail_csv(&system, .Active, 3, stream))
+	testing.expect(t, gfx_timeline_detail_csv(&system, .Active, 1, stream))
 	testing.expect(t, save_snapshot(&system, after))
 	testing.expect(t, bytes.equal(before, after))
 

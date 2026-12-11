@@ -21,8 +21,9 @@ page.
 ## Names and build
 
 Include `cons32_g2.h` in C and pass `build/libg2.o` as an explicit linker input with the normal
-libc input. The V2 system image (`build/system-v2.img`) installs the same object at
-`/SYS/LIB/LIBG2.O`; every system disk carries the header at `/SYS/INCLUDE/cons32_g2.h`. See
+libc input, or `build/libg2-debug.o` for the [debug build](#release-and-debug-builds). The V2
+system image (`build/system-v2.img`) installs them at `/SYS/LIB/LIBG2.O` and
+`/SYS/LIB/LIBG2D.O`; every system disk carries the header at `/SYS/INCLUDE/cons32_g2.h`. See
 [ELF objects](elf-v1.md#program-and-library-objects) and the [C calling convention](c-calling-v1.md).
 
 - The calls are named `g2_`, the types `Cons32G2` and the constants `CONS32_G2_`. The library
@@ -107,7 +108,8 @@ Every call returns a `Cons32DeviceStatus`. One value is new, in `<cons32_device.
 
 The others keep their meanings: OK, PENDING, NO_SPACE, INVALID, IO (a library fault: the device
 refused a list the library built), BUSY (the call would have to wait and cannot, or must not),
-CONFLICT (another task has the screen), REFUSED (a lock that cannot clear) and
+CONFLICT (another task has the screen), REFUSED (a lock that cannot clear, or from `g2_submit`
+a list the device refused: [release and debug builds](#release-and-debug-builds)) and
 FAULT_UNAVAILABLE (a V1 machine).
 
 **Interrupts off** (the design's owner decision 5). A call that would have to wait for a vertical blank or a
@@ -207,7 +209,9 @@ v3's: 0, 1 to `0x7fffffff` milliseconds, or `0xffffffff`.
 **`Cons32G2Frame`** is fourteen words: the frame state, the last fence issued, started and
 published, the cost and the remaining edges of the frame in flight, the deferred flag, and of
 the last submit its passes, commands drawn, transfers, summed cost, text bytes uploaded and
-bank words written, and one reserved word. `bank_words` counts the words the submit's owner
+bank words written, and `refusal`: 0, or for a submit the device refused, COMMIT_RESULT's code
+in bits 7:0 and the refused command's list node in bits 31:16 ([release and debug
+builds](#release-and-debug-builds)). `bank_words` counts the words the submit's owner
 parts wrote: 16 for each descriptor slot written whole (one the shadow does not know), one for
 each other descriptor word written, one for each list word (the closing `JUMP 512` included)
 and one for each surface slot withdrawn. The gate words that the commit span writes
@@ -462,8 +466,9 @@ typedef struct { Cons32G2Cmd *first; uint32_t lib[4]; } Cons32G2List;
   list of more than 16,384 nodes (8 passes of 2,048) returns INVALID and commits nothing. A
   cycle always looks like that, so a cyclic list returns INVALID instead of hanging. Measure
   and submit make the same walk.
-- **What a command may hold.** A submit checks every command that is not hidden before it
-  writes anything, and the list is INVALID, with nothing committed, when one breaks a rule:
+- **What a command may hold.** The debug build ([release and debug
+  builds](#release-and-debug-builds)) checks every command that is not hidden before it writes
+  anything, and the list is INVALID, with nothing committed, when one breaks a rule:
   an op outside 1 to 7; `mode` bits other than the logic mode and `CONS32_G2_HIDE`; `reserved`
   not zero; a negative `w` or `h` outside `LINE`; a `FILL`, `KEY` or `LINE` colour above 255; an
   `EXPAND` colour with bits above 16; a `COPY` or `KEY` source that is neither
@@ -607,6 +612,45 @@ void frame(void)
 The list is linked once (`background.next = &title`, and so on), the atlas is taken once, and
 each frame edits what moved and submits. A program that has nothing new to show need not
 submit: the last picture stays.
+
+## Release and debug builds
+
+Command validation is a debug feature (owner decision 2026-12-12): the library trusts the
+program's commands, as real systems do, and the device refuses a list it cannot run. The two
+builds are the same objects with one file each (`system/libg2/flavour/release.c` or
+`debug.c`); the compiler has no `-D`, so a program chooses by the object it links.
+
+| Build | Object | Installed as | Checks |
+| --- | --- | --- | --- |
+| Release | `build/libg2.o` | `/SYS/LIB/LIBG2.O` | None of a command's fields |
+| Debug | `build/libg2-debug.o` | `/SYS/LIB/LIBG2D.O` | Every rule of [what a command may hold](#the-draw-list), and the node walk before the first emit |
+
+**Both builds keep** every ownership and epoch test, every guarded span, the node bound (16,384
+nodes, INVALID past it, so a cyclic list always ends), each node a whole word-aligned command in
+RAM, the pass bounds (223 transfers, 13 surfaces, 8,000,000 edges, 224 list words, 8 passes),
+the re-walk of each later pass checked against what the first walk counted, and the `list`,
+`fence` and flag checks of the call. Whatever a command holds, the library writes only the
+owner part's slots (192 to 254, 32 to 191, 3 to 15) and list words 1 to 224, as it builds them.
+
+**The release build** turns a command as it stands into transfers. A field the device does not
+accept is written as it is (a colour above 255 in COLOR), an unknown op becomes a transfer with
+an opcode the device refuses, and a source that is not a live asset with a surface of the right
+format becomes surface slot 0, which the device refuses. Mode bits above the logic mode, the
+reserved word, a negative size (which draws nothing) and the high bits of an `EXPAND` colour are
+ignored. After the bound of 8 passes it counts the remaining nodes without emitting them.
+
+**A refused submit.** When the device refuses a pass, `g2_submit` returns
+`CONS32_DEVICE_REFUSED` and the pass is not committed; passes before it stay committed without
+the flip, so the picture on screen does not change. `g2_frame_status` reports `refusal`:
+COMMIT_RESULT's code in bits 7:0 (the [command-list ISA](../graphics/command-list-v1.md#validation)
+codes) and in bits 31:16 the list node, counted from 0 over every node of the list (hidden
+commands and `CLIP` included), of the command whose transfer the device refused, or `0xFFFF`
+when the refused word is not a command's (a descriptor checked first, index 0). The shadow is
+invalidated, so the next submit writes every word, and the refused commit's stamp is never a
+fence: the next submit does not wait on it. A submit that is not refused reports `refusal` 0.
+
+**Cost** (edges a submit, 7C): release 64,139 and debug 70,238 for an unchanged 20-fill list;
+see the perf log.
 
 ## Raw list mode
 

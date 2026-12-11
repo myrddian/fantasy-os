@@ -2894,6 +2894,24 @@ The walk falls to 38,116 edges for 20 fills and 399,611 for 223 (about 1,790 a f
 **Passes.** A list of k passes walks once and then once more for each pass after the first,
 and writes each pass after the previous one has started; the shadow is invalid after it.
 
+## LIBG2 release and debug builds (Graphics V2 library Task 7C, 2026-12-12)
+
+Edges a `g2_submit`, the Task 7B program and cases (TimeEdges, least of three). The release
+build (`build/libg2.o`) checks no command field and has no node pre-walk; the debug build
+(`build/libg2-debug.o`) checks every command and walks the nodes first.
+
+| List | Release `REBUILD` | Release unchanged | Debug `REBUILD` | Debug unchanged |
+| --- | ---: | ---: | ---: | ---: |
+| 20 fills | 112,995 | 64,139 | 119,094 | 70,238 |
+| 223 fills | 1,132,356 | 602,896 | 1,199,966 | 672,119 |
+| 10 fills and 213 hidden commands | 86,003 | 62,337 | 107,126 | 83,085 |
+| 1 fill | 17,138 | 14,271 | 17,480 | 14,613 |
+
+The walk alone (`g2_list_measure`) is 36,124 / 377,726 / 43,979 edges in release and 42,231 /
+445,922 / 64,734 in debug: the checks cost about 300 edges a drawn command and the node walk
+about 100 a node. The release figures are also below Task 7B's fix (65,942 unchanged 20 fills),
+which validated in the emit.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

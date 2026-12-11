@@ -91,6 +91,7 @@ void g2_part_append(const Gfx2Transfer *t, uint32_t charge)
         return;
     }
     g2_part_put(&g2_part, head->count, t);
+    g2_part.node[head->count] = (uint16_t)head->count;
     head->count++;
     head->cost += charge;
 }
@@ -135,6 +136,20 @@ static void committed(uint32_t stamp, uint32_t words)
     g2_state.submit.bank_words += words;
 }
 
+/* COMMIT_RESULT of a refused part as Cons32G2Frame's refusal: a list word of a transfer names
+ * the command it came from, anything else (a descriptor, JUMP 512) no command. */
+static uint32_t refusal(void)
+{
+    uint32_t result = *CONS32_GFX2_COMMIT_RESULT;
+    uint32_t word = (result >> 16) & 0x3FFu;
+    uint32_t node = 0xFFFFu;
+
+    if (word >= GFX2_OWNER_FIRST && word < GFX2_OWNER_FIRST + g2_part.head.count) {
+        node = g2_part.node[word - GFX2_OWNER_FIRST];
+    }
+    return (result & 0xFFu) | node << 16;
+}
+
 /* As gfx2_batch_commit in system/libgfx/v2_batch.c, in guarded spans. A part that fails once it
  * has written a bank word leaves the shadow invalid (design ruling V13). */
 Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence)
@@ -151,10 +166,16 @@ Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence)
     if (status == CONS32_DEVICE_OK) {
         status = g2_commit(GFX2_PART_OWNER, flip, fence);
     }
+    if (status == CONS32_DEVICE_IO) {
+        status = CONS32_DEVICE_REFUSED; /* the device refused the program's commands */
+    }
     if (status == CONS32_DEVICE_OK) {
         committed(*fence, words);
     } else if (words != 0) {
         g2_shadow_invalidate();
+    }
+    if (status == CONS32_DEVICE_REFUSED) {
+        g2_state.submit.refusal = refusal();
     }
     return status;
 }

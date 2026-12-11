@@ -12,13 +12,14 @@
  * the frame builder's ruling F10: a FILL, COPY or KEY is clipped here and issued on the raster
  * back page, slot 1; a LINE or an EXPAND under a clip smaller than the page draws to a window
  * surface of the clip, so the device clips it with V1's pixels. A command the clip removes takes
- * no transfer. Every check reads the command and the session's own state, never the device. */
+ * no transfer. The emit trusts the command (the debug build checks it first, flavour/debug.c):
+ * whatever it holds, it becomes transfers in the owner part's slots, and the device refuses a
+ * field it cannot run. A source that is not a surface of the right format is slot 0, and an
+ * unknown op is G2_OP_UNKNOWN, an opcode the device refuses. */
 
 #define LOGIC_MASK 3u
-#define LINE_MIN (-16384)
-#define LINE_MAX 16383
 #define COLOR_MAX 255u
-#define EXPAND_COLOR_BITS 0x1FFFFu
+#define G2_OP_UNKNOWN 0xFFu /* not an opcode of the command-list ISA */
 
 /* The helpers fill the caller's storage in place: the emit runs twice for every command of every
  * submit, and the compiler copies a returned or passed structure word by word. */
@@ -148,22 +149,23 @@ static void fill(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
 
 /* As gfx_blit_clip: the box is kept inside the clip and inside the source placed at the
  * destination, and the source point follows the box's corner. */
-static bool copy(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
+static void copy(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
 {
     G2Operand *from = &out->source[out->count];
     bool keyed = cmd->op == CONS32_G2_OP_KEY;
     GfxBox box, peer;
 
-    if (!source(from, cmd, clip, CONS32_G2_8BPP) || (keyed && cmd->color > COLOR_MAX)) {
-        return false;
-    }
     box_set(&box, cmd->x, cmd->y, cmd->w, cmd->h);
-    box_set(&peer, cmd->x - cmd->sx, cmd->y - cmd->sy, (int32_t)from->width,
-            (int32_t)from->height);
     box_clip(&box, &clip->clip);
-    box_clip(&box, &peer);
+    if (source(from, cmd, clip, CONS32_G2_8BPP)) {
+        box_set(&peer, cmd->x - cmd->sx, cmd->y - cmd->sy, (int32_t)from->width,
+                (int32_t)from->height);
+        box_clip(&box, &peer);
+    } else {
+        fixed(from, 0);
+    }
     if (empty(&box)) {
-        return true;
+        return;
     }
     Gfx2Transfer *t = next(out, keyed ? GFX2_OP_KEY : GFX2_OP_COPY, keyed ? cmd->color : 0u,
                            cmd->mode & LOGIC_MASK);
@@ -172,28 +174,28 @@ static bool copy(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
     t->size = CONS32_PACK_XY(box.right - box.left, box.bottom - box.top);
     fixed(&out->destination[out->count], GFX2_SLOT_RASTER);
     done(out);
-    return true;
 }
 
 /* The device clips an expand to the window. An origin left of or above the clip moves with its
  * source point to the clip's edge first, which draws the same pixels and keeps the window-relative
  * origin inside 16 bits. */
-static bool expand(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
+static void expand(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
 {
     G2Operand *from = &out->source[out->count];
     const GfxBox *c = &clip->clip;
     GfxBox box, peer;
 
-    if (!source(from, cmd, clip, CONS32_G2_1BPP) || (cmd->color & ~EXPAND_COLOR_BITS) != 0) {
-        return false;
-    }
     box_set(&box, cmd->x, cmd->y, cmd->w, cmd->h);
-    box_set(&peer, cmd->x - cmd->sx, cmd->y - cmd->sy, (int32_t)from->width,
-            (int32_t)from->height);
     box_clip(&box, c);
-    box_clip(&box, &peer);
+    if (source(from, cmd, clip, CONS32_G2_1BPP)) {
+        box_set(&peer, cmd->x - cmd->sx, cmd->y - cmd->sy, (int32_t)from->width,
+                (int32_t)from->height);
+        box_clip(&box, &peer);
+    } else {
+        fixed(from, 0);
+    }
     if (empty(&box)) {
-        return true;
+        return;
     }
     int32_t dx = cmd->x < c->left ? c->left - cmd->x : 0;
     int32_t dy = cmd->y < c->top ? c->top - cmd->y : 0;
@@ -206,32 +208,22 @@ static bool expand(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
     t->size = CONS32_PACK_XY(cmd->w - dx, cmd->h - dy);
     window(&out->destination[out->count], clip);
     done(out);
-    return true;
-}
-
-static bool in_line_range(int32_t value)
-{
-    return value >= LINE_MIN && value <= LINE_MAX;
 }
 
 /* A line from (x, y) to (w, h), relative to the window of the clip. One wholly outside the clip
  * takes no transfer. */
-static bool line(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
+static void line(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
 {
     const GfxBox *c = &clip->clip;
     GfxBox box;
 
-    if (!in_line_range(cmd->x) || !in_line_range(cmd->y) || !in_line_range(cmd->w) ||
-        !in_line_range(cmd->h) || cmd->color > COLOR_MAX) {
-        return false;
-    }
     box.left = cmd->x < cmd->w ? cmd->x : cmd->w;
     box.top = cmd->y < cmd->h ? cmd->y : cmd->h;
     box.right = (cmd->x > cmd->w ? cmd->x : cmd->w) + 1;
     box.bottom = (cmd->y > cmd->h ? cmd->y : cmd->h) + 1;
     box_clip(&box, c);
     if (empty(&box)) {
-        return true;
+        return;
     }
     Gfx2Transfer *t = next(out, GFX2_OP_LINE, cmd->color, cmd->mode & LOGIC_MASK);
     t->dst_xy = CONS32_PACK_XY(cmd->x - c->left, cmd->y - c->top);
@@ -239,7 +231,17 @@ static bool line(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
     fixed(&out->source[out->count], 0);
     window(&out->destination[out->count], clip);
     done(out);
-    return true;
+}
+
+/* An op the library does not know: one transfer the device refuses, so the release build
+ * reports the command's index. */
+static void unknown(G2Emit *out)
+{
+    next(out, G2_OP_UNKNOWN, 0, 0);
+    fixed(&out->source[out->count], 0);
+    fixed(&out->destination[out->count], GFX2_SLOT_RASTER);
+    out->charge[out->count] = 0;
+    out->count++;
 }
 
 /* A CLIP keeps what of its rectangle lies on the page; an empty one removes every command after
@@ -250,19 +252,18 @@ static void clip_set(const Cons32G2Cmd *cmd, G2Clip *clip)
     box_clip(&clip->clip, &clip->page);
 }
 
-/* The most common command, a valid FILL wholly inside the clip, as fill() would emit it but
- * without the boxes: the operands need only their slot and word 3. */
+/* The most common command, a FILL wholly inside the clip, as fill() would emit it but without
+ * the boxes: the operands need only their slot and word 3. */
 static bool fill_inside(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
 {
     const GfxBox *c = &clip->clip;
     int32_t x = cmd->x, y = cmd->y, w = cmd->w, h = cmd->h;
 
-    if (cmd->op != CONS32_G2_OP_FILL || (cmd->mode & ~LOGIC_MASK) != 0 || cmd->reserved != 0 ||
-        cmd->color > COLOR_MAX || w <= 0 || h <= 0 || x < c->left || y < c->top ||
+    if (cmd->op != CONS32_G2_OP_FILL || w <= 0 || h <= 0 || x < c->left || y < c->top ||
         x + w > c->right || y + h > c->bottom) {
         return false;
     }
-    Gfx2Transfer *t = next(out, GFX2_OP_FILL, cmd->color, cmd->mode);
+    Gfx2Transfer *t = next(out, GFX2_OP_FILL, cmd->color, cmd->mode & LOGIC_MASK);
     t->dst_xy = CONS32_PACK_XY(x, y);
     t->size = CONS32_PACK_XY(w, h);
     out->source[0].slot = 0;
@@ -273,49 +274,38 @@ static bool fill_inside(const Cons32G2Cmd *cmd, const G2Clip *clip, G2Emit *out)
     return true;
 }
 
-/* OK with the command's transfers in `out`, none for a hidden command; INVALID for a command
- * that breaks the rules of the draw list; NO_SPACE for TEXT until the atlas exists (plan
- * Task 8). */
+/* OK with the command's transfers in `out`, none for a hidden command, a CLIP or one the clip
+ * removes; NO_SPACE for TEXT until the atlas exists (plan Task 8). */
 Cons32DeviceStatus g2_emit(const Cons32G2Cmd *cmd, G2Clip *clip, G2Emit *out)
 {
-    bool sized = cmd->op != CONS32_G2_OP_LINE; /* a line's w and h are its end point */
-    bool valid = true;
-
     out->count = 0;
     if ((cmd->mode & CONS32_G2_HIDE) != 0 || fill_inside(cmd, clip, out)) {
         return CONS32_DEVICE_OK;
-    }
-    if ((cmd->mode & ~LOGIC_MASK) != 0 || cmd->reserved != 0 ||
-        (sized && (cmd->w < 0 || cmd->h < 0))) {
-        return CONS32_DEVICE_INVALID;
     }
     switch (cmd->op) {
     case CONS32_G2_OP_CLIP:
         clip_set(cmd, clip);
         break;
     case CONS32_G2_OP_FILL:
-        valid = cmd->color <= COLOR_MAX;
-        if (valid) {
-            fill(cmd, clip, out);
-        }
+        fill(cmd, clip, out);
         break;
     case CONS32_G2_OP_COPY:
     case CONS32_G2_OP_KEY:
-        valid = copy(cmd, clip, out);
+        copy(cmd, clip, out);
         break;
     case CONS32_G2_OP_EXPAND:
-        valid = expand(cmd, clip, out);
+        expand(cmd, clip, out);
         break;
     case CONS32_G2_OP_LINE:
-        valid = line(cmd, clip, out);
+        line(cmd, clip, out);
         break;
     case CONS32_G2_OP_TEXT:
         return CONS32_DEVICE_NO_SPACE;
     default:
-        valid = false;
+        unknown(out);
         break;
     }
-    return valid ? CONS32_DEVICE_OK : CONS32_DEVICE_INVALID;
+    return CONS32_DEVICE_OK;
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

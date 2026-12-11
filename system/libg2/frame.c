@@ -121,7 +121,7 @@ Cons32DeviceStatus g2_frame_status(Cons32G2Frame *out)
     out->submit_cost = g2_state.submit.cost;
     out->text_bytes = g2_state.submit.text_bytes;
     out->bank_words = g2_state.submit.bank_words;
-    out->reserved = 0;
+    out->refusal = g2_state.submit.refusal;
     return CONS32_DEVICE_OK;
 }
 

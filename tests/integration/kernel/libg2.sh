@@ -5,7 +5,7 @@
 # See LICENSE for the terms governing use, modification, and redistribution.
 
 # Usage: libg2.sh MCP KERNEL DISK-TOOL SYSTEM-V2-IMG SESSION LIBRARY SYMBOLS BOTH FRAMES DISPLAY
-#                 FONT CC MONITOR ASSETS RAW LIST PASSES
+#                 FONT CC MONITOR ASSETS RAW LIST PASSES PASSES-DEBUG RELEASE DEBUG-LIBRARY
 # LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). LIBRARY is build/libg2.o, read with
 # SYMBOLS (build/ld-symbols) for its names. SESSION is the session probe
 # (tests/integration/kernel/libg2/session.c), run on a V1 machine and on a V2 machine with the
@@ -15,8 +15,10 @@
 # probe (libg2/assets.c), run as the boot session under MONITOR (build/cons32-monitor), which
 # saves a snapshot for its VRAM. RAW is the raw list mode probe (libg2/raw.c), run the same way
 # with the monitor's last frame for its picture, and so is LIST, the draw list probe
-# (libg2/list.c). PASSES is the passes and incremental writes probe (libg2/passes.c), run as the
-# boot session.
+# (libg2/list.c), linked with the debug build. PASSES is the passes and incremental writes probe
+# (libg2/passes.c), run as the boot session, and PASSES-DEBUG the same probe on the debug build.
+# RELEASE is the release build's refusal probe (libg2/release.c). DEBUG-LIBRARY is
+# build/libg2-debug.o, checked for the same exports as LIBRARY.
 set -eu
 
 mcp=$1
@@ -36,6 +38,9 @@ assets=${14}
 raw=${15}
 list=${16}
 passes=${17}
+passes_debug=${18}
+release=${19}
+debug_library=${20}
 
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -51,20 +56,24 @@ STEP_CLOCKS=50000000
 # exports_only_g2: the library exports the g2_ calls and nothing else, and needs no LIBGFX name:
 # the host seam closes every name the shared V2 driver objects call (design ruling V10). What
 # it imports is libc's and the kernel's.
-"$symbols" "$library" >"$scratch/syms" || fail "cannot read $library"
-others=$(awk '$2 == "G" && $3 != "UND" && $5 !~ /^g2_/ { print $5 }' "$scratch/syms" | tr '\n' ' ')
-[ -z "$others" ] || fail "libg2.o exports names outside g2_: $others"
-for name in g2_open g2_close g2_caps g2_submit g2_list_init g2_list_measure g2_frame_wait \
-    g2_frame_status g2_palette_set g2_palette_get \
-    g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move g2_glyph_load \
-    g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable g2_asset_alloc g2_asset_free \
-    g2_asset_info g2_asset_upload g2_asset_surface g2_raw_begin g2_raw_words g2_raw_slot \
-    g2_raw_commit g2_raw_result g2_raw_stop g2_raw_end; do
-    awk -v name="$name" '$2 == "G" && $3 != "UND" && $5 == name { found = 1 } END { exit !found }' \
-        "$scratch/syms" || fail "libg2.o does not export $name"
+for object in "$library" "$debug_library"; do
+    "$symbols" "$object" >"$scratch/syms" || fail "cannot read $object"
+    others=$(awk '$2 == "G" && $3 != "UND" && $5 !~ /^g2_/ { print $5 }' "$scratch/syms" |
+        tr '\n' ' ')
+    [ -z "$others" ] || fail "$object exports names outside g2_: $others"
+    for name in g2_open g2_close g2_caps g2_submit g2_list_init g2_list_measure g2_frame_wait \
+        g2_frame_status g2_palette_set g2_palette_get g2_present g2_region_set g2_glyphs \
+        g2_glyph_cells g2_glyph_rows g2_glyph_move g2_glyph_load g2_glyph_read g2_font_read \
+        g2_copper_commit g2_copper_disable g2_asset_alloc g2_asset_free g2_asset_info \
+        g2_asset_upload g2_asset_surface g2_raw_begin g2_raw_words g2_raw_slot g2_raw_commit \
+        g2_raw_result g2_raw_stop g2_raw_end; do
+        awk -v name="$name" \
+            '$2 == "G" && $3 != "UND" && $5 == name { found = 1 } END { exit !found }' \
+            "$scratch/syms" || fail "$object does not export $name"
+    done
+    imports=$(awk '$3 == "UND" && $5 ~ /^gfx/ { print $5 }' "$scratch/syms" | tr '\n' ' ')
+    [ -z "$imports" ] || fail "$object needs LIBGFX names: $imports"
 done
-imports=$(awk '$3 == "UND" && $5 ~ /^gfx/ { print $5 }' "$scratch/syms" | tr '\n' ' ')
-[ -z "$imports" ] || fail "libg2.o needs LIBGFX names: $imports"
 # both_libraries: the program linked with LIBGFX and LIBG2 exists. Its run is pending until the
 # kernel exports GraphicsOwned (plan Task 12).
 [ -s "$both" ] || fail "the program linked with both libraries is missing"
@@ -225,19 +234,30 @@ for sample in '0 0 55cc22' '1023 7 55cc22' '15 767 55cc22' '16 8 1144aa' '215 20
 done
 echo "libg2: the draw list passed"
 
+# boot_probe NAME PROGRAM PASSED VBLANKS: PROGRAM as the boot session, which must print PASSED.
+boot_probe() {
+    cp "$system_img" "$scratch/$1.img"
+    "$disk_tool" "$scratch/$1.img" put "$2" /BIN/TST/G2PROBE
+    printf 'SESSION=/BIN/TST/G2PROBE\n' >"$scratch/boot.cfg"
+    "$disk_tool" "$scratch/$1.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
+    "$monitor" --native "$kernel" --disk "$scratch/$1.img" --disk-volatile --graphics v2 \
+        --tram-input-kib 512 --tram-map-kib 64 --vblanks "$4" \
+        --text "$scratch/$1.txt" >"$scratch/$1.log" ||
+        fail "cons32-monitor failed: $(cat "$scratch/$1.log")"
+    grep -F -q "$3" "$scratch/$1.txt" ||
+        fail "the $1 probe did not pass: $(grep -v '^ *$' "$scratch/$1.txt")"
+}
+
 # Passes, incremental writes and the submit flags: whole_or_nothing, pass_limits, incremental,
-# history_free, shadow_invalidated, submit_irq_off and submit_wait, as the boot session.
-cp "$system_img" "$scratch/passes.img"
-"$disk_tool" "$scratch/passes.img" put "$passes" /BIN/TST/G2PASS
-printf 'SESSION=/BIN/TST/G2PASS\n' >"$scratch/boot.cfg"
-"$disk_tool" "$scratch/passes.img" write "$scratch/boot.cfg" /SYS/BOOT.CFG
-"$monitor" --native "$kernel" --disk "$scratch/passes.img" --disk-volatile --graphics v2 \
-    --tram-input-kib 512 --tram-map-kib 64 --vblanks 3000 \
-    --text "$scratch/passes.txt" >"$scratch/passes.log" ||
-    fail "cons32-monitor failed: $(cat "$scratch/passes.log")"
-grep -F -q 'LIBG2 passes checks passed' "$scratch/passes.txt" ||
-    fail "the passes probe did not pass: $(grep -v '^ *$' "$scratch/passes.txt")"
-echo "libg2: passes, incremental writes and the submit flags passed"
+# history_free, shadow_invalidated, submit_irq_off and submit_wait, as the boot session, on the
+# release build and on the debug build.
+boot_probe passes "$passes" 'LIBG2 passes checks passed' 3000
+boot_probe passes-debug "$passes_debug" 'LIBG2 passes checks passed' 3000
+echo "libg2: passes, incremental writes and the submit flags passed (release and debug)"
+
+# The release build: release_refusal and release_cycle.
+boot_probe release "$release" 'LIBG2 release checks passed' 600
+echo "libg2: the release build's refusals passed"
 
 # SPDX-FileCopyrightText: 2026 Enzo Reyes
 # SPDX-License-Identifier: GPL-3.0-or-later

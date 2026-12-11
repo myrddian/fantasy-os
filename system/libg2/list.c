@@ -49,8 +49,23 @@ static uint32_t node_limit(void)
     return *CONS32_RAM_SIZE - sizeof(Cons32G2Cmd);
 }
 
-/* Every node is checked again as it is emitted, so a list changed after the node walk still
- * ends. Hidden nodes are skipped without a call, as g2_emit would skip them. */
+/* A command that is not hidden, checked first in the debug build, as its transfers. */
+static Cons32DeviceStatus command(const Cons32G2Cmd *cmd, G2Clip *clip, G2Emit *emit)
+{
+    if (g2_debug) {
+        Cons32DeviceStatus status = g2_cmd_check(cmd);
+        if (status != CONS32_DEVICE_OK) {
+            return status;
+        }
+    }
+    return g2_emit(cmd, clip, emit);
+}
+
+/* Every node is checked as it is emitted, so a list changed after the debug build's node walk
+ * still ends, and a cyclic list ends at the node bound in the release build, which has no node
+ * walk. Hidden nodes are skipped without a call. Once the list does not fit G2_PASS_LIMIT passes
+ * the release build only counts the nodes and the debug build only checks the commands, so a
+ * list that breaks a rule is INVALID before one that does not fit is NO_SPACE. */
 Cons32DeviceStatus g2_list_plan(const Cons32G2List *list, G2Part *store, G2Plan *plan)
 {
     uint32_t limit = node_limit();
@@ -58,7 +73,7 @@ Cons32DeviceStatus g2_list_plan(const Cons32G2List *list, G2Part *store, G2Plan 
     G2Clip clip;
     G2Emit emit;
 
-    if (!g2_word_buffer(list, sizeof(*list)) || !nodes_valid(list, limit)) {
+    if (!g2_word_buffer(list, sizeof(*list)) || (g2_debug && !nodes_valid(list, limit))) {
         return CONS32_DEVICE_INVALID;
     }
     g2_emit_begin(&clip);
@@ -67,8 +82,12 @@ Cons32DeviceStatus g2_list_plan(const Cons32G2List *list, G2Part *store, G2Plan 
         if (nodes++ == G2_WALK_LIMIT || !node_valid(cmd, limit)) {
             return CONS32_DEVICE_INVALID;
         }
-        if ((cmd->mode & CONS32_G2_HIDE) == 0) {
-            Cons32DeviceStatus status = g2_emit(cmd, &clip, &emit);
+        if ((cmd->mode & CONS32_G2_HIDE) == 0 && plan->passes > G2_PASS_LIMIT) {
+            if (g2_debug && g2_cmd_check(cmd) != CONS32_DEVICE_OK) {
+                return CONS32_DEVICE_INVALID;
+            }
+        } else if ((cmd->mode & CONS32_G2_HIDE) == 0) {
+            Cons32DeviceStatus status = command(cmd, &clip, &emit);
             if (status == CONS32_DEVICE_OK && emit.count != 0) {
                 status = g2_plan_take(plan, cmd, nodes - 1u, &clip, &emit);
             }
@@ -101,11 +120,11 @@ Cons32DeviceStatus g2_list_pass(const G2Plan *plan, uint32_t p)
         if ((cmd->mode & CONS32_G2_HIDE) != 0) {
             continue;
         }
-        Cons32DeviceStatus status = g2_emit(cmd, &clip, &emit);
+        Cons32DeviceStatus status = command(cmd, &clip, &emit);
         if (status != CONS32_DEVICE_OK) {
             return status;
         }
-        if (emit.count != 0 && !g2_pass_take(&g2_part.head, &g2_part, &emit)) {
+        if (emit.count != 0 && !g2_pass_take(&g2_part.head, &g2_part, &emit, mark->index + n)) {
             return CONS32_DEVICE_INVALID;
         }
         commands += emit.count != 0 ? 1u : 0u;

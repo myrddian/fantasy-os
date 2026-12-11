@@ -48,7 +48,7 @@ static uint32_t operand_slot(G2PassHead *head, uint32_t *kept, const G2Operand *
 }
 
 /* The command's keys are added past head->surfaces and kept only when the command fits. */
-bool g2_pass_take(G2PassHead *head, G2Part *store, const G2Emit *emit)
+bool g2_pass_take(G2PassHead *head, G2Part *store, const G2Emit *emit, uint32_t node)
 {
     uint32_t kept = head->surfaces;
     uint32_t cost = head->cost;
@@ -76,6 +76,7 @@ bool g2_pass_take(G2PassHead *head, G2Part *store, const G2Emit *emit)
         t.source = source[i];
         t.destination = destination[i];
         g2_part_put(store, head->count + i, &t);
+        store->node[head->count + i] = (uint16_t)node;
     }
     head->surfaces = kept;
     head->cost = cost;
@@ -89,6 +90,7 @@ static void mark_set(G2PassMark *mark, const Cons32G2Cmd *first, uint32_t index,
 {
     mark->first = first;
     mark->clip = *clip;
+    mark->index = index;
     mark->nodes = index;
     mark->commands = 0;
     mark->transfers = 0;
@@ -116,7 +118,7 @@ Cons32DeviceStatus g2_plan_take(G2Plan *plan, const Cons32G2Cmd *cmd, uint32_t i
     }
     G2PassMark *mark = &plan->mark[plan->passes - 1u];
     bool stored = plan->open != &plan->head;
-    if (!g2_pass_take(plan->open, stored ? plan->store : NULL, emit)) {
+    if (!g2_pass_take(plan->open, stored ? plan->store : NULL, emit, index)) {
         bool empty = plan->open->count == 0;
         plan->cost = saturating_add(plan->cost, plan->open->cost);
         if (empty || plan->passes == G2_PASS_LIMIT) {
@@ -127,7 +129,7 @@ Cons32DeviceStatus g2_plan_take(G2Plan *plan, const Cons32G2Cmd *cmd, uint32_t i
         mark_set(mark, cmd, index, clip);
         plan->open = &plan->head;
         g2_pass_reset(plan->open);
-        if (!g2_pass_take(plan->open, NULL, emit)) {
+        if (!g2_pass_take(plan->open, NULL, emit, index)) {
             plan->passes = G2_PASS_LIMIT + 1u; /* the command does not fit an empty pass */
             return CONS32_DEVICE_OK;
         }

@@ -655,12 +655,30 @@ build/libg2-objs/%.o: system/libg2/%.c $(wildcard system/libg2/*.h) $(wildcard s
 	mkdir -p $(@D)
 	$(LIBGFX_CC) -o $@ $<
 
-build/libg2.o: $(LIBG2_OBJECTS) $(LIBG2_SHARED) build/cons32-ld
-	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES)) -o $@ $(LIBG2_OBJECTS) $(LIBG2_SHARED)
+# Release and debug builds (spec/abi/libg2-v1.md#release-and-debug-builds, owner decision
+# 2026-12-12): the same objects with system/libg2/flavour/release.c or debug.c, which checks every
+# command. build/libg2.o is LIBG2.O, build/libg2-debug.o is LIBG2D.O; the -core objects add the
+# probe exports.
+LIBG2_RELEASE = build/libg2-objs/flavour/release.o
+LIBG2_DEBUG = build/libg2-objs/flavour/debug.o
 
-build/libg2-core.o: $(LIBG2_OBJECTS) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED) build/cons32-ld
+build/libg2.o: $(LIBG2_OBJECTS) $(LIBG2_RELEASE) $(LIBG2_SHARED) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES)) -o $@ $(LIBG2_OBJECTS) \
+	    $(LIBG2_RELEASE) $(LIBG2_SHARED)
+
+build/libg2-debug.o: $(LIBG2_OBJECTS) $(LIBG2_DEBUG) $(LIBG2_SHARED) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES)) -o $@ $(LIBG2_OBJECTS) \
+	    $(LIBG2_DEBUG) $(LIBG2_SHARED)
+
+build/libg2-core.o: $(LIBG2_OBJECTS) $(LIBG2_RELEASE) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED) \
+                    build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES) $(LIBG2_CORE_NAMES)) -o $@ \
-	    $(LIBG2_OBJECTS) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED)
+	    $(LIBG2_OBJECTS) $(LIBG2_RELEASE) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED)
+
+build/libg2-core-debug.o: $(LIBG2_OBJECTS) $(LIBG2_DEBUG) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED) \
+                          build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES) $(LIBG2_CORE_NAMES)) -o $@ \
+	    $(LIBG2_OBJECTS) $(LIBG2_DEBUG) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED)
 
 LIBG2_SESSION_SOURCES = tests/integration/kernel/libg2/session.c tests/integration/kernel/libg2/v1.c
 
@@ -706,8 +724,14 @@ build/libg2-raw: build/libg2-raw.o build/libg2-core.o build/libc.o build/cons32-
 	build/cons32-ld --libc build/libc.o -o $@ build/libg2-raw.o build/libg2-core.o
 
 build/libg2-list: tests/integration/kernel/libg2/list.c tests/integration/kernel/libg2/probe.h \
-                  tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
+                  tests/integration/kernel/libgfx/checkpoint.h build/libg2-core-debug.o build/libc.o \
                   $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core-debug.o
+
+build/libg2-release: tests/integration/kernel/libg2/release.c tests/integration/kernel/libg2/probe.h \
+                     tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
+                     $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
 	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
 	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
 
@@ -722,25 +746,32 @@ build/libg2-passes.o: $(LIBG2_PASSES_SOURCES) tests/integration/kernel/libg2/pas
 build/libg2-passes: build/libg2-passes.o build/libg2-core.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/libg2-passes.o build/libg2-core.o
 
+build/libg2-passes-debug: build/libg2-passes.o build/libg2-core-debug.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-passes.o build/libg2-core-debug.o
+
 build/libg2-both: tests/integration/kernel/libg2/both.c build/libgfx.o build/libg2.o build/libc.o \
                   $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
 	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
 	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libgfx.o build/libg2.o
 
-# The V2 system image (plan ruling N11): the V1 image with LIBG2.O beside LIBGFX.O.
-build/system-v2.img: build/system.img build/libg2.o build/cons32-disk
+# The V2 system image (plan ruling N11): the V1 image with LIBG2.O, and its debug build
+# LIBG2D.O, beside LIBGFX.O.
+build/system-v2.img: build/system.img build/libg2.o build/libg2-debug.o build/cons32-disk
 	cp build/system.img $@.tmp
 	build/cons32-disk $@.tmp put build/libg2.o /SYS/LIB/LIBG2.O
+	build/cons32-disk $@.tmp put build/libg2-debug.o /SYS/LIB/LIBG2D.O
 	mv $@.tmp $@
 
 test-libg2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img build/libg2-session \
             build/libg2.o build/ld-symbols build/libg2-both build/libg2-frames build/libg2-display \
             build/font8x16.bin build/cons32cc build/cons32-monitor build/libg2-assets \
-            build/libg2-raw build/libg2-list build/libg2-passes
+            build/libg2-raw build/libg2-list build/libg2-passes build/libg2-passes-debug \
+            build/libg2-release build/libg2-debug.o
 	sh tests/integration/kernel/libg2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
 	    build/system-v2.img build/libg2-session build/libg2.o build/ld-symbols build/libg2-both \
 	    build/libg2-frames build/libg2-display build/font8x16.bin build/cons32cc \
-	    build/cons32-monitor build/libg2-assets build/libg2-raw build/libg2-list build/libg2-passes
+	    build/cons32-monitor build/libg2-assets build/libg2-raw build/libg2-list build/libg2-passes \
+	    build/libg2-passes-debug build/libg2-release build/libg2-debug.o
 
 LIBGFX_PROBE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx/*.c))
 

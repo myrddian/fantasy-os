@@ -37,6 +37,7 @@ typedef void (*G2ProbeWaitFn)(void);
  * wrote to the working banks: slots, list words and withdrawn surfaces. */
 typedef struct {
     uint32_t passes, commands, transfers, cost, text_bytes, bank_words;
+    uint32_t refusal; /* Cons32G2Frame's: the device's code and the refused command's node */
 } G2Submit;
 
 typedef struct {
@@ -147,6 +148,7 @@ typedef struct {
     uint32_t slot[G2_PASS_TRANSFERS][G2_SLOT_USED];
     uint32_t list[G2_PASS_TRANSFERS];
     uint8_t same[G2_PASS_TRANSFERS];
+    uint16_t node[G2_PASS_TRANSFERS]; /* the list node, from 0, each transfer came from */
 } G2Part;
 
 extern G2Part g2_part;
@@ -210,10 +212,18 @@ void g2_emit_begin(G2Clip *clip);
 Cons32DeviceStatus g2_emit(const Cons32G2Cmd *cmd, G2Clip *clip, G2Emit *out);
 
 /* list_pass.c: passes (spec/abi/libg2-v1.md#passes). g2_pass_reset empties a pass head;
- * g2_pass_take adds a command's transfers to the pass when they fit its transfers, surfaces and
- * cost, storing them in `store` unless it is NULL, and is false otherwise. */
+ * g2_pass_take adds the transfers of the command at list node `node` to the pass when they fit
+ * its transfers, surfaces and cost, storing them in `store` unless it is NULL, and is false
+ * otherwise. */
 void g2_pass_reset(G2PassHead *head);
-bool g2_pass_take(G2PassHead *head, G2Part *store, const G2Emit *emit);
+bool g2_pass_take(G2PassHead *head, G2Part *store, const G2Emit *emit, uint32_t node);
+
+/* flavour/release.c or flavour/debug.c, whichever the build links
+ * (spec/abi/libg2-v1.md#release-and-debug-builds): g2_debug is whether the build checks every
+ * command; g2_cmd_check is the debug build's check of a command that is not hidden, INVALID for
+ * one that breaks the list's rules. */
+extern const bool g2_debug;
+Cons32DeviceStatus g2_cmd_check(const Cons32G2Cmd *cmd);
 
 /* list.c and list_pass.c: the walk of a draw list. It counts every node, hidden ones and CLIP
  * included, and a list of more than G2_WALK_LIMIT nodes, or a node that is not a whole
@@ -230,6 +240,7 @@ bool g2_pass_take(G2PassHead *head, G2Part *store, const G2Emit *emit);
 typedef struct {
     const Cons32G2Cmd *first;
     G2Clip clip;
+    uint32_t index; /* the list node, from 0, of `first` */
     uint32_t nodes, commands, transfers;
 } G2PassMark;
 

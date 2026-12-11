@@ -246,6 +246,11 @@ program's drawing" among the V2 library's later work) and the Consequences entry
   family, `copblit.c` and its users, the games and examples) and the GUI's scene panes stay
   V1-library work until a V2 build or a V2 scene interface exists. The V1 library's port
   continues separately.
+- **Release and debug builds of the V2 library** (owner decision 2026-12-12). Command validation
+  is a debug feature: `LIBG2.O` trusts the program's commands and reports the device's refusal
+  of a bad list with its code and the command's index; `LIBG2D.O` checks every command first.
+  Both keep every ownership, epoch and capacity bound, so neither writes outside the owner
+  part. See [LIBG2 v1](../../spec/abi/libg2-v1.md#release-and-debug-builds).
 
 ## Not decided here
 

@@ -134,7 +134,7 @@ static int32_t status_words(void)
     CHECK(before.cost == *FRAME_COST && before.cost > 800000u && after.cost == before.cost);
     CHECK(before.issued == fence && before.started == fence && before.deferred == 0);
     CHECK(after.passes == 1u && after.transfers == 2u && after.submit_cost >= before.cost);
-    CHECK(after.bank_words == 2u * 16u + 3u && after.text_bytes == 0 && after.reserved == 0);
+    CHECK(after.bank_words == 2u * 16u + 3u && after.text_bytes == 0 && after.refusal == 0);
     CHECK(g2_frame_status(NULL) == CONS32_DEVICE_INVALID);
     OK(g2_frame_wait(fence, CONS32_G2_PUBLISHED, FOREVER));
     OK(g2_frame_status(&after));

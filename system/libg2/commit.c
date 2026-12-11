@@ -34,7 +34,9 @@ static Cons32DeviceStatus settle(bool sleeps)
 }
 
 /* With interrupts off the copy window of this commit is polled to its end, as the shared span
- * does: it is bounded by BANK_COPY_EDGES. Another commit's open window is BUSY instead. */
+ * does: it is bounded by BANK_COPY_EDGES. Another commit's open window is BUSY instead. A commit
+ * the device refuses is IO: its stamp never starts, so the last stamp issued is again the one
+ * before it, which has started, and the next commit does not wait on it. */
 Cons32DeviceStatus g2_commit(uint32_t part, uint32_t flip, uint32_t *stamp)
 {
     bool sleeps = __builtin_rdctx(7) != 0;
@@ -51,7 +53,14 @@ Cons32DeviceStatus g2_commit(uint32_t part, uint32_t flip, uint32_t *stamp)
         }
         gfx_wait(CONS32_GFX_WAIT_NONE);
     }
-    return status == CONS32_DEVICE_OK ? settle(sleeps) : status;
+    if (status != CONS32_DEVICE_OK) {
+        return status;
+    }
+    status = settle(sleeps);
+    if (status == CONS32_DEVICE_IO) {
+        gfx2_state.issued = gfx2_state.prior;
+    }
+    return status;
 }
 
 /* The working set's layout with the frame descriptor naming the session's raster pair and the

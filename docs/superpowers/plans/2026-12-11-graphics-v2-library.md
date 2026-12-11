@@ -307,6 +307,15 @@ depend on them. These are the plan's own.
 - [ ] Implement.
 - [ ] `make test`; commit.
 
+### Task 7C: Release and debug builds (inserted, owner decision 2026-12-12)
+
+Command validation is a debug feature. `build/libg2.o` (LIBG2.O) trusts the commands and reports a
+device refusal as `CONS32_DEVICE_REFUSED` with COMMIT_RESULT's code and the command's list node in
+`Cons32G2Frame.refusal`; `build/libg2-debug.o` (LIBG2D.O) checks every command and walks the nodes
+first. The flavour is one linked object (`system/libg2/flavour/release.c` or `debug.c`). Tests:
+the list probe on the debug build, the passes probe on both, `release_refusal` and
+`release_cycle` on the release build. See the brief `task-7c-brief.md`.
+
 ### Task 8: The draw list: text and the atlas
 
 **Files:**

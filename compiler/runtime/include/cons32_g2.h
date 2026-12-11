@@ -63,10 +63,12 @@ typedef struct {
     uint32_t version, tram_input, tram_map, tram_output, vram, asset_free, pass_transfers, epoch;
 } Cons32G2Caps;
 
-/* The frame in flight (state, fences, cost, remaining edges, deferred) and the last submit. */
+/* The frame in flight (state, fences, cost, remaining edges, deferred) and the last submit. A
+ * refused submit's `refusal` is the device's code in bits 7:0 and the refused command's list
+ * node, from 0, in bits 31:16 (0xFFFF for none); 0 otherwise. */
 typedef struct {
     uint32_t state, issued, started, published, cost, remaining, deferred;
-    uint32_t passes, commands, transfers, submit_cost, text_bytes, bank_words, reserved;
+    uint32_t passes, commands, transfers, submit_cost, text_bytes, bank_words, refusal;
 } Cons32G2Frame;
 
 /* The five presentation registers. */

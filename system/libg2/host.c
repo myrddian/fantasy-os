@@ -44,7 +44,7 @@ void gfx_wait(uint32_t wait)
     TaskYield();
 }
 
-/* g2_frame_wait's wait without a timeout. It reads FRAME_PUBLISHED first and then the frame
+/* g2_frame_wait's wait for a publication without a timeout. It reads FRAME_PUBLISHED first and then the frame
  * state: with a frame in flight it sleeps in GraphicsWait until a publication or an epoch change,
  * so a long frame wakes its waiter once, else a vertical blank (kernel v9 §GraphicsWait, the
  * caller's order). */

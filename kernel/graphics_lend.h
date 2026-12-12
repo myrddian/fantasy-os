@@ -54,6 +54,7 @@ typedef struct GraphicsHold {
     uint32_t registers[HOLD_REGISTERS];
     uint32_t refused; /* words a device still refused after the retries, normally 0 */
     GraphicsDisplay display; /* on a V2 machine, all a hold keeps: the borrower's registers */
+    bool begun; /* V2: HOLD has the device, so the borrower's end leaves the screen to it */
 } GraphicsHold;
 
 extern GraphicsHold graphics_holds[HOLD_CAPACITY];
@@ -94,9 +95,17 @@ uint32_t lend_lent_raster(void);
  * return): pending from the borrower's end until lend_return_finish makes the lender the owner. */
 bool lend_return_pending(void);
 void lend_return_finish(void);
+/* V2: a handover HOLD has yet to finish, a return or a hold whose borrower ended, during which
+ * nobody owns and GraphicsAcquire is -6; and the end of such a hold. */
+bool lend_handover_pending(void);
+void lend_hold_orphaned(void);
+void lend_hold_abandoned(uint32_t borrower_id);
 
 /* graphics_bind.c: the bind frame of kernel v9; false when the device refuses it. */
 bool kernel_bind_frame(uint32_t raster_mode);
+/* A test kernel's look at the bind frame's steps (0 before the commit, 1 with it pending, 2 after
+ * the publication), called without the lock. NULL outside the tests. */
+extern void (*kernel_bind_hook)(uint32_t step);
 
 /* graphics_hold.c */
 bool graphics_hold_key(void);

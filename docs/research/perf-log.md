@@ -2939,6 +2939,14 @@ its uploads.
 Task 8 fix: the side test is one mask of SIZE (`0xC000C000`); 20 fills 113,362 `REBUILD` and
 66,100 unchanged, 223 fills 1,152,603 and 622,922, 10 fills and 213 hidden 87,082 and 63,408.
 
+## Graphics V2 library Task 13: V1 stepped edges after the kernel's hold and return
+
+The V1 stepped edges moved by 2 at commit c4b88cfd, the kernel's hold, return and resume on V2:
+batch `1605 5733 4738 1764 3555` became `1607 5735 4740 1766 3557`, and raster copy
+`1512 3775 3199 3660 3272` became `1514 3775 3199 3660 3272`. The review traced it to the kernel's
+layout: each V1 call makes one `TaskId` kernel call, and the kernel's code moved. LIBGFX's V1
+driver is unchanged, so this is the new baseline for the plan's V1-unchanged constraint.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

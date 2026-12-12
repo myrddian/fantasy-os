@@ -11,6 +11,8 @@
 #include "seq_internal.h"
 #include "vcon.h"
 
+#include <cons32_gfx2.h>
+
 /* GraphicsResume (spec/abi/kernel-v6.md#graphicsresume): the lender gives a held borrower back
  * everything the hold saved and lends it the screen again. The copies run in the caller's time,
  * without the lock, in steps with interrupts on, and with device refusals flagged rather than
@@ -45,22 +47,24 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
     return 0;
 }
 
-/* The registers last, then the borrower owns graphics and is shown, and the hold ends: the
- * caller lets its tasks run again (hold_end). A borrower that ended during the copy leaves the
- * lender its display back, the hold ending and the call -4. A copy that lost words leaves the
- * borrower held with its save, the lender its display back and the call -5. Called with the lock
- * held. */
 /* A failure gives the caller its display back. On V2 the working set is zeroed and the epoch rises
- * once, so the caller's library learns that it was (ruling E6). */
+ * once, so the caller's library learns that it was (ruling E6), and GFX_CONTROL is left STOP |
+ * ONCE, 3, as after every handover, so a LIBGFX session rebinds (kernel v9 §GraphicsResume). */
 static void resume_failed(void)
 {
     lend_restore_lender();
     if (gfx_device_v2) {
         gfx_device_zero_set();
+        *CONS32_GFX2_CONTROL = CONS32_GFX2_STOP | CONS32_GFX2_ONCE;
         graphics_epoch_bump();
     }
 }
 
+/* The registers last, then the borrower owns graphics and is shown, and the hold ends: the
+ * caller lets its tasks run again (hold_end). A borrower that ended during the copy leaves the
+ * lender its display back, the hold ending and the call -4. A copy that lost words leaves the
+ * borrower held with its save, the lender its display back and the call -5. Called with the lock
+ * held. */
 static int32_t resume_finish(GraphicsHold *h)
 {
     if (h->abandoned) {

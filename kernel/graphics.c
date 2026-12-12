@@ -66,7 +66,7 @@ int32_t GraphicsAcquire(void)
     current = sched_current();
     if (current->entry->id == 0) {
         result = KERR_INVALID;
-    } else if (owner == NULL && lend_return_pending()) {
+    } else if (owner == NULL && lend_handover_pending()) {
         result = KERR_BUSY; /* a V2 borrower's return is under way (ruling E5) */
     } else if (owner == NULL) {
 #if __CONS32_PROFILE__
@@ -170,6 +170,11 @@ void graphics_task_end(Task *task)
     console_switch_end();
     if (lend_borrowing(task)) {
         GraphicsHold *h = hold_of(task);
+
+        if (gfx_device_v2 && h != NULL && h->begun && h->state == HOLD_SAVING) {
+            lend_hold_orphaned(); /* HOLD finishes the hold and gives the lender the screen */
+            return;
+        }
 
         lend_return(task, LEND_RETURNED | (h != NULL && h->no_space ? LEND_NO_SPACE : 0u));
         return;

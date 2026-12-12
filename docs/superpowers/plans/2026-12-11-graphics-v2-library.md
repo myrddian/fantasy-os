@@ -77,7 +77,7 @@ depend on them. These are the plan's own.
 ## Global Constraints
 
 - **V1 is untouched.** With the V1 selection every existing suite passes with no edit to its expectations, and ENABLE reads `E7` after boot.
-- **LIBGFX is untouched by the library tasks.** `cmp` of `build/libgfx.o` against the baseline of ruling N13 shows no difference for Tasks 2 to 8, 14, 15A and 15B. `make test-libgfx-identity` passes in every task, and V1's stepped edges do not grow: batch `1605 5733 4738 1764 3555`, raster copy `1512 3775 3199 3660 3272`.
+- **LIBGFX is untouched by the library tasks.** `cmp` of `build/libgfx.o` against the baseline of ruling N13 shows no difference for Tasks 2 to 8, 14, 15A and 15B. `make test-libgfx-identity` passes in every task, and V1's stepped edges do not grow: batch `1605 5733 4738 1764 3555`, raster copy `1512 3775 3199 3660 3272` until Task 13. From Task 13 (commit c4b88cfd) the baseline is batch `1607 5735 4740 1766 3557`, raster copy `1514 3775 3199 3660 3272`: the +2 comes from the kernel's changed layout, since each V1 call makes one `TaskId` kernel call, not from `build/libgfx.o` (Task 13 review).
 - **The V1 stream works on `system/libgfx/` in parallel.** No task here edits a file there.
 - Files and routines stay within `docs/coding-standard.md` limits; `make check` must pass without cramming.
 - Run `PATH="/usr/bin:$PATH" make test` before every commit. Do not run `make test-selfhost` or `make test-slow` unless the owner asks. Run `make test-desktop` when desktop code changed.

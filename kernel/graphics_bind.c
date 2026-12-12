@@ -31,6 +31,16 @@
 #define SLOT_FILL_RASTER 32u
 #define SLOT_FILL_SCENE 33u
 #define FILL(slot) (0x35000000u | (slot))
+#define PUBLISH_BLANKS 8u /* a bind frame publishes at the fifth blank after its start */
+
+void (*kernel_bind_hook)(uint32_t step);
+
+static void hook(uint32_t step)
+{
+    if (kernel_bind_hook != NULL) {
+        kernel_bind_hook(step);
+    }
+}
 
 static void write_surface(uint32_t slot, uint32_t width, uint32_t height, uint32_t word3)
 {
@@ -70,8 +80,22 @@ static void write_set(bool high)
     CONS32_GFX2_LIST[1] = FILL(SLOT_FILL_SCENE);
 }
 
-/* Commits with STOP and ONCE, yields out the copy window, then clears STOP and waits for the
- * publication; the start sets STOP again, so the frame runs once. False when it is refused. */
+/* Whether a commit that was pending has gone without a frame: a GRAPHICS_RELEASE discarded it
+ * before it started, so nothing will publish it. */
+static bool discarded(uint32_t published)
+{
+    uint32_t status = *CONS32_GFX2_STATUS;
+
+    return *CONS32_GFX2_FRAME_PUBLISHED == published &&
+           CONS32_GFX2_COMMIT_STATE(status) == CONS32_GFX2_COMMIT_NONE &&
+           CONS32_GFX2_FRAME_STATE(status) == CONS32_GFX2_FRAME_IDLE;
+}
+
+/* Commits with STOP and ONCE, yields out the copy window, then clears STOP and waits a vertical
+ * blank at a time for the publication; the start sets STOP again, so the frame runs once. The
+ * copy window is BANK_COPY_EDGES, 5,120 edges, so the yields end within it whatever the caller's
+ * priority (HOLD's is the system's). False when it is refused, or discarded before its start, or
+ * not published within PUBLISH_BLANKS, so no wait is unbounded. */
 static bool run_once(void)
 {
     *CONS32_GFX2_CONTROL = CONS32_GFX2_STOP | CONS32_GFX2_ONCE;
@@ -83,10 +107,15 @@ static bool run_once(void)
         return false;
     }
     uint32_t published = *CONS32_GFX2_FRAME_PUBLISHED;
+    hook(1);
     *CONS32_GFX2_CONTROL = CONS32_GFX2_ONCE;
-    while (*CONS32_GFX2_FRAME_PUBLISHED == published) {
-        GraphicsWait(published);
+    for (uint32_t blanks = 0; *CONS32_GFX2_FRAME_PUBLISHED == published; blanks++) {
+        if (blanks == PUBLISH_BLANKS || discarded(published)) {
+            return false;
+        }
+        WaitFrame();
     }
+    hook(2);
     return true;
 }
 
@@ -96,6 +125,7 @@ bool kernel_bind_frame(uint32_t raster_mode)
 {
     gfx_device_zero_set();
     write_set((raster_mode & 1u) != 0);
+    hook(0);
     bool bound = run_once();
     gfx_device_zero_set();
     return bound;

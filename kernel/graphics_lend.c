@@ -28,6 +28,7 @@ static bool return_pending;  /* V2: a borrower ended, and HOLD has yet to bind i
 static Task *returning;      /* that lender, NULL once it has ended */
 static uint32_t return_event;
 static uint32_t return_task; /* the ended borrower's id, for the event */
+static bool orphaned;        /* V2: a hold's borrower ended while HOLD had the device */
 
 /* Lets the caller's screen be borrowed while on is 1, and stops that for 0. Lending starts the
  * save task (graphics_worker.c). Returns 0, -4 for another on, -1 unless the caller owns graphics
@@ -62,7 +63,7 @@ int32_t GraphicsLend(int32_t on)
  * whose resume lends the screen again whatever GraphicsLend has said since. */
 bool lend_active(void)
 {
-    return lending != NULL || borrower != NULL || return_pending || hold_live();
+    return lending != NULL || borrower != NULL || return_pending || orphaned || hold_live();
 }
 
 /* Queues the type-9 event, subtype and flags in event, with task's id, for the lender. */
@@ -196,6 +197,42 @@ static void lend_return_v2(Task *task, uint32_t event, Task *to)
 bool lend_return_pending(void)
 {
     return return_pending;
+}
+
+bool lend_handover_pending(void)
+{
+    return return_pending || orphaned;
+}
+
+/* The borrower of a V2 hold that has begun ends: the screen goes to nobody, with no rise, and
+ * HOLD, which owns the device until its hold ends, gives it to the lender (lend_hold_abandoned). */
+void lend_hold_orphaned(void)
+{
+    graphics_owner_clear();
+    orphaned = true;
+}
+
+/* The end of a V2 hold whose borrower ended: HOLD has bound the lender's display, so the lender
+ * owns, with its console shown and 0900xx02 (kernel v9 §The hold). A lender that ended too leaves
+ * the console's display and nobody owning, with the epoch raised once. */
+void lend_hold_abandoned(uint32_t borrower_id)
+{
+    Task *to = borrow_lender;
+
+    orphaned = false;
+    borrower = NULL;
+    borrow_lender = NULL;
+    settling = false;
+    hold_worker_wake();
+    if (to == NULL) {
+        graphics_release(graphics_console_display());
+        graphics_epoch_bump();
+        vcon_repaint();
+        return;
+    }
+    graphics_set_owner(to);
+    vcon_show(to->vcon);
+    post_id(to, LEND_HELD, borrower_id);
 }
 
 uint32_t lend_lent_raster(void)

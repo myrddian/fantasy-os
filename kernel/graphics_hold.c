@@ -115,6 +115,7 @@ static bool hold_begin(GraphicsHold *h)
     }
     vcon_seq_cancel();
     gfx_device_release();
+    h->begun = true;
     kernel_unlock();
     return true;
 }
@@ -130,6 +131,9 @@ static bool hold_finish(GraphicsHold *h, bool fits)
     kernel_lock();
     if (h->abandoned) {
         h->state = HOLD_ENDING;
+        if (gfx_device_v2 && h->begun) {
+            lend_hold_abandoned(h->borrower->entry->id); /* its end left the screen to HOLD */
+        }
     } else if (!fits || h->refused != 0 || h->lender == NULL) {
         h->no_space = !fits || h->refused != 0;
         h->state = HOLD_ENDING;
@@ -155,7 +159,7 @@ static void hold_v2(GraphicsHold *h)
 {
     gfx_device_wait_drained();
     kernel_lock();
-    bool keep = graphics_restores(h->borrower);
+    bool keep = graphics_restores(h->borrower) || h->abandoned; /* a dead one's flag is gone */
     kernel_unlock();
     if (keep) {
         gfx_device_settle_on();

@@ -224,8 +224,16 @@ W × H is 1,024 × 768 or 640 × 480 by the RASTER mode.
 **The commit.** GFX_CONTROL = STOP | ONCE, COMMIT, then the kernel yields until the commit state
 leaves VALIDATING. REFUSED is a failed bind frame. PENDING: the kernel reads
 `p` = FRAME_PUBLISHED, clears STOP (GFX_CONTROL = ONCE), and waits until FRAME_PUBLISHED differs
-from `p`. The start sets STOP again, so the frame runs once. Then the kernel zeroes the working
-set again, so the new owner finds it zero.
+from `p`, a vertical blank at a time. The start sets STOP again, so the frame runs once. Then the
+kernel zeroes the working set again, so the new owner finds it zero. A commit that a
+GRAPHICS_RELEASE discards before its start, or a frame not published within eight blanks, is a
+failed bind frame, so the kernel never waits without bound.
+
+**GFX_CONTROL after a handover** reads `3`, STOP | ONCE: the bind frame's start sets STOP and
+keeps ONCE. Every handover that publishes a bind frame (a hold, a borrower's return, a resume)
+and a failed resume leave it so. The LIBGFX compatibility driver relies on ONCE being set: a
+session whose ONCE, RASTER and MODE are its own and whose frame-descriptor word 5 is zero has had
+its screen handed back, and rebinds its working set ([the callers](#the-callers)).
 
 **The cost**, by [the command-list ISA](../graphics/command-list-v1.md#frame-cost): a `FILL` of
 W × H at even offsets has `T` = H × W / 2 transfers and costs `c = 1 + 32 + 8 × H + 2 × T`, and
@@ -276,8 +284,9 @@ be a console's and kernel v6 already has a lender set its theme again.
 - **A failed bind frame** (REFUSED) at step 7 ends the borrower with exit code -1, and the lender
   gets the screen by step 9 with `0901xx02`: held, bit 16 set, the borrower gone. This cannot
   happen with a correct kernel, since the bind frame is fixed and valid.
-- **A borrower killed during the hold** after step 3 is ended as a held task. HOLD finishes the
-  steps, and the lender gets `0900xx02`.
+- **A borrower killed during the hold** after step 3 is ended as a held task. Its end does not
+  return the screen: nobody owns, `GraphicsAcquire` returns -6, HOLD finishes the steps, makes the
+  lender the owner with the epoch raised once, and the lender gets `0900xx02`.
 - **A lender that ends during the hold** leaves HOLD to end the borrower once step 8 is done, as in
   kernel v6. The screen then goes to nobody, as at an owner's end with no lender.
 
@@ -333,8 +342,9 @@ words are a write, not a save: the borrower's palettes are lost either way.
 | -6 | Kernel v6's cases |
 
 **A failure after step 1** (-4 for a kill, -5 for a refusal) restores the caller's seven
-registers, zeroes the working set, raises the epoch once and leaves the caller the owner, so the
-caller's library reports `LOST` and the caller redraws. After -5 the borrower stays held and may
+registers, zeroes the working set, writes GFX_CONTROL `3` (STOP | ONCE, as after every handover),
+raises the epoch once and leaves the caller the owner, so the caller's library reports `LOST` and
+the caller redraws; a LIBGFX caller rebinds. After -5 the borrower stays held and may
 be resumed again or killed.
 
 ## Work in flight
@@ -467,10 +477,10 @@ Stage 8 rulings are those of [the Stage 8 plan](../../docs/superpowers/plans/202
   draft treats those sentences as void under the owner's no-save decision of the same day. Does
   the owner agree?
 - **Q2** (answered (a) by the owner 2026-12-12: the compatibility driver rebinds itself, as
-  [the callers](#the-callers) state). The GUI stays on LIBGFX (scope cut, 2026-12-12). After a hold or a return it finds its
-  working set zero and its ONCE clear. Whether the Stage 7 compatibility driver rebinds itself
-  then (K12's frame-descriptor word 5) or the GUI must reopen is the V1 stream's; Task 15's
-  `hold_resume_v2` depends on the answer.
+  [the callers](#the-callers) state). The GUI stays on LIBGFX (scope cut, 2026-12-12). After a
+  hold or a return it finds its working set zero, frame-descriptor word 5 zero, and GFX_CONTROL
+  `3`, ONCE set by the bind frame. The Stage 7 compatibility driver rebinds itself then (Task 13
+  of the plan), so the GUI does not reopen.
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

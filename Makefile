@@ -45,7 +45,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-graphics-v2-hosts test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-vcon test-pixels test-scene-lease test-console-switch-v2 test-consoles-mcp test-tools test-tools-text \
+        test-vcon test-pixels test-scene-lease test-console-switch-v2 test-gfx-lend-v2 test-consoles-mcp test-tools test-tools-text \
         test-project-workbench \
         test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libgfx-video test-gfx-demos \
@@ -1319,6 +1319,7 @@ TST_LD_FLAGS_trapguard = --libc build/libc.o --export GuardFault --export GuardF
 TST_LD_FLAGS_nolibc = --nostdlib
 TST_LD_FLAGS_scenepane = --libc build/libc.o build/libgfx.o
 TST_LD_FLAGS_painter = --libc build/libc.o build/libgfx.o
+TST_LD_FLAGS_gfxlend = --libc build/libc.o build/libgfx.o
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
 # the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
@@ -1366,6 +1367,7 @@ build/tst/%: build/tst-objs/%.o build/libc.o build/cons32-ld
 	build/cons32-ld $(or $(TST_LD_FLAGS_$*),--libc build/libc.o) -o $@ $<
 
 build/tst/scenepane: build/libgfx.o
+build/tst/gfxlend: build/libgfx.o
 build/tst/painter: build/libgfx.o
 
 build/tst/library: build/tst-objs/library.o
@@ -1850,6 +1852,10 @@ test-graphics-claim-v2: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/graphics_claim_v2.sh build/cons32-mcp build/kernel.c32n \
 	    build/system.img
 
+# A LIBGFX lender on a Graphics V2 machine draws again after its borrower returns (kernel v9).
+test-gfx-lend-v2: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/gfx_lend_v2.sh build/cons32-mcp build/kernel.c32n build/system.img
+
 # Text consoles and the graphics console (Ctrl+Alt+F1 to F9 and F12) on the real kernel, from the
 # shell, over a graphics program that keeps running.
 test-console-switch: build/cons32-mcp build/kernel.c32n build/system.img
@@ -2128,7 +2134,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-compiler test-sound test-graphics test-graphics-v2-hosts test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
-      test-console-switch-v2 \
+      test-console-switch-v2 test-gfx-lend-v2 \
       test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \

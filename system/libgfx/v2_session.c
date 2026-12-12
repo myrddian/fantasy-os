@@ -19,12 +19,24 @@ static bool direct(void)
     return gfx_state.route == 0;
 }
 
+static void rebind(void);
+
 /* The session's first commit sets ONCE, every later one keeps it, and only GRAPHICS_RELEASE
- * clears it: by the kernel when the screen is lent or held, or by another owner. */
+ * clears it: by the kernel when the screen is lent or held, or by another owner. Under kernel
+ * ABI v9 the kernel gives a lender its screen back after a hold or a borrower's return with its
+ * own bind frame, which leaves ONCE set and the working set zero (ruling K12), so a frame
+ * descriptor whose word 5 is zero marks a screen handed back: the session rebinds its working set
+ * once and goes on (owner decision Q2 (a), 2026-12-12). */
 bool gfx2_route_current(void)
 {
-    return (*CONS32_GFX2_CONTROL & CONS32_GFX2_ONCE) != 0 &&
-           *CONS32_VIDEO_RASTER == gfx_state.raster && *CONS32_MODE == gfx_state.mode;
+    if ((*CONS32_GFX2_CONTROL & CONS32_GFX2_ONCE) == 0 ||
+        *CONS32_VIDEO_RASTER != gfx_state.raster || *CONS32_MODE != gfx_state.mode) {
+        return false;
+    }
+    if (CONS32_GFX2_SLOT(GFX2_SLOT_FRAME)[5] == 0 && gfx_state.opened) {
+        rebind();
+    }
+    return true;
 }
 
 static Cons32DeviceStatus waiting(void)
@@ -45,24 +57,16 @@ static Cons32DeviceStatus await(uint32_t stamp, uint32_t event)
     return status == CONS32_DEVICE_PENDING ? waiting() : status;
 }
 
-/* The display the session shows and the working set it draws through: RASTER and the
- * presentation controls as the V1 open leaves them, the frame descriptor naming the mode's raster
- * pair, and the two raster surfaces. Earlier sessions' surfaces are withdrawn: the owner's, and
- * the scene's when no lessee holds them, with the five programs of slots 160 to 164 written for
- * the session's scenes. The caller holds interrupts off. */
-static void bind_display(uint32_t mode)
+/* The working set the session draws through: the frame descriptor naming the raster pair, 1024
+ * x 768 when high, and the two raster surfaces. Earlier sessions' surfaces are withdrawn: the
+ * owner's, and the scene's when no lessee holds them, with the five programs of slots 160 to 164
+ * written for the session's scenes. The caller holds interrupts off. */
+static void bind_set(bool high)
 {
-    bool high = mode == CONS32_GFX_BUFFERED_1024 || mode == CONS32_GFX_DIRECT_1024;
     uint32_t surface[CONS32_GFX2_SLOT_WORDS] = {
         0, gfx_state.width | gfx_state.height << 16, gfx_state.width,
         GFX2_SURFACE_WORD3(GFX2_FORMAT_8BPP, GFX2_ROLE_RASTER_BACK)};
     uint32_t last = SceneLessee() == 0 ? GFX2_SLOT_SPRITES : GFX2_SLOT_SCENE_SURFACES;
-
-    *CONS32_VIDEO_RASTER = gfx_state.raster;
-    *CONS32_MODE = gfx_state.mode;
-    *CONS32_PRESENT_CONTROL = 0;
-    *CONS32_GLYPH_CONTROL = 0;
-    gfx_regions_reset();
 
     gfx2_set_init();
     if (!high) {
@@ -78,6 +82,37 @@ static void bind_display(uint32_t mode)
     if (SceneLessee() == 0) {
         gfx2_programs_write();
     }
+}
+
+/* The display the session shows, RASTER and the presentation controls as the V1 open leaves
+ * them, and its working set. The caller holds interrupts off. */
+static void bind_display(uint32_t mode)
+{
+    *CONS32_VIDEO_RASTER = gfx_state.raster;
+    *CONS32_MODE = gfx_state.mode;
+    *CONS32_PRESENT_CONTROL = 0;
+    *CONS32_GLYPH_CONTROL = 0;
+    gfx_regions_reset();
+    bind_set(mode == CONS32_GFX_BUFFERED_1024 || mode == CONS32_GFX_DIRECT_1024);
+}
+
+/* The working set again, after the kernel handed the screen back with it zero. What the batch,
+ * the staging, the queue, the scenes and the residency held is gone with it; the display
+ * registers, the presentation controls and the glyph plane are the program's to set again. The
+ * bind frame filled both raster pages, so nothing is owed to the other page. */
+static void rebind(void)
+{
+    uint32_t enabled = gfx_irq_save();
+
+    gfx2_batch_reset();
+    gfx2_stage_reset();
+    gfx2_queue_reset();
+    gfx2_scene_reset();
+    gfx2_sync_reset();
+    bind_set(gfx_state.width == 1024u);
+    gfx_state.front = CONS32_GFX2_RASTER_FRONT(*CONS32_GFX2_STATUS);
+    gfx_damage_reset();
+    gfx_irq_restore(enabled);
 }
 
 static void session_opened(void)

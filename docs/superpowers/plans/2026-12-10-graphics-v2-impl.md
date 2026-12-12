@@ -106,6 +106,19 @@ through a per-selection layout table, so one implementation serves both devices.
   per-beat checks reduced to a device lock line. V2 already retires the sequencer's graphics
   endpoints (mmio-v14), so an RTL V2 build can drop the stage and queue ports. Needs a brainstorm
   and an ADR.
+- **(g) The RTL address path: decode on 32 bits, then narrow per block.**
+  (Owner, 2026-12-12; an RTL requirement, before RTL work.) The owner's RTL carries a 24-bit
+  physical address (`RAM_BITS = 24`). Bus memory v9 is a sparse 32-bit map: RAM at `00000000` to
+  `RAM_SIZE − 1`, devices and the graphics block-RAM window at `F0000000–F02FFFFF`, ROM at
+  `FFFE0000–FFFFFFFF`, everything else ERROR. Truncating to 24 bits before decoding aliases the
+  device registers (`F004B000` becomes RAM `04B000`) and the ROM onto RAM, and caps the CPU pool at
+  16 MiB, below MiSTer's SDRAM and any larger V2 configuration. Direction: decode the 32-bit CPU
+  address first, with three cheap top-bit selects (RAM: below `RAM_SIZE`; I/O: top nibble `F` and
+  bits 27:22 zero; ROM: top 15 bits set; otherwise ERROR), then pass each block only its own width
+  (RAM `log2(RAM_SIZE)`, I/O 22 bits, ROM 17 bits). An internal physical bus, if wanted, is
+  `RAM_BITS + 1` wide with the extra bit selecting I/O or ROM. The sequencer keeps its 28-bit
+  device-address arguments (high nibble `F` supplied, mmio-v12) separate from a `RAM_BITS` RAM
+  pointer instead of sharing one 24-bit path. Related to (f).
 
 ---
 

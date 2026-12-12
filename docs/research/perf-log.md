@@ -2976,6 +2976,30 @@ whole list with a move for each logo row costs about 150,000 edges to write plus
 latch: committed every frame it halves the rate (122 frames took 242 blanks). That is why
 COPBLIT2 commits the list once and sways the logo with one region write.
 
+
+## Graphics V1 against V2, end of the V2 library plan (2026-12-12)
+
+Measured at 68ac5b3b on the owner's Mac. Two kinds of number: guest cost (edges and blanks, deterministic) and host emulator speed (wall time, varies run to run).
+
+**Guest: the copper-blitter demo** (`make test-copblit-v2`, from Task 16). The V2 demo keys a pre-expanded logo and draws a wireframe; V1 recomposes a tiled scene. Not the same picture (the V2 wobble is a sway), so this compares the two models' typical cost, not identical work.
+
+| | COPBLIT2 (V2, LIBG2) | V1 copblit (LIBGFX) |
+| --- | --- | --- |
+| 120 frames take | 122 blanks (60 Hz) | 354 blanks (about 20 Hz) |
+| CPU edges per frame | 269,457, waits included | 785,583, before its scene wait |
+| Device frame cost | 129,431 edges | — |
+
+**Guest: LIBG2 submit costs** (release build, edges per `g2_submit`): 20 fills unchanged 66,100, rebuilt 113,362; 223 fills unchanged 622,922, rebuilt 1,152,603; text of 128 glyphs unchanged 23,763, one glyph changed 156,306. LIBGFX V1 stepped edges after the V2 kernel: batch 1607 5735 4740 1766 3557, raster copy 1514 3775 3199 3660 3272 (+2 each from kernel layout, see Task 13).
+
+**Host: emulator speed** (`make test-emulator-performance` and `make bench-emulator-v2`, 32,000,000 edges each):
+
+| Workload | V1 | V2 |
+| --- | --- | --- |
+| Robo-Soccer duel (LIBGFX; on V2 through the compatibility layer) | 90.23 MHz, p99 3.50 ms, bus idle 18.45% | 79.60 MHz, p99 4.22 ms, bus idle 20.18% |
+| 1024 × 768 panel (GFXPANEL) | 93.03 MHz, p99 3.19 ms, bus idle 16.40% | did not publish: GFXPANEL is in `scripts/graphics-v1-only.txt` |
+
+The V2 machine emulates about 12% slower on the host for the same guest workload: the command processor, pixel processors and TRAM model run per frame. On V2 the duel's scene count is not printed (the bench checks only that frames publish). `bench-emulator-v2` exits 2 until the panel workload is moved to V2 or skipped there (V1 stream).
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

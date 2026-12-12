@@ -38,6 +38,12 @@ void g2_shadow_invalidate(void)
     shadow.list_known = 0;
 }
 
+void g2_shadow_reset(void)
+{
+    g2_shadow_invalidate();
+    shadow.surfaces_live = 0;
+}
+
 uint32_t g2_shadow_generation(void)
 {
     return shadow.generation;

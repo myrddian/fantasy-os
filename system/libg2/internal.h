@@ -23,10 +23,12 @@
 #define G2_PRESENT_WORDS 5u
 #define G2_GLYPH_WORDS 3u
 
-/* The kernel's graphics epoch and ownership test (design ruling V6), found with SymLookup at
- * open. A kernel before plan Task 12 has neither (plan ruling N6). */
+/* The kernel ABI v9 exports (design ruling V6), found with SymLookup at open, which refuses a
+ * kernel without them: so a program built with the library still loads on an older kernel. */
 typedef uint32_t (*G2EpochFn)(void);
 typedef int32_t (*G2OwnedFn)(void);
+typedef uint32_t (*G2WaitFn)(uint32_t published);
+typedef int32_t (*G2RestoresFn)(int32_t on);
 /* A probe build's hook on each guarded span's test (system/libg2/probe/hook.c); NULL in LIBG2. */
 typedef Cons32DeviceStatus (*G2ProbeFn)(Cons32DeviceStatus status);
 /* A probe build's call at the start of each slot wait, so a probe can act while g2_submit waits
@@ -55,6 +57,8 @@ typedef struct {
     uint32_t saved[G2_DISPLAY_WORDS];
     G2EpochFn graphics_epoch;
     G2OwnedFn graphics_owned;
+    G2WaitFn graphics_wait;
+    G2RestoresFn graphics_restores;
     G2ProbeFn probe;
     G2ProbeWaitFn probe_wait;
     G2Submit submit;
@@ -74,7 +78,7 @@ extern G2State g2_state;
  * INVALID without a session of the caller's, CONFLICT while another task has the screen, LOST
  * once the epoch has changed, else OK. g2_owned is the first two alone, for the close. Both may
  * be called with interrupts off. A guarded span is g2_guard_begin, the writes when its status is
- * OK, and g2_guard_end. g2_epoch_now is the kernel's epoch, 0 before plan Task 12. */
+ * OK, and g2_guard_end. g2_epoch_now is the kernel's epoch. */
 Cons32DeviceStatus g2_access(void);
 Cons32DeviceStatus g2_owned(void);
 uint32_t g2_guard_begin(Cons32DeviceStatus *status);
@@ -178,6 +182,9 @@ void g2_part_put(G2Part *part, uint32_t n, const Gfx2Transfer *t);
 #define G2_SPAN_WORDS 16u
 Cons32DeviceStatus g2_shadow_write(const G2Part *part, uint32_t *words);
 void g2_shadow_invalidate(void);
+/* g2_shadow_reset is g2_shadow_invalidate after a gfx2_set_init that the kernel's zeroing came
+ * before: no surface slot is live either. */
+void g2_shadow_reset(void);
 uint32_t g2_shadow_generation(void);
 bool g2_shadow_holds(uint32_t n, const Gfx2Transfer *t);
 

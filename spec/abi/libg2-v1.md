@@ -7,7 +7,7 @@ See LICENSE for the terms governing use, modification, and redistribution.
 
 # LIBG2 guest ABI, version 1
 
-**Status:** Draft, 2026-12-12. The contract of the V2 graphics library of
+**Status:** Implemented, 2026-12-12 (plan Task 14). The contract of the V2 graphics library of
 [ADR 0038 §10 and §11](../../docs/adr/0038-graphics-v2-contract.md), taken from the API
 sections of [its design](../../docs/superpowers/specs/2026-12-11-v2-library-design.md), which holds the rulings V1 to V16 that the text
 names. The [implementation plan](../../docs/superpowers/plans/2026-12-11-graphics-v2-library.md)
@@ -38,19 +38,15 @@ system image (`build/system-v2.img`) installs them at `/SYS/LIB/LIBG2.O` and
   LIBGFX (design ruling V10), so LIBGFX's object is built exactly as before.
 - Calls return a `Cons32DeviceStatus` and take 32-bit scalars and word-aligned records in RAM.
 
-## Before kernel ABI v9
+## Kernel ABI v9
 
-Until the kernel has `GraphicsEpoch`, `GraphicsOwned`, `GraphicsWait` and `GraphicsRestores`
-(plan Tasks 11 and 12), the library works as plan rulings N5 and N6 say:
-
-- `g2_open` finds `GraphicsEpoch` and `GraphicsOwned` with `SymLookup`. Without them the epoch
-  is 0 and never changes, so no call returns `CONS32_DEVICE_LOST`, and the session has lost the
-  screen when ONCE is clear (STOP set, while a [raw list](#raw-list-mode) runs freely) or RASTER or MODE is not the session's (the frame builder's ruling
-  F11): calls then return `CONS32_DEVICE_CONFLICT`.
-- `g2_open` does not call `GraphicsRestores`. It returns BUSY once the program's library has
-  taken the claim, also after `g2_close`, since the claim is the task's until it ends; a task
-  that holds the claim through LIBGFX is not seen.
-- A frame wait is `WaitFrame`.
+The library requires the four exports of [kernel ABI v9](kernel-v9.md#exports), which `g2_open`
+finds with `SymLookup`, so a program built with the library still loads on an older kernel:
+there `g2_open` returns `CONS32_DEVICE_FAULT_UNAVAILABLE`. Ownership is `GraphicsOwned`, the epoch
+`GraphicsEpoch`, the open calls `GraphicsRestores(1)` after its claim so the hold key holds the
+program rather than ending it, and a frame wait reads FRAME_PUBLISHED and then the frame state and
+sleeps in `GraphicsWait` while a frame is in flight, else for a vertical blank. Plan rulings N5 and
+N6, the interim rules before these exports, ended with plan Task 14.
 
 ## Records
 
@@ -743,9 +739,6 @@ device does, at COMMIT.
   its own frame is unpublished or, if it ran freely, until the newest has started (it stays in
   force until then). These are the slots whose surfaces the device's
   upload locks take ([upload ruling U2](../devices/mmio-v14-upload.md#rulings)).
-- **Before kernel ABI v9** ([plan ruling N6](#before-kernel-abi-v9)), ownership is read from
-  GFX_CONTROL. A free-running list has ONCE clear, so while one runs the session's mark is STOP
-  clear instead: the kernel's GRAPHICS_RELEASE sets STOP.
 
 ## Holds and the epoch
 

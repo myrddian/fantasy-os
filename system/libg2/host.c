@@ -32,16 +32,25 @@ void gfx_irq_restore(uint32_t enabled)
     }
 }
 
-/* How the library waits (design ruling V15, plan ruling N5). A copy window or a busy upload
- * window is a yield, never a vertical blank, so a span with STOP set never sleeps past the blank.
- * A frame wait is WaitFrame until the kernel has GraphicsWait (plan Task 14). */
+/* How the library waits (design ruling V15). A copy window or a busy upload window is a yield,
+ * never a vertical blank, so a span with STOP set never sleeps past the blank. A frame wait reads
+ * FRAME_PUBLISHED first and then the frame state: with a frame in flight it sleeps in
+ * GraphicsWait until a publication or an epoch change, else a vertical blank (kernel v9
+ * §GraphicsWait, the caller's order). */
 void gfx_wait(uint32_t wait)
 {
-    if (wait == CONS32_GFX_WAIT_FRAME) {
-        WaitFrame();
+    if (wait != CONS32_GFX_WAIT_FRAME) {
+        TaskYield();
         return;
     }
-    TaskYield();
+    uint32_t published = *CONS32_GFX2_FRAME_PUBLISHED;
+    uint32_t state = CONS32_GFX2_FRAME_STATE(*CONS32_GFX2_STATUS);
+
+    if (state == CONS32_GFX2_FRAME_RUNNING || state == CONS32_GFX2_FRAME_COMPLETE) {
+        g2_state.graphics_wait(published);
+    } else {
+        WaitFrame();
+    }
 }
 
 /* A timeout in milliseconds as vertical blanks, rounded up. */

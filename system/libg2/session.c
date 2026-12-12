@@ -76,8 +76,8 @@ static void session_end(void)
     uint32_t enabled;
     Cons32DeviceStatus status;
 
-    /* The regions go first: without GraphicsOwned, the release below ends ownership (N6). A
-     * lent session fails these spans and the next one alike. */
+    /* The regions go first, then the release. A lent session fails these spans and the next one
+     * alike. */
     (void)regions_reset(true);
     enabled = g2_guard_owned(&status);
     if (status == CONS32_DEVICE_OK) {
@@ -160,6 +160,17 @@ static void session_begin(uint32_t mode, uint32_t flags)
     g2_font_reset();
 }
 
+/* Kernel ABI v9's four exports, required since plan Task 14 (ruling N6 ended). */
+static bool exports_found(void)
+{
+    g2_state.graphics_epoch = (G2EpochFn)SymLookup("GraphicsEpoch");
+    g2_state.graphics_owned = (G2OwnedFn)SymLookup("GraphicsOwned");
+    g2_state.graphics_wait = (G2WaitFn)SymLookup("GraphicsWait");
+    g2_state.graphics_restores = (G2RestoresFn)SymLookup("GraphicsRestores");
+    return g2_state.graphics_epoch != NULL && g2_state.graphics_owned != NULL &&
+           g2_state.graphics_wait != NULL && g2_state.graphics_restores != NULL;
+}
+
 /* SYSTEM_FEATURES first: on a V1 machine nothing else is read or written. The display flags
  * select MODE in the 640 mode only, as LIBGFX v1's do. */
 Cons32DeviceStatus g2_open(uint32_t mode, uint32_t flags)
@@ -174,15 +185,17 @@ Cons32DeviceStatus g2_open(uint32_t mode, uint32_t flags)
     if (__builtin_rdctx(7) == 0 || g2_state.claimed) {
         return CONS32_DEVICE_BUSY;
     }
-    g2_state.graphics_epoch = (G2EpochFn)SymLookup("GraphicsEpoch");
-    g2_state.graphics_owned = (G2OwnedFn)SymLookup("GraphicsOwned");
-    if (g2_state.graphics_owned != NULL && g2_state.graphics_owned() == 1) {
+    if (!exports_found()) {
+        return CONS32_DEVICE_FAULT_UNAVAILABLE;
+    }
+    if (g2_state.graphics_owned() == 1) {
         return CONS32_DEVICE_BUSY;
     }
     Cons32DeviceStatus status = GraphicsAcquire();
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    (void)g2_state.graphics_restores(1); /* the session handles LOST: a hold keeps it (D3) */
     session_begin(mode, flags);
     status = bind();
     if (status != CONS32_DEVICE_OK) {

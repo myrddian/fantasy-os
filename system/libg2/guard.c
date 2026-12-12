@@ -10,29 +10,16 @@
  * while its screen is lent, so every device write of the library is made with interrupts off
  * after a test that the session still holds the device. No borrow can land inside the span. */
 
-/* Whether the screen is the session's. With the kernel's GraphicsOwned that is its answer.
- * Without it (plan ruling N6) the display is lost as the frame builder's ruling F11 has it: a
- * GRAPHICS_RELEASE clears ONCE, or another owner changed RASTER or MODE. ONCE is clear until the
- * open's bind frame is committed, so the open counts on its own claim until then. A raw list
- * that runs freely has ONCE clear too; then the release's STOP is the mark. */
+/* Whether the screen is the session's: the kernel's GraphicsOwned (kernel ABI v9), which the
+ * open requires, so plan ruling N6's interim test of ONCE, RASTER and MODE is gone. */
 static bool owned_now(void)
 {
-    if (g2_state.graphics_owned != NULL) {
-        return g2_state.graphics_owned() == 1;
-    }
-    if (g2_state.opening) {
-        return true;
-    }
-    uint32_t control = *CONS32_GFX2_CONTROL;
-    bool marked = g2_state.free_running ? (control & CONS32_GFX2_STOP) == 0
-                                        : (control & CONS32_GFX2_ONCE) != 0;
-    return marked && *CONS32_VIDEO_RASTER == g2_state.raster &&
-           *CONS32_MODE == g2_state.display_mode;
+    return g2_state.graphics_owned() == 1;
 }
 
 uint32_t g2_epoch_now(void)
 {
-    return g2_state.graphics_epoch != NULL ? g2_state.graphics_epoch() : 0u;
+    return g2_state.graphics_epoch();
 }
 
 /* A call's task cannot change during the call, so g2_submit tests it once (`task_known`). */

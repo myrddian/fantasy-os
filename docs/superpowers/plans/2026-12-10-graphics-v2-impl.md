@@ -91,6 +91,21 @@ through a per-selection layout table, so one implementation serves both devices.
   adds commands. Options: one sprite program for both kinds, since `DRAWD` gives a plain sprite
   the identity matrix, at the affine fetch charge; or a larger share of the command cap for the
   scene part when no owner batch shares the frame. Both need an equivalence and a cost study.
+- **(f) Sequencer and DMA redesign: generic channels, event lines, validation at bind time.**
+  (Owner, 2026-12-12; after V2 and before RTL work.) The sequencer contract (mmio-v12) specifies device
+  policy as architecture: WAIT modes compare 32-bit counters (clocks, samples, frames, sound
+  phase); the PCM STREAM fixes FIFO priority classes (64/128), priming, sealed clips and one read
+  in flight; descriptors are revalidated per beat; the graphics stage protocol and Blitter queue
+  guard live in the sequencer. The owner's RTL `cons32_single_sequencer` costs over 1,500 ALMs
+  where a Copper plus DMA needs about 140–300. Direction: a lean list core (MOVE, WAIT, COPY,
+  LOOP/JUMP, END); one generic DMA channel (source, wrap mask, count, pace, request/acknowledge)
+  serving PCM rings, uploads and stage copies; WAIT selecting one of N device-owned event lines;
+  three generic signals per channel (watermark crossed, done/drained, fault with reason);
+  guarantees stated as deadlines (a producer N words ahead never starves) with FIFO depth and
+  arbitration pinned per machine configuration for exact replay; range validation once at bind,
+  per-beat checks reduced to a device lock line. V2 already retires the sequencer's graphics
+  endpoints (mmio-v14), so an RTL V2 build can drop the stage and queue ports. Needs a brainstorm
+  and an ADR.
 
 ---
 

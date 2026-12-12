@@ -4,23 +4,21 @@
 # Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
 # See LICENSE for the terms governing use, modification, and redistribution.
 
-# Usage: graphics-v2-system.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-V2-IMG EPOCH
+# Usage: graphics-v2-system.sh MCP KERNEL.c32n DISK-TOOL SYSTEM-V2-IMG
 # The system on a Graphics V2 machine with the oracle sizes (V2 library plan Task 15, the owner's
 # scope cut of 2026-12-12: the GUI stays on LIBGFX and runs through the Stage 7 compatibility
 # layer). SYSTEM-V2-IMG boots /BIN/GUI with THEME=FRIENDLY. consoles_v2: console 1 logs the
 # theme and the rescue SHELL on console 2 lists /HOME/USER. gui_v2: the GUI's frame bar is
 # drawn, MAIN's text pane runs /BIN/SHELL and shows a command's output, and the presents publish
-# (FRAME_PUBLISHED advances). hold_resume_v2: EPOCH (tests/integration/kernel/libg2/epoch.c),
-# run from MAIN's shell as the drawer that Task 16's demo will replace, borrows the GUI's screen;
-# the hold key holds it, the GUI redraws, and the drawer's rectangles come back after LOST and
-# g2_restore once the GUI's lender resumes it.
+# (FRAME_PUBLISHED advances). hold_resume_v2: COPBLIT2, the demo on LIBG2, run from the GUI's
+# command line, borrows the GUI's screen; the hold key holds it, the GUI redraws, and the demo's
+# picture comes back after LOST and g2_restore once the GUI resumes it.
 set -eu
 
 mcp=$1
 kernel=$2
 disk_tool=$3
 system_img=$4
-epoch=$5
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -38,7 +36,6 @@ gui_tests=$(dirname "$0")/gui
 
 gui_img=$scratch/base.img
 cp "$system_img" "$gui_img"
-"$disk_tool" "$gui_img" put "$epoch" /BIN/TST/G2EPOCH
 gui_disk friendly FRIENDLY
 gui_disk scene FRIENDLY
 gui_disk hold FRIENDLY
@@ -89,15 +86,17 @@ result "$scene_tasks" | jq -e '[.tasks[] | select(.name | test("SCENEPANE"))] ==
     fail "gui_v2: SCENEPANE runs: $(result "$scene_tasks" | jq -c .tasks)"
 echo "graphics v2 system: the scene pane is not available, and nothing is leased"
 
-# hold_resume_v2: the drawer borrows the GUI's screen (task 6: GUI 2, rescue SHELL 3, MAIN's SHELL
-# 4, HOLD 5), the hold key brings the GUI back, k keeps it, resume 6 gives it the screen, and its
-# rectangles are drawn again after LOST and g2_restore.
-rects() {
-    first_rect=$((calls + 1))
-    for r in 0 1 2 3 4 5 6 7; do
-        x=$((48 + 70 * r))
-        y=$((38 + 50 * (r % 4)))
-        call frame_read "{\"x\":$x,\"y\":$y,\"w\":4,\"h\":1,\"layer\":\"raster\"}"
+# hold_resume_v2: COPBLIT2, the copper-blitter demo on LIBG2 (Task 16), borrows the GUI's screen
+# (task 6: GUI 2, rescue SHELL 3, MAIN's SHELL 4, HOLD 5); the hold key brings the GUI back, k
+# keeps it, and resume 6 gives it the screen: its next submit is LOST, it restores and sends its
+# content again, and its stage shows once more (sky 01, a spark 03, the stage line 02 and the
+# shadow 04 at fixed places).
+points() {
+    first_point=$((calls + 1))
+    for at in "0 0" "23 27" "0 152" "320 429"; do
+        # shellcheck disable=SC2086
+        set -- $at
+        call frame_read "{\"x\":$1,\"y\":$2,\"w\":1,\"h\":1,\"layer\":\"raster\"}"
     done
 }
 console_key() {
@@ -110,36 +109,32 @@ console_key() {
     clocks 5000000
 }
 samples() {
-    jq -r -s --argjson from "$1" 'map(select(.id >= 2000 + $from and .id < 2008 + $from)) |
+    jq -r -s --argjson from "$1" 'map(select(.id >= 2000 + $from and .id < 2004 + $from)) |
         sort_by(.id) | map(.result.structuredContent.rows | join("")) | join(" ")' "$out"
 }
-RECTS="21212121 22222222 23232323 24242424 25252525 26262626 27272727 28282828"
+STAGE="01 03 02 04"
 start hold
-cmdline "/BIN/TST/G2EPOCH drawer"
+cmdline "/DEMO/COPBLIT2"
 clocks 60000000
-rects
-lent=$first_rect
+points
+lent=$first_point
 console_key 69
 clocks 60000000
-rects
-back=$first_rect
+points
+back=$first_point
 send 1 "$(chars k)"
 clocks "$STEP_CLOCKS"
 cmdline "resume 6"
 clocks 60000000
-rects
-resumed=$first_rect
+points
+resumed=$first_point
 call console_cells '{"id":1}'
 log=$calls
-call console_cells '{"id":4}'
-pane=$calls
 finish "$scratch/hold.img"
-has_line "$pane" 'LIBG2 drawer lost, restore 0'
-[ "$(samples "$lent")" = "$RECTS" ] ||
-    fail "hold_resume_v2: the drawer's rectangles when lent: $(samples "$lent")"
-[ "$(samples "$back")" != "$RECTS" ] || fail "hold_resume_v2: the hold key did not bring the GUI back"
-[ "$(samples "$resumed")" = "$RECTS" ] ||
-    fail "hold_resume_v2: after resume 6: $(samples "$resumed")"
+[ "$(samples "$lent")" = "$STAGE" ] || fail "hold_resume_v2: COPBLIT2's stage when lent: $(samples "$lent")"
+[ "$(samples "$back")" != "$STAGE" ] || fail "hold_resume_v2: the hold key did not bring the GUI back"
+[ "$(samples "$resumed")" = "$STAGE" ] ||
+    fail "hold_resume_v2: COPBLIT2's stage after resume 6: $(samples "$resumed")"
 result "$log" | jq -e '.lines | map(select(test("^GUI (lent|held|resume) "))) ==
     ["GUI lent 6", "GUI held 6", "GUI resume 6", "GUI lent 6"]' >/dev/null ||
     fail "hold_resume_v2: the GUI's log: $(result "$log" | jq -c .lines)"

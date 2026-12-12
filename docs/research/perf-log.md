@@ -2947,6 +2947,35 @@ batch `1605 5733 4738 1764 3555` became `1607 5735 4740 1766 3557`, and raster c
 layout: each V1 call makes one `TaskId` kernel call, and the kernel's code moved. LIBGFX's V1
 driver is unchanged, so this is the new baseline for the plan's V1-unchanged constraint.
 
+## Graphics V2 library Task 16: COPBLIT2 on LIBG2 against the V1 copblit
+
+`make test-copblit-v2`, oracle sizes, 640 × 480. COPBLIT2 (`system/graphics/v2`) keeps the V1
+demo's stage, logo, display Copper list and rotating octahedron. The logo is a bitmap asset that
+the draw list keys in each frame, and its wobble is region 1's scroll set once a frame. The
+octahedron is drawn as its 12 edges, not V1's filled faces, because a changed draw command costs
+about 8,000 CPU edges. COPBLIT1 is the V1 demo's own frame code (`demo.c` with logo.c, copper.c
+and vector.c) on a V1 machine.
+
+| Figure | COPBLIT2 (V2) | COPBLIT1 (V1) |
+| --- | ---: | ---: |
+| 120 frames took | 122 vertical blanks (60 Hz) | 354 vertical blanks (about 20 Hz) |
+| Edges a frame, its waits included | 269,457 (submit 251,024, region 1,618) | 785,583 (before its scene wait) |
+| Frame cost (device edges) | 129,431 | — (Blitter bands, no command list) |
+
+COPBLIT2's submit, on an idle device, for its 25-command frame list:
+
+| List | Edges |
+| --- | ---: |
+| After the object moved (12 lines changed) | 117,693 |
+| Unchanged | 103,279 |
+| Rebuilt (`CONS32_G2_REBUILD`) | 162,689 |
+
+An unchanged submit still walks and measures all 25 commands; the shadow of incremental writes
+saves about 60,000 edges of bank writes against a rebuild. A display Copper commit of the demo's
+whole list with a move for each logo row costs about 150,000 edges to write plus a wait for its
+latch: committed every frame it halves the rate (122 frames took 242 blanks). That is why
+COPBLIT2 commits the list once and sways the logo with one region write.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

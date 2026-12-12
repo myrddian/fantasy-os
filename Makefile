@@ -45,7 +45,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-graphics-v2-hosts test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-vcon test-pixels test-scene-lease test-console-switch-v2 test-gfx-lend-v2 test-libg2-lend test-libg2-lend-all test-system-v2 test-consoles-mcp test-tools test-tools-text \
+        test-vcon test-pixels test-scene-lease test-console-switch-v2 test-gfx-lend-v2 test-libg2-lend test-libg2-lend-all test-system-v2 test-copblit-v2 test-consoles-mcp test-tools test-tools-text \
         test-project-workbench \
         test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libgfx-video test-gfx-demos \
@@ -763,10 +763,12 @@ build/libg2-both: tests/integration/kernel/libg2/both.c build/libgfx.o build/lib
 
 # The V2 system image (plan ruling N11): the V1 image with LIBG2.O, and its debug build
 # LIBG2D.O, beside LIBGFX.O.
-build/system-v2.img: build/system.img build/libg2.o build/libg2-debug.o build/cons32-disk
+build/system-v2.img: build/system.img build/libg2.o build/libg2-debug.o build/programs/COPBLIT2 \
+                     build/cons32-disk
 	cp build/system.img $@.tmp
 	build/cons32-disk $@.tmp put build/libg2.o /SYS/LIB/LIBG2.O
 	build/cons32-disk $@.tmp put build/libg2-debug.o /SYS/LIB/LIBG2D.O
+	build/cons32-disk $@.tmp put build/programs/COPBLIT2 /DEMO/COPBLIT2
 	mv $@.tmp $@
 
 test-libg2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img build/libg2-session \
@@ -791,12 +793,29 @@ build/libg2-epoch.o: $(LIBG2_EPOCH_SOURCES) tests/integration/kernel/libg2/probe
 build/libg2-epoch: build/libg2-epoch.o build/libg2-core.o build/libc.o build/cons32-ld
 	build/cons32-ld --libc build/libc.o -o $@ build/libg2-epoch.o build/libg2-core.o
 
+# COPBLIT1: the V1 demo's frame code, measured against COPBLIT2 by copblit_v2.sh.
+COPBLIT1_SOURCES = tests/integration/kernel/libg2/demo.c system/graphics/logo.c system/graphics/copper.c \
+                   system/graphics/vector.c system/graphics/logo_art.c system/graphics/mesh.c \
+                   system/graphics/display_moves.c
+
+build/copblit1.o: $(COPBLIT1_SOURCES) $(wildcard system/graphics/*.h) $(KERNEL_HEADERS) \
+                  build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(COPBLIT1_SOURCES)
+
+build/copblit1: build/copblit1.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
+
+# COPBLIT2 on a V2 machine: 120 frames at 60 Hz, a golden last frame, and the measurements.
+test-copblit-v2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img \
+                 build/system-v2.img build/copblit1
+	sh tests/integration/kernel/copblit_v2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system.img build/system-v2.img build/copblit1
+
 # The system on a Graphics V2 machine: consoles, the GUI on LIBGFX's V2 driver, a scene pane not
 # available, and the GUI lending to a LIBG2 program, holding and resuming it.
-test-system-v2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img \
-                build/libg2-epoch
+test-system-v2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img
 	sh tests/integration/graphics-v2-system.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
-	    build/system-v2.img build/libg2-epoch
+	    build/system-v2.img
 
 # handover_race before every guarded span of the lender's work, 264 handovers in four sessions:
 # about 46 seconds, so it is in make test (plan ruling N12).
@@ -1436,7 +1455,7 @@ build/system-objs/SYNTH.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/con
 	mkdir -p $(@D)
 	build/cons32cc -I kernel/include -o $@ $<
 
-build/system-objs/COPBLIT.o: $(COPBLIT_SOURCES) system/graphics/copblit.h $(KERNEL_HEADERS) \
+build/system-objs/COPBLIT.o: $(COPBLIT_SOURCES) $(wildcard system/graphics/*.h) $(KERNEL_HEADERS) \
                              build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
 	build/cons32cc --compile-all -c -I kernel/include -o $@ $(COPBLIT_SOURCES)
@@ -1510,6 +1529,20 @@ $(SOUND_PROGRAMS): build/libsnd.o
 build/programs/COPBLIT: build/system-objs/COPBLIT.o build/libgfx.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
 	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
+
+# COPBLIT2, the copper-blitter demo on LIBG2 (V2 library plan Task 16), with the logo, mesh and
+# display Copper list it shares with the V1 demo. It goes into system-v2.img only.
+COPBLIT2_SOURCES = $(wildcard system/graphics/v2/*.c) system/graphics/logo_art.c \
+                   system/graphics/mesh.c system/graphics/display_moves.c
+
+build/system-objs/COPBLIT2.o: $(COPBLIT2_SOURCES) $(wildcard system/graphics/*.h system/graphics/v2/*.h) \
+                              $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --compile-all -c -I kernel/include -o $@ $(COPBLIT2_SOURCES)
+
+build/programs/COPBLIT2: build/system-objs/COPBLIT2.o build/libg2.o build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libg2.o
 
 build/system-objs/GFXDESK.o: $(GRAPHICS_GUEST_SOURCES) examples/graphics/demo.h $(KERNEL_HEADERS) \
                              $(COMPILER_RUNTIME) build/cons32cc
@@ -2166,6 +2199,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
       test-console-switch-v2 test-gfx-lend-v2 test-libg2-lend test-libg2-lend-all test-system-v2 \
+      test-copblit-v2 \
       test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \

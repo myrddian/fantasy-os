@@ -158,9 +158,15 @@ static bool hold_finish(GraphicsHold *h, bool fits)
 static void hold_v2(GraphicsHold *h)
 {
     gfx_device_wait_drained();
+    kernel_bind_step(4);
     kernel_lock();
     bool keep = graphics_restores(h->borrower) || h->abandoned; /* a dead one's flag is gone */
+    if (!keep) {
+        h->begun = false; /* its end, even before hold_finish's kill, is a plain return */
+        h->no_space = true;
+    }
     kernel_unlock();
+    kernel_bind_step(3);
     if (keep) {
         gfx_device_settle_on();
         gfx_device_zero_set();

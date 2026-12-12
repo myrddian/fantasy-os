@@ -103,9 +103,11 @@ void lend_hold_abandoned(uint32_t borrower_id);
 
 /* graphics_bind.c: the bind frame of kernel v9; false when the device refuses it. */
 bool kernel_bind_frame(uint32_t raster_mode);
-/* A test kernel's look at the bind frame's steps (0 before the commit, 1 with it pending, 2 after
- * the publication), called without the lock. NULL outside the tests. */
+/* A test kernel's look at the steps of a V2 hold and of the bind frame, called without the lock:
+ * 0 before the bind commit, 1 with it pending, 2 after the publication, 3 after a hold has read
+ * the borrower's restores flag, 4 before it reads it. NULL outside the tests. */
 extern void (*kernel_bind_hook)(uint32_t step);
+void kernel_bind_step(uint32_t step);
 
 /* graphics_hold.c */
 bool graphics_hold_key(void);

@@ -13,15 +13,19 @@
 
 /* A borrower killed during a V2 hold or resume (spec/abi/kernel-v9.md §The hold, §GraphicsResume):
  * the bind frame's hook kills it before the commit, with the commit pending, or after the
- * publication. A hold then ends with the lender owning its display and 0900xx02, and nobody is
- * left waiting; a resume returns -4 with the lender's display back, the working set zero, the
- * epoch raised once and GFX_CONTROL 3. Each passes at once on V1. */
+ * publication, and the hold's hook kills it just before and just after HOLD reads its restores
+ * flag. A hold then ends with the lender owning its display and 0900xx02, or 0901xx03 for a
+ * borrower whose flag was found clear, and nobody is left waiting; a resume returns -4 with the
+ * lender's display back, the working set zero, the epoch raised once and GFX_CONTROL 3. Each
+ * passes at once on V1. */
 
 #define EVENT_MS 3000u
-#define NO_STEP 9u
-#define RESUME 3u /* kill during the resume's bind frame, at its pending step */
+#define RESUME 7u /* kill during the resume's bind frame, at its pending step */
+#define KEEP_READ 3u /* after HOLD read the restores flag */
+#define BEFORE_KEEP 4u /* before HOLD reads it */
 
 static volatile int32_t borrower_ready, borrower_id;
+static volatile bool restores;
 static volatile uint32_t kill_step, kill_checks;
 static volatile bool killed;
 
@@ -48,7 +52,7 @@ static void kill_at(uint32_t step)
 
 static void borrower(void)
 {
-    if (GraphicsAcquire() != 0 || GraphicsRestores(1) != 0) {
+    if (GraphicsAcquire() != 0 || (restores && GraphicsRestores(1) != 0)) {
         TaskExit(90);
     }
     *CONS32_VIDEO_RASTER = 0;
@@ -79,7 +83,9 @@ static void lender(void)
                  lend_fx_wait(&borrower_ready, EVENT_MS));
     uint32_t epoch = GraphicsEpoch();
     lend_fx_hold_key();
-    check(1, lend_fx_event(EVENT_MS) == LEND_EVENT(LEND_HELD, borrower_id));
+    uint32_t held = LEND_EVENT(LEND_HELD, borrower_id);
+    uint32_t ended = LEND_EVENT(LEND_RETURNED, borrower_id) | LEND_NO_SPACE;
+    check(1, lend_fx_event(EVENT_MS) == (restores || kill_step != KEEP_READ ? held : ended));
     check_back(2, epoch + 1u);
     if (kill_step == RESUME) {
         kill_step = 1;
@@ -92,9 +98,11 @@ static void lender(void)
     TaskExit(0);
 }
 
-/* One cycle with the kill at step; afterwards another task's claim works, so nothing waits. */
-static bool cycle(uint32_t step)
+/* One cycle with the kill at step, of a borrower that has declared GraphicsRestores(1) or not;
+ * afterwards another task's claim works, so nothing waits. */
+static bool cycle(uint32_t step, bool declared)
 {
+    restores = declared;
     borrower_ready = borrower_id = 0;
     kill_checks = 0;
     killed = false;
@@ -118,7 +126,10 @@ bool test_graphics_hold_v2_killed(void)
     if (!gfx_device_v2) {
         return true;
     }
-    return cycle(0) && cycle(1) && cycle(2);
+    /* A borrower that never declared restores: killed once HOLD has found its flag clear, its end
+     * is a borrower's return (0901xx03); killed before, it is held as if it had (0900xx02). */
+    return cycle(0, true) && cycle(1, true) && cycle(2, true) && cycle(KEEP_READ, false) &&
+           cycle(BEFORE_KEEP, false);
 }
 
 bool test_graphics_resume_v2_killed(void)
@@ -126,7 +137,7 @@ bool test_graphics_resume_v2_killed(void)
     if (!gfx_device_v2) {
         return true;
     }
-    return cycle(RESUME);
+    return cycle(RESUME, true);
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

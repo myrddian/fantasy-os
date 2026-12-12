@@ -35,7 +35,7 @@
 
 void (*kernel_bind_hook)(uint32_t step);
 
-static void hook(uint32_t step)
+void kernel_bind_step(uint32_t step)
 {
     if (kernel_bind_hook != NULL) {
         kernel_bind_hook(step);
@@ -81,13 +81,15 @@ static void write_set(bool high)
 }
 
 /* Whether a commit that was pending has gone without a frame: a GRAPHICS_RELEASE discarded it
- * before it started, so nothing will publish it. */
+ * before it started, so nothing will publish it. GFX_STATUS is read first and FRAME_PUBLISHED
+ * second: a publication between the two reads then shows as a changed FRAME_PUBLISHED, so an
+ * idle device with nothing published can only mean a discard. */
 static bool discarded(uint32_t published)
 {
     uint32_t status = *CONS32_GFX2_STATUS;
+    uint32_t now = *CONS32_GFX2_FRAME_PUBLISHED;
 
-    return *CONS32_GFX2_FRAME_PUBLISHED == published &&
-           CONS32_GFX2_COMMIT_STATE(status) == CONS32_GFX2_COMMIT_NONE &&
+    return now == published && CONS32_GFX2_COMMIT_STATE(status) == CONS32_GFX2_COMMIT_NONE &&
            CONS32_GFX2_FRAME_STATE(status) == CONS32_GFX2_FRAME_IDLE;
 }
 
@@ -107,7 +109,7 @@ static bool run_once(void)
         return false;
     }
     uint32_t published = *CONS32_GFX2_FRAME_PUBLISHED;
-    hook(1);
+    kernel_bind_step(1);
     *CONS32_GFX2_CONTROL = CONS32_GFX2_ONCE;
     for (uint32_t blanks = 0; *CONS32_GFX2_FRAME_PUBLISHED == published; blanks++) {
         if (blanks == PUBLISH_BLANKS || discarded(published)) {
@@ -115,7 +117,7 @@ static bool run_once(void)
         }
         WaitFrame();
     }
-    hook(2);
+    kernel_bind_step(2);
     return true;
 }
 
@@ -125,7 +127,7 @@ bool kernel_bind_frame(uint32_t raster_mode)
 {
     gfx_device_zero_set();
     write_set((raster_mode & 1u) != 0);
-    hook(0);
+    kernel_bind_step(0);
     bool bound = run_once();
     gfx_device_zero_set();
     return bound;

@@ -286,7 +286,10 @@ be a console's and kernel v6 already has a lender set its theme again.
   happen with a correct kernel, since the bind frame is fixed and valid.
 - **A borrower killed during the hold** after step 3 is ended as a held task. Its end does not
   return the screen: nobody owns, `GraphicsAcquire` returns -6, HOLD finishes the steps, makes the
-  lender the owner with the epoch raised once, and the lender gets `0900xx02`.
+  lender the owner with the epoch raised once, and the lender gets `0900xx02`. A borrower that is
+  killed before HOLD reads its `GraphicsRestores` flag at step 2 is held as if the flag were set,
+  since its end clears the flag. Once step 2 has found the flag clear, the borrower's end is a
+  borrower's return, with `0901xx03`, whenever it comes.
 - **A lender that ends during the hold** leaves HOLD to end the borrower once step 8 is done, as in
   kernel v6. The screen then goes to nobody, as at an owner's end with no lender.
 
@@ -419,11 +422,11 @@ the Stage 7 compatibility driver, and moves one demo to `LIBG2`. So on a V2 mach
   rebinds itself after an epoch change (owner's answer (a) to question Q2, 2026-12-12): when it
   finds frame-descriptor word 5 zero (K12) it runs `gfx2_set_init` again, rewrites its programs and
   drops the open batch, so the GUI keeps working after a hold or a return without reopening. That
-  is a later kernel and compatibility task of the V2 library plan (Task 12 or 14), not Task 10.
+  was built in Task 13 of the V2 library plan.
 
-The interim ownership rule of [LIBG2 v1](libg2-v1.md#before-kernel-abi-v9) (plan ruling N6: a
-session has lost the screen when ONCE is clear or RASTER or MODE is not its own) ends when the
-library uses these exports. Its lasting cost, that one GRAPHICS_RELEASE by another party leaves a
+The interim ownership rule of LIBG2 v1 before these exports (plan ruling N6: a session had lost
+the screen when ONCE was clear or RASTER or MODE was not its own) ended when the library came to
+use them ([LIBG2 v1](libg2-v1.md#kernel-abi-v9), plan Task 14). Its lasting cost, that one GRAPHICS_RELEASE by another party leaves a
 session in CONFLICT for the rest of its life and its `g2_close` writing nothing (Task 2 review,
 minor 2), goes with it.
 

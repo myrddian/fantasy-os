@@ -8,6 +8,7 @@
 #define CONS32_SNAPSHOT_H
 
 #include "cpu_state.h"
+#include "snapshot_list.h"
 
 /* Word indices of CPU block v5 in spec/abi/packed-native-v6.md. */
 enum snapshot_word {
@@ -73,6 +74,19 @@ enum snapshot_word {
     SW_CONTROL = SW_DISPATCH + CONS32_DISPATCH_WORDS,
     SW_END = SW_CONTROL + CONS32_CONTROL_WORDS
 };
+
+/* CPU block v8 of spec/snapshots/format-v19.md appends eight words to the list suffix. */
+enum {
+    SW_V8 = SW_END + SNAPSHOT_LIST_WORDS,
+    SW_BUS_CONTRACT = SW_V8,
+    SW_REFRESH_AGE,
+    SW_V8_END = SW_V8 + 8
+};
+
+/* Both take the whole block (snapshot_contract.c). The load runs after the list suffix is
+ * loaded, checks the eight words and sets the contract, the age and the list selection. */
+void snapshot_contract_save(const Cpu *cpu, uint64_t *words);
+bool snapshot_contract_load(Cpu *cpu, const uint64_t *words);
 
 /* Semantic checks on a candidate CPU assembled from the words. True when the edge procedure could
  * have produced it. */

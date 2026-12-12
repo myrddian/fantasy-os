@@ -8,6 +8,7 @@
 #define CONS32_GFX_H
 
 #include <cons32_device.h>
+#include <cons32_gfx_values.h>
 
 #define CONS32_GFX_DEFAULT 0u
 #define CONS32_GFX_BUFFERED_1024 1u
@@ -286,6 +287,49 @@ Cons32DeviceStatus gfx_text_begin(int32_t x, int32_t y, uint32_t length, uint32_
 Cons32DeviceStatus gfx_progress(Cons32GfxProgress *progress);
 Cons32DeviceStatus gfx_step(const uint8_t *slice, uint32_t length, uint32_t *result);
 Cons32DeviceStatus gfx_cancel(void);
+
+
+/* LIBGFX v3 (spec/abi/libgfx-v3.md): the bound driver, the frame calls and, under the V2
+ * driver only, assets and raw lists. */
+#define CONS32_GFX_DRIVER_V1 1u
+#define CONS32_GFX_DRIVER_V2 2u
+#define CONS32_GFX_FLIP 1u
+#define CONS32_GFX_FRAME_STARTED 1u
+#define CONS32_GFX_FRAME_PUBLISHED 2u
+#define CONS32_GFX_LIST_REPEAT 1u
+#define CONS32_GFX_LIST_FLIP_RASTER 2u
+#define CONS32_GFX_LIST_FLIP_SCENE 4u
+
+/* The driver and the memory sizes in bytes, with the asset heap's free bytes. */
+typedef struct {
+    uint32_t driver, tram_input, tram_map, tram_output, vram, asset_free, reserved[2];
+} Cons32GfxCaps;
+
+/* The frame state (0 idle, 1 running, 2 complete), the last fences issued, started and
+ * published, the frame's cost and remaining edges, the deferred flag and the last scene's
+ * sprite and streaming results. */
+typedef struct {
+    uint32_t state, issued, started, published, cost, remaining, deferred, sprites_drawn,
+        sprites_dropped, samples, streamed, reserved;
+} Cons32GfxFrame;
+
+Cons32DeviceStatus gfx_caps(Cons32GfxCaps *out);
+Cons32DeviceStatus gfx_flush(uint32_t flags, uint32_t *fence);
+Cons32DeviceStatus gfx_frame_wait(uint32_t fence, uint32_t event, uint32_t timeout_ms);
+Cons32DeviceStatus gfx_frame_status(Cons32GfxFrame *out);
+
+Cons32DeviceStatus gfx_asset_alloc(uint32_t bytes, uint32_t *asset);
+Cons32DeviceStatus gfx_asset_free(uint32_t asset);
+Cons32DeviceStatus gfx_asset_address(uint32_t asset, uint32_t *vram);
+Cons32DeviceStatus gfx_asset_upload(uint32_t asset, uint32_t offset, const uint8_t *bytes,
+                                    uint32_t length, uint32_t *done);
+Cons32DeviceStatus gfx_list_begin(void);
+Cons32DeviceStatus gfx_list_words(uint32_t first, const uint32_t *words, uint32_t count);
+Cons32DeviceStatus gfx_list_slot(uint32_t slot, const uint32_t *words);
+Cons32DeviceStatus gfx_list_commit(uint32_t flags, uint32_t *fence);
+Cons32DeviceStatus gfx_list_result(uint32_t *code, uint32_t *index, uint32_t *cost);
+Cons32DeviceStatus gfx_list_stop(void);
+Cons32DeviceStatus gfx_list_end(void);
 
 #endif
 

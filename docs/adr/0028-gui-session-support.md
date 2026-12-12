@@ -406,6 +406,14 @@ A map-to-map word costs about what a word from RAM does, about 12.5 edges. So th
   - A forced repaint reuses the shadow's glyph words unless the ink tables changed (`pane_inks`, bumped by `TextPaneInks`) or the shadow is new. Switching frames therefore converts nothing.
 - **`pixel_pane.HC`** is unchanged: its `gfx_raster_copy` is the cheaper one.
 
+## Amendment 3 (2026-12-12): no save list on a V2 machine
+
+On a Graphics V2 machine the kernel saves no graphics memory at a hold (ADR 0038 §11, owner
+2026-12-11): it keeps the borrower's seven display registers, zeroes the working set, publishes
+a bind frame and raises the graphics epoch, and A3's save list does not apply. A borrower is held
+only if it called `GraphicsRestores(1)`; otherwise the hold key ends it. A V1 machine keeps A3.
+See [kernel ABI v9](../../spec/abi/kernel-v9.md#the-hold).
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

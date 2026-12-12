@@ -6,7 +6,8 @@
 
 #include "internal.h"
 
-/* The descriptor queue (spec/abi/libgfx-v1.md#blitter-v2, peripherals v11). Entries are clipped
+/* The descriptor queue (spec/abi/libgfx-v1.md#blitter-v2, peripherals v11), which is the V1
+ * driver's: under the V2 driver each call branches to v2_queue.c. Entries are clipped
  * and split into bands like the synchronous calls, so no queued command holds the Blitter's
  * locks for more than GFX_BAND_EDGES, and are written as 12-word descriptors into a 12 KiB
  * scratch extent the session reserves on its first queue. The Blitter reads each one only when
@@ -154,7 +155,7 @@ static bool add_line(GfxQueueDraft *draft, const Cons32GfxBlit *blit)
     return true;
 }
 
-static bool rectangles_valid(const Cons32GfxBlit *blit, uint32_t op)
+bool gfx_queue_rectangles_valid(const Cons32GfxBlit *blit, uint32_t op)
 {
     GfxSurface source, destination;
     if (!gfx_area_valid(blit->destination_x, blit->destination_y, blit->width, blit->height) ||
@@ -174,6 +175,9 @@ Cons32DeviceStatus gfx_queue_begin(void)
     Cons32DeviceStatus status = gfx_hardware_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (GFX_V2()) {
+        return gfx2_queue_begin();
     }
     if (gfx_state.queue_handle == 0) {
         GfxSurface area;
@@ -206,6 +210,9 @@ Cons32DeviceStatus gfx_queue_add(const Cons32GfxBlit *blit, uint32_t op)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return gfx2_queue_add(blit, op);
+    }
     GfxQueueDraft draft = {gfx_state.queue_count, false, gfx_state.queue_raster_only};
     bool valid = gfx_state.queue_open;
     if (valid && op == CONS32_GFX_QUEUE_EXPAND) {
@@ -213,7 +220,7 @@ Cons32DeviceStatus gfx_queue_add(const Cons32GfxBlit *blit, uint32_t op)
     } else if (valid && op == CONS32_GFX_QUEUE_LINE) {
         valid = add_line(&draft, blit);
     } else if (valid) {
-        valid = rectangles_valid(blit, op);
+        valid = gfx_queue_rectangles_valid(blit, op);
         if (valid) {
             add_rectangles(&draft, blit, op);
         }
@@ -241,8 +248,10 @@ Cons32DeviceStatus gfx_queue_submit(uint32_t flags)
         return status != CONS32_DEVICE_OK ? status : CONS32_DEVICE_INVALID;
     }
     gfx_state.queue_open = false;
+    /* The V2 driver keeps its entries, and their count, itself (v2_queue.c): its sessions leave
+     * queue_count at 0, so the V1 driver's submit meets no test of the driver on its way. */
     if (gfx_state.queue_count == 0) {
-        return CONS32_DEVICE_OK;
+        return GFX_V2() ? gfx2_queue_submit(flags) : CONS32_DEVICE_OK;
     }
     descriptor(gfx_state.queue_count - 1u)[11] = 0;
     if (gfx_queue_try_seq(flags, &status)) {

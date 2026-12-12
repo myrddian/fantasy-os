@@ -119,7 +119,10 @@ enum GfxOperation {
     GFX_UPLOAD,
     GFX_BLIT,
     GFX_TEXT,
-    GFX_COPPER
+    GFX_COPPER,
+    /* A drawing call of the V2 driver that waits for the batch (v2_step.c): job.phase is its
+     * GFX_FILL, GFX_RECT, GFX_LINE or GFX_BLIT. */
+    GFX_DRAW2
 };
 
 typedef struct {
@@ -185,6 +188,10 @@ typedef struct {
     bool queue_open;
     /* A pane session (spec/abi/libgfx-v2.md): the raster is the console's surface in RAM. */
     bool pane;
+    /* A pane session or one of the V2 driver: the session has no V1 route, Blitter or mapped
+     * graphics memory. One test of it keeps the V1 driver's paths as short as they were when
+     * they tested `pane` alone. */
+    bool detached;
     uint32_t presents;
     GfxBox drawn;
     bool queue_raster_only;
@@ -199,9 +206,22 @@ typedef struct {
     Cons32DeviceStatus (*text_step)(const uint8_t *slice); /* the open session's text step */
     bool scene; /* a scene session (spec/abi/libgfx-v2.md#scene-sessions): the scene lease's */
     uint32_t font_glyphs[8]; /* the glyphs whose rows raster text has copied into scratch */
+    /* The driver a hardware or scene session bound at open (spec/abi/libgfx-v3.md#the-driver-layer):
+     * CONS32_GFX_DRIVER_V1 or _V2, and 0 while closed and in a pane session. */
+    uint32_t driver;
 } GfxState;
 
 extern GfxState gfx_state;
+
+/* driver.c: the graphics device the machine carries, read from SYSTEM_FEATURES at each call. */
+uint32_t gfx_driver_detect(void);
+#define GFX_V2() (gfx_state.driver == CONS32_GFX_DRIVER_V2)
+/* v2_caps.c: gfx_caps under the V2 driver, after gfx_caps's own checks. */
+Cons32DeviceStatus gfx2_caps(Cons32GfxCaps *out);
+/* frame_calls.c: a timeout in milliseconds as vertical blanks, rounded up, and the V1 driver's
+ * fences restarted for a session that opens. */
+uint32_t gfx_timeout_frames(uint32_t timeout_ms);
+void gfx_frame_fences_reset(void);
 
 bool gfx_word_pointer(const void *pointer);
 bool gfx_word_buffer(const void *pointer, uint32_t length);
@@ -232,6 +252,24 @@ bool gfx_blitter_busy(void);
 
 bool gfx_epoch_current(void);
 Cons32DeviceStatus gfx_guard(bool blit);
+/* detached.c: a pane session's or the V2 driver's side of the entries that tested for a pane.
+ * GFX_CURRENT is whether the session still has its display, under any driver. */
+bool gfx_detached_current(void);
+Cons32DeviceStatus gfx_detached_guard(void);
+Cons32DeviceStatus gfx_detached_rectangle(uint32_t kind, const GfxBox *original,
+                                          const GfxBox *clipped, uint32_t color);
+Cons32DeviceStatus gfx_detached_blit(const GfxSurface *source, const GfxSurface *destination,
+                                     const GfxBox *box, int32_t source_x, int32_t source_y,
+                                     bool keyed, uint32_t key);
+Cons32DeviceStatus gfx_detached_text_begin(const GfxBox *text, const GfxBox *clipped,
+                                           uint32_t length, uint32_t color, uint32_t background);
+Cons32DeviceStatus gfx_detached_raster_copy(int32_t x, int32_t y, const uint8_t *source,
+                                            uint32_t stride, uint32_t width, uint32_t height);
+/* raster_copy.c: gfx_raster_copy's checks of its rectangle and its source. */
+bool gfx_raster_copy_valid(int32_t x, int32_t y, const uint8_t *source, uint32_t stride,
+                           uint32_t width, uint32_t height);
+#define GFX_CURRENT() (gfx_state.detached ? gfx_detached_current() : gfx_epoch_current())
+#define GFX_GUARD_UPLOAD2 0x7fffffff
 GfxOperand gfx_operand(const GfxSurface *surface, int32_t x, int32_t y);
 Cons32DeviceStatus gfx_start_blit(uint32_t operation, const GfxOperand *source,
                                   const GfxOperand *destination, uint32_t size, uint32_t color);
@@ -247,6 +285,8 @@ Cons32DeviceStatus gfx_drain(void);
 bool gfx_queue_try_seq(uint32_t flags, Cons32DeviceStatus *status);
 void gfx_descriptor_store(volatile uint32_t *d, const GfxCommand *command);
 void gfx_queue_close_seq(void);
+/* queue.c: the checks of a queued copy, fill or keyed copy, which both drivers make. */
+bool gfx_queue_rectangles_valid(const Cons32GfxBlit *blit, uint32_t op);
 
 typedef struct {
     uint32_t handle, target_frame;
@@ -288,6 +328,7 @@ void gfx_damage_advance(void);
 void gfx_atlas_reset(void);
 
 Cons32DeviceStatus gfx_session_step(void);
+void gfx_controls_restore(void);
 /* session.c and present.c: a pending result that waits for wait, and the frame and present
  * steps. */
 Cons32DeviceStatus gfx_waiting(uint32_t wait);
@@ -331,8 +372,10 @@ Cons32DeviceStatus gfx_copper_step(void);
 /* One stepper batch of a line on the CPU, in the session's clip and logic mode. */
 Cons32DeviceStatus gfx_line_cpu(GfxJob *job);
 void gfx_line_setup(GfxJob *job, int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t color);
+void gfx_line_advance(GfxJob *job);
 
 #include "pane.h"
+#include "v2_internal.h"
 
 #endif
 

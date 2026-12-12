@@ -21,8 +21,14 @@ Glyph_Registers :: struct {
 	control, font, origin: u32,
 }
 
+// The glyph map sits at a different offset in each graphics layout (snapshot format v19), so the
+// offset follows the machine's selection. A cell outside the map reads as zero.
 read_glyph_cell :: proc(machine: ^Machine, x, y: int) -> u32 {
-	offset := cpu.GLYPH_MAP_OFFSET + 4 * (y * GLYPH_COLUMNS + x)
+	if x < 0 || x >= GLYPH_COLUMNS || y < 0 || y >= GLYPH_ROWS {
+		return 0
+	}
+	base := cpu.V2_GLYPH_MAP_OFFSET if machine.config.graphics == cpu.GRAPHICS_V2 else cpu.GLYPH_MAP_OFFSET
+	offset := base + 4 * (y * GLYPH_COLUMNS + x)
 	value, _ := endian.get_u32(machine.devices[offset:offset + 4], .Little)
 	return value
 }

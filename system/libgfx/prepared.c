@@ -93,6 +93,10 @@ Cons32DeviceStatus gfx_tile_upload_prepare(uint32_t first, const uint8_t *bytes,
         !gfx_word_pointer(job)) {
         return CONS32_DEVICE_INVALID;
     }
+    /* The sequencer has no tile endpoint in peripherals v14 (ruling L7). */
+    if (GFX_V2()) {
+        return CONS32_DEVICE_FAULT_UNAVAILABLE;
+    }
     uint32_t destination = (uint32_t)(CONS32_TILE_RAM + first * GFX_TILE_BYTES);
     return prepare_copy(destination, bytes, length, false, 0, job);
 }
@@ -119,7 +123,7 @@ Cons32DeviceStatus gfx_prepared_start(uint32_t job)
     uint32_t enabled = gfx_irq_save();
     if (gfx_prepared_job.display) {
         status = gfx_scene_owned();
-        if (status == CONS32_DEVICE_OK && !gfx_epoch_current()) {
+        if (status == CONS32_DEVICE_OK && !GFX_CURRENT()) {
             status = CONS32_DEVICE_CONFLICT;
         }
         if (status == CONS32_DEVICE_OK && !future_frame(gfx_prepared_job.target_frame)) {

@@ -8,6 +8,7 @@
 
 #include "bus_unit.h"
 #include "fetch.h"
+#include "refresh.h"
 #include "sequencer.h"
 #include "stack.h"
 
@@ -110,11 +111,21 @@ static void grant_list(Cpu *cpu, bool can_park, bool presented, const ListReques
     }
 }
 
+/*
+ * The physical latch is free in phase 4 of the edge (ruling P1): no list request occupies the
+ * port and the CPU's own transaction, if one was presented, has READY.
+ */
+static bool latch_free(const Cpu *cpu, uint64_t reply)
+{
+    return !list_bus_occupied(cpu) && (bus_free(cpu) || (reply & CONS32_BUS_READY));
+}
+
 uint32_t list_bus_edge(Cpu *cpu, uint64_t reply, uint32_t ram_bytes, bool presented,
                        uint32_t *armed, uint8_t *devices, const ListPcmView *pcm)
 {
     bool from_list = list_bus_occupied(cpu);
-    bool can_park = !from_list && reply == CONS32_BUS_LOCK_WAIT;
+    /* No v9 endpoint returns LOCK_WAIT, so a contract-9 CPU request never parks (ruling P6). */
+    bool can_park = !from_list && reply == CONS32_BUS_LOCK_WAIT && !cpu->bus_contract_9;
     if (from_list) {
         complete_list(cpu, reply, ram_bytes, devices);
         reply = 0;
@@ -128,13 +139,23 @@ uint32_t list_bus_edge(Cpu *cpu, uint64_t reply, uint32_t ram_bytes, bool presen
     } else if (found) {
         cpu->list_bus.deny = BUS_DENY_PREFETCH;
     }
+    /* A forced refresh adds its denial to the list's own, after it is assigned. */
+    bool forced = refresh_gate(cpu, latch_free(cpu, reply));
+    if (found) {
+        refresh_note_ready(cpu);
+    }
     uint32_t event = cons32_sequencer_edge(cpu, reply);
     cpu->list_bus.deny = 0;
     *armed = list_step(&cpu->list);
 
+    /* Bus-free is taken before the normal grant: on a refresh edge no class is latched, and a
+     * normal request displaced by a free refresh is not charged a grant. */
+    bool bus_free_edge = !presented && !found && bus_free(cpu) && !list_bus_occupied(cpu);
+    bool refresh = refresh_settle(cpu, forced, bus_free_edge);
+
     /* If a list beat finished, a surviving parked CPU transaction already owns the port
      * again. Only a newly certified lock reply can park it for another list beat. */
-    if (!cpu_terminal(cpu) && !list_bus_occupied(cpu)) {
+    if (!refresh && !cpu_terminal(cpu) && !list_bus_occupied(cpu)) {
         grant_list(cpu, can_park, presented, found ? &priority : NULL, pcm, devices);
     }
     return event;

@@ -12,6 +12,7 @@ import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 USAGE :: "Usage: cons32-desktop [--once] [--vblanks N] [--frame FILE] [--debug] [--ram-mib N] " +
+	machine.CONFIG_USAGE + " " +
 	"[--listen SOCKET] [--disk FILE [--disk-out FILE | --disk-volatile]] [--symbols KERNEL.o] " +
 	"[--hotspots FILE] PROGRAM.c32n"
 
@@ -21,10 +22,15 @@ Options :: struct {
 	once, volatile_disk:                             bool,
 	// Open the debugger at start, paused before the first instruction.
 	debug:                                           bool,
+	// The machine configuration (--graphics and the four V2 sizes); V1 unless asked.
+	config:                                          machine.Machine_Config,
+	// Set only on a refused parse: the message naming the bad configuration option.
+	message:                                         string,
 }
 
 parse_options :: proc(args: []string) -> (Options, bool) {
-	options := Options{ram_bytes = cpu.RAM_BYTES}
+	options := Options{ram_bytes = cpu.RAM_BYTES, config = machine.V1_CONFIG}
+	config_parse: machine.Config_Parse
 	explicit_ram := false
 	index := 0
 	for index < len(args) {
@@ -67,6 +73,11 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			options.ram_bytes = value
 			explicit_ram = true
 			index += 1
+		case "--graphics", "--tram-input-kib", "--tram-map-kib", "--tram-output-kib", "--vram-mib":
+			if message := config_argument(&config_parse, arg, args[index:]); message != "" {
+				return Options{message = message}, false
+			}
+			index += 1
 		case "--frame", "--disk", "--disk-out", "--symbols", "--listen", "--hotspots":
 			if index == len(args) || !set_file_option(&options, arg, args[index]) {
 				return {}, false
@@ -79,11 +90,25 @@ parse_options :: proc(args: []string) -> (Options, bool) {
 			options.program = arg
 		}
 	}
+	config, message := machine.config_finish(config_parse)
+	if message != "" {
+		return Options{message = message}, false
+	}
+	options.config = config
 	// --once is a batch run and cannot offer interactive debugging or attach.
 	return options, options.program != "" && (options.once || options.vblanks == 0) &&
 	                (options.disk != "" || options.disk_out == "" && !options.volatile_disk) &&
 	                !(options.volatile_disk && options.disk_out != "") &&
 	                !(options.once && (options.debug || options.listen != ""))
+}
+
+// Applies one --graphics or size option whose value, if any, opens rest. Returns "" or the
+// message naming the bad option.
+config_argument :: proc(parse: ^machine.Config_Parse, arg: string, rest: []string) -> string {
+	if len(rest) == 0 {
+		return fmt.tprintf("%s needs a value", arg)
+	}
+	return machine.config_option(parse, arg, rest[0])
 }
 
 parse_vblanks :: proc(arg: string) -> (u32, bool) {

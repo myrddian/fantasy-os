@@ -69,7 +69,7 @@ printf '%s\n' "$responses" | jq -e -s '
     ($r["4"].result.nextCursor == "30") and
     ($r["31"].result.tools | map(.name) ==
         ["fs.write", "fs.stat", "fs.mkdir", "disk.status", "disk.checkpoint", "guest.run", "fs.search", "elf.inspect",
-         "console_list", "console_cells", "console_send", "frame_read"]) and
+         "console_list", "console_cells", "console_send", "frame_read", "gfx_timeline", "gfx_timeline_detail"]) and
     ($r["31"].result.nextCursor == null) and
     ($r["32"].error.code == -32602) and
     ($r["4"].result.tools[8].inputSchema ==

@@ -53,6 +53,8 @@ typedef struct GraphicsHold {
     uint32_t runs[HOLD_RUNS];
     uint32_t registers[HOLD_REGISTERS];
     uint32_t refused; /* words a device still refused after the retries, normally 0 */
+    GraphicsDisplay display; /* on a V2 machine, all a hold keeps: the borrower's registers */
+    bool begun; /* V2: HOLD has the device, so the borrower's end leaves the screen to it */
 } GraphicsHold;
 
 extern GraphicsHold graphics_holds[HOLD_CAPACITY];
@@ -64,6 +66,12 @@ void graphics_capture(GraphicsDisplay *d);
 void graphics_release(const GraphicsDisplay *d);
 void graphics_reset_regions(void);
 const GraphicsDisplay *graphics_console_display(void);
+void graphics_owner_clear(void);
+
+/* graphics_epoch.c */
+void graphics_epoch_bump(void);
+bool graphics_restores(const Task *task);
+void graphics_restores_end(const Task *task);
 
 /* graphics_lend.c. The event words are the type-9 subtypes of kernel-v6.md#console-events. */
 #define LEND_LENT 1u
@@ -82,6 +90,24 @@ void lend_capture(void);
 void lend_restore_lender(void);
 void lend_again(Task *task, Task *lender);
 void lend_task_end(Task *task);
+uint32_t lend_lent_raster(void);
+/* On a V2 machine a borrower's return to a living lender runs in HOLD (kernel v9 §A borrower's
+ * return): pending from the borrower's end until lend_return_finish makes the lender the owner. */
+bool lend_return_pending(void);
+void lend_return_finish(void);
+/* V2: a handover HOLD has yet to finish, a return or a hold whose borrower ended, during which
+ * nobody owns and GraphicsAcquire is -6; and the end of such a hold. */
+bool lend_handover_pending(void);
+void lend_hold_orphaned(void);
+void lend_hold_abandoned(uint32_t borrower_id);
+
+/* graphics_bind.c: the bind frame of kernel v9; false when the device refuses it. */
+bool kernel_bind_frame(uint32_t raster_mode);
+/* A test kernel's look at the steps of a V2 hold and of the bind frame, called without the lock:
+ * 0 before the bind commit, 1 with it pending, 2 after the publication, 3 after a hold has read
+ * the borrower's restores flag, 4 before it reads it. NULL outside the tests. */
+extern void (*kernel_bind_hook)(uint32_t step);
+void kernel_bind_step(uint32_t step);
 
 /* graphics_hold.c */
 bool graphics_hold_key(void);
@@ -126,7 +152,6 @@ bool save_memories(GraphicsHold *h, bool restore);
 bool save_pages(GraphicsHold *h);
 bool restore_pages(GraphicsHold *h);
 void save_settle(void);
-void save_wait_drained(void);
 
 /* A test kernel's stand-in for words a device refused: the next save or restore counts this many
  * as lost and clears it. Always 0 outside the tests. */

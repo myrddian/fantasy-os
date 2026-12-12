@@ -28,6 +28,9 @@ Cons32DeviceStatus gfx_scene_background(uint32_t layer, const Cons32GfxBackgroun
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2()) {
+        return gfx2_scene_background(layer, &value);
+    }
     uint32_t enabled = gfx_irq_save();
     status = gfx_scene_guard();
     if (status == CONS32_DEVICE_OK) {
@@ -92,6 +95,9 @@ Cons32DeviceStatus gfx_scene_sprite(uint32_t index, const Cons32GfxSprite *sprit
     }
     uint32_t words[16] = {0};
     sprite_words(&value, words);
+    if (GFX_V2()) {
+        return gfx2_scene_sprite(index, words);
+    }
     uint32_t enabled = gfx_irq_save();
     status = gfx_scene_guard();
     if (status == CONS32_DEVICE_OK) {
@@ -112,6 +118,9 @@ Cons32DeviceStatus gfx_sprites_disable(uint32_t first, uint32_t count)
     Cons32DeviceStatus status = gfx_scene_idle();
     if (status != CONS32_DEVICE_OK) {
         return status;
+    }
+    if (GFX_V2()) {
+        return gfx2_sprites_disable(first, count);
     }
     for (uint32_t offset = 0; offset < count; offset += GFX_BATCH) {
         uint32_t end = offset + GFX_BATCH;

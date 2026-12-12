@@ -4,6 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
+#include "graphics_layout.h"
 #include "video_stage.h"
 
 #include "video_internal.h"
@@ -92,10 +93,11 @@ void video_stage_arm(uint8_t *state, uint32_t target)
 
 void video_stage_clear(uint8_t *state)
 {
-    memset(state + SOUND_PCM_OFFSET + 4 * VIDEO_LIST_STAGE_CHANNEL, 0, 4 * 4);
-    memset(state + SOUND_PCM_OFFSET + 4 * VIDEO_LIST_STAGE_COVERAGE, 0,
+    memset(state + graphics_layout(state)->seq_device + 4 * VIDEO_LIST_STAGE_CHANNEL, 0, 4 * 4);
+    memset(state + graphics_layout(state)->seq_device + 4 * VIDEO_LIST_STAGE_COVERAGE, 0,
            4 * VIDEO_LIST_STAGE_BITMAP_WORDS);
-    memset(state + SOUND_PCM_OFFSET + 4 * VIDEO_LIST_STAGE_VALUES, 0, 4 * VIDEO_LIST_STAGE_WORDS);
+    uint8_t *values = state + graphics_layout(state)->seq_device + 4 * VIDEO_LIST_STAGE_VALUES;
+    memset(values, 0, 4 * VIDEO_LIST_STAGE_WORDS);
 }
 
 VideoListOwner video_stage_latch(uint8_t *state, uint32_t frame)
@@ -115,9 +117,10 @@ VideoListOwner video_stage_latch(uint8_t *state, uint32_t frame)
     for (uint32_t i = 0; i < REGION_WORD; i++) {
         video_write(state, stage_register(i), video_list_read(state, VIDEO_LIST_STAGE_VALUES + i));
     }
-    const uint8_t *bank = state + SOUND_PCM_OFFSET + 4 * VIDEO_LIST_STAGE_VALUES;
-    memcpy(state + CONS32_REGION_OFFSET, bank + 4 * REGION_WORD, 4 * VIDEO_REGION_WORDS);
-    memcpy(state + CONS32_SCENE_PALETTE_OFFSET, bank + 4 * PALETTE_WORD, VIDEO_PALETTE_BYTES);
+    const uint8_t *bank = state + graphics_layout(state)->seq_device + 4 * VIDEO_LIST_STAGE_VALUES;
+    memcpy(state + graphics_layout(state)->region, bank + 4 * REGION_WORD, 4 * VIDEO_REGION_WORDS);
+    uint8_t *palette = state + graphics_layout(state)->scene_palette;
+    memcpy(palette, bank + 4 * PALETTE_WORD, VIDEO_PALETTE_BYTES);
     video_stage_clear(state);
     return owner;
 }

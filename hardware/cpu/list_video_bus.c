@@ -158,6 +158,24 @@ static bool glyph_configuration(uint32_t address, uint32_t value)
            (address == CONS32_VIDEO_BASE + VIDEO_DISPLAY_COPPER_REG && value <= 3 && (value & 1u));
 }
 
+/* The guards both machines share: glyph configuration, Display Copper bank locks and the glyph
+ * memories. A V1 machine continues to its surface guards when this returns 0 for a non-glyph
+ * address. */
+static uint64_t shared_list_access(ListEngine *engine, const uint8_t *state,
+                                   const ListRequest *request)
+{
+    uint32_t address = request->address;
+    if (request->command == CONS32_BUS_WRITE && glyph_configuration(address, request->data) &&
+        list_video_glyph_claimed(engine)) {
+        return BUS_REFUSAL(BUSY);
+    }
+    if (address - CONS32_COPPER_BANK_BASE < 4 * CONS32_COPPER_BANK_BYTES &&
+        copper_selected(state, address)) {
+        return BUS_REFUSAL(LOCKED);
+    }
+    return glyph_storage(address) ? glyph_access(engine, state, request->channel) : 0;
+}
+
 uint64_t list_video_bus_list(ListEngine *engine, uint8_t *state, const ListRequest *request)
 {
     uint32_t address = request->address;
@@ -171,6 +189,11 @@ uint64_t list_video_bus_list(ListEngine *engine, uint8_t *state, const ListReque
     if (write && address - LIST_STAGE_BASE < 4 * LIST_STAGE_WORDS) {
         return video_stage_write(state, owner, (address - LIST_STAGE_BASE) / 4, request->data);
     }
+    if (graphics_is_v2(state)) {
+        /* Validation fails every other V2 target before the bus; the Blitter queue, draw pins
+         * and surfaces are V1 state and are not consulted. */
+        return shared_list_access(engine, state, request);
+    }
     if (write && reg == BLIT_QUEUE_REG) {
         if (list_video_draw_pins(engine) != 0) {
             return BUS_REFUSAL(BUSY);
@@ -178,18 +201,12 @@ uint64_t list_video_bus_list(ListEngine *engine, uint8_t *state, const ListReque
         return video_list_queue_start(state, owner, channel->config.graphics_base,
                                       channel->config.graphics_bytes, request->data);
     }
-    if (write && glyph_configuration(address, request->data) && list_video_glyph_claimed(engine)) {
-        return BUS_REFUSAL(BUSY);
-    }
     if (video_list_queue_blocks_write(state, address)) {
         return BUS_REFUSAL(BUSY);
     }
-    if (address - CONS32_COPPER_BANK_BASE < 4 * CONS32_COPPER_BANK_BYTES &&
-        copper_selected(state, address)) {
-        return BUS_REFUSAL(LOCKED);
-    }
-    if (glyph_storage(address)) {
-        return glyph_access(engine, state, request->channel);
+    uint64_t shared = shared_list_access(engine, state, request);
+    if (shared != 0 || glyph_storage(address)) {
+        return shared;
     }
     if (address - CONS32_MMIO_BASE < CONS32_FRAME_BYTES ||
         address - CONS32_GFX_BASE < CONS32_HIRES_BYTES) {
@@ -208,7 +225,7 @@ uint64_t list_video_bus_cpu(ListEngine *engine, uint8_t *state, uint32_t address
     }
     if (address >= CONS32_GFX_BASE && address < CONS32_GFX_END) {
         return video_stage_blocks_write(state, address) ||
-                       video_list_queue_blocks_write(state, address)
+                       (!graphics_is_v2(state) && video_list_queue_blocks_write(state, address))
                    ? BUS_REFUSAL(BUSY)
                    : 0;
     }
@@ -231,6 +248,13 @@ uint64_t list_video_bus_cpu(ListEngine *engine, uint8_t *state, uint32_t address
     bool blit_start =
         reg == VIDEO_BLIT_START_REG && value >= VIDEO_BLIT_COPY && value <= VIDEO_BLIT_LINE;
     bool queue_start = reg == BLIT_QUEUE_REG && video_blit_queue_address_valid(value);
+    if (graphics_is_v2(state)) {
+        /* The Blitter queue and draw pins are V1 state: only the stage and glyph guards apply. */
+        return video_stage_blocks_write(state, address) ||
+                       (glyph_configuration(address, value) && list_video_glyph_claimed(engine))
+                   ? BUS_REFUSAL(BUSY)
+                   : 0;
+    }
     if (video_stage_blocks_write(state, address) ||
         (glyph_configuration(address, value) && list_video_glyph_claimed(engine)) ||
         draw_register_locked(state, reg, value, list_video_draw_pins(engine)) ||
@@ -253,7 +277,7 @@ bool list_video_claims_valid(const ListEngine *engine, const uint8_t *state)
         }
         if ((channel->phase != LIST_PHASE_COPY_READ && channel->phase != LIST_PHASE_COPY_WRITE) ||
             !(channel->config.authority & LIST_GRAPHICS) ||
-            !list_copy_valid(&channel->config, channel->desc)) {
+            !list_copy_valid(&channel->config, channel->desc, graphics_is_v2(state))) {
             return false;
         }
         if (glyph_claim) {

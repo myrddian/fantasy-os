@@ -4,7 +4,7 @@
 # Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
 # See LICENSE for the terms governing use, modification, and redistribution.
 
-# Usage: console_switch.sh MCP KERNEL.c32n SYSTEM-IMG
+# Usage: console_switch.sh MCP KERNEL.c32n SYSTEM-IMG [GRAPHICS]
 # Text consoles and the graphics console (spec/abi/kernel-v6.md#console-switching, ADR 0028
 # Amendment 1 A1) on the real kernel through MCP. /BIN/TST/GFXCON (tests/kernel/programs/gfxcon.c),
 # run from SHELL in the background, takes raster 1 from a thread on a console of its own. The keys
@@ -13,12 +13,17 @@
 # mode while it ran. Ctrl+Alt+F12 gives it its display back, which it checks, and shows its
 # console. Back on console 1, kill ends it and the console's display comes back. Last, a line of
 # 32 characters, Enter included, fills the input FIFO at once: the kernel drains it 4 events at a
-# time (ruling G1-R28), and SHELL gets every character in order.
+# time (ruling G1-R28), and SHELL gets every character in order. GRAPHICS, v1 or v2 (default
+# v1), selects the machine's graphics device: GFXCON writes only display registers, which both
+# keep, so the same steps hold on a Graphics V2 machine (spec/abi/kernel-v9.md#console-switching).
 set -eu
 
 mcp=$1
 kernel=$2
 system_img=$3
+if [ "${4:-v1}" = v2 ]; then
+    GRAPHICS_ARGS='--graphics v2'
+fi
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 trap 'exit 1' HUP INT TERM

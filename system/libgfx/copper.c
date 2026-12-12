@@ -86,7 +86,7 @@ Cons32DeviceStatus gfx_copper_emit_guard(uint32_t domain)
     if (domain == CONS32_GFX_COPPER_SCENE) {
         return gfx_scene_guard();
     }
-    return gfx_epoch_current() ? CONS32_DEVICE_OK : CONS32_DEVICE_CONFLICT;
+    return GFX_CURRENT() ? CONS32_DEVICE_OK : CONS32_DEVICE_CONFLICT;
 }
 
 uint32_t gfx_copper_choose_bank(uint32_t requested, uint32_t effective)
@@ -145,7 +145,7 @@ Cons32DeviceStatus gfx_copper_poll_display(uint32_t selection, uint32_t before,
     uint32_t frame = *CONS32_VIDEO_FRAME;
     uint32_t effective = *CONS32_DISPLAY_COPPER_STATUS;
     bool stable = *CONS32_VIDEO_FRAME == frame;
-    bool requested = gfx_epoch_current() && *CONS32_DISPLAY_COPPER == selection;
+    bool requested = GFX_CURRENT() && *CONS32_DISPLAY_COPPER == selection;
     gfx_irq_restore(enabled);
     if (!requested) {
         return CONS32_DEVICE_CONFLICT;
@@ -205,6 +205,9 @@ Cons32DeviceStatus gfx_copper_commit(uint32_t *display_frame)
     }
 
     uint32_t domain = gfx_copper_draft.domain;
+    if (GFX_V2() && domain == CONS32_GFX_COPPER_SCENE) {
+        return GFX2_UNPORTED;
+    }
     uint32_t requested = *gfx_copper_selector(domain);
     uint32_t effective = domain == CONS32_GFX_COPPER_DISPLAY ?
                              (*CONS32_DISPLAY_COPPER_STATUS & COPPER_SELECTED) : 0u;
@@ -238,6 +241,9 @@ Cons32DeviceStatus gfx_copper_disable(uint32_t domain, uint32_t *display_frame)
         return CONS32_DEVICE_INVALID;
     }
     Cons32DeviceStatus status = gfx_copper_idle(domain);
+    if (status == CONS32_DEVICE_OK && GFX_V2() && domain == CONS32_GFX_COPPER_SCENE) {
+        return GFX2_UNPORTED;
+    }
     return status == CONS32_DEVICE_OK ? select_copper(domain, 0, display_frame) : status;
 }
 

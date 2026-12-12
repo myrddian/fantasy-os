@@ -20,6 +20,8 @@ The task table gains one state value, 5 held ([the held state](#the-held-state))
 
 ## BlitWait
 
+On a V2 machine `BlitWait` waits for a quiet device: see [kernel v9](kernel-v9.md#blitwait).
+
 | Call | Result |
 | --- | --- |
 | `I32 BlitWait(void)` | Returns 0 once BLIT_STATUS BUSY is clear. While it is set, the caller sleeps until interrupt source 7 and then looks again. |
@@ -440,6 +442,8 @@ the caller gets its display back, the borrower stays held with its save, and the
 again or kill it.
 
 ### The save list
+
+On a V2 machine nothing is saved: see [kernel v9](kernel-v9.md#the-hold).
 
 ADR 0028 §3 with Amendment 1 §A3, all that a borrower can write:
 

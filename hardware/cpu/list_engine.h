@@ -84,6 +84,10 @@ typedef struct {
     uint32_t normal_channel, normal_grants, timed_channel, timed_generation;
     uint32_t stream_channel;
     bool cooldown_valid;
+    /* Machine-owned, not snapshot state: true on a Graphics V2 machine. The machine loop copies
+     * it from the device array at the start of every list edge, and a restore seeds it from the
+     * block's bus contract. */
+    bool graphics_v2;
 } ListEngine;
 
 /* Machine-owned observations for one advancing edge. They are not retained by the engine. */
@@ -91,6 +95,8 @@ typedef struct {
     uint64_t clocks;
     uint32_t ram_bytes, sample, sound_phase, frame, fifo_words, underruns;
     bool vblank, blitter_idle, pcm_bound;
+    /* The CPU bus contract is 9: SYSTEM_FEATURES bit 3. */
+    bool contract_9;
 } ListDeviceView;
 
 typedef struct {

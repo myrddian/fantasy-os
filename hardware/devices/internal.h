@@ -33,6 +33,11 @@ enum register_index {
     IRQ_PENDING,
     IRQ_ENABLE,
     RAM_SIZE,
+    GRAPHICS_SELECT,
+    TRAM_INPUT_BYTES,
+    TRAM_MAP_BYTES,
+    TRAM_OUTPUT_BYTES,
+    VRAM_BYTES,
     INPUT_FIFO = 32,
     REGISTER_WORDS = 64
 };
@@ -56,6 +61,7 @@ uint64_t cons32_video_bus_v8(uint8_t *state, uint32_t command, uint32_t address,
 #define CURSOR_STYLE_RESET UINT32_C(0xfe03)
 #define IRQ_MASK UINT32_C(0xff)
 #define IRQ_MACHINE_MASK UINT32_C(0x1ff)
+#define IRQ_V2_MASK UINT32_C(0x7ff)
 
 enum irq_source {
     IRQ_TIMER0,
@@ -66,7 +72,9 @@ enum irq_source {
     IRQ_SOUND,
     IRQ_VBLANK,
     IRQ_BLIT,
-    IRQ_SEQUENCER
+    IRQ_SEQUENCER,
+    IRQ_FRAME_START,
+    IRQ_FRAME_PUBLISHED
 };
 
 static inline uint32_t le_read(const uint8_t *data)
@@ -104,6 +112,11 @@ uint64_t text_register_access(uint8_t *state, uint32_t offset, bool write, uint3
 void irq_raise(uint8_t *state, enum irq_source source);
 void irq_tick_levels(uint8_t *state);
 uint64_t irq_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data);
+/* The mask of every source the machine has: 9 bits on a V1 machine, 10 on a V2 machine. */
+uint32_t irq_machine_mask(const uint8_t *state);
+
+/* The device rules that hold only between edges, as a snapshot is taken (devices.c). */
+bool devices_between_edges_valid(const uint8_t *state);
 
 /* RAM size register (ram_size.c). */
 bool ram_size_valid(uint32_t ram_bytes);

@@ -5,6 +5,7 @@
  */
 
 #include "fetch.h"
+#include "refresh.h"
 #include "bus_unit.h"
 #include "native_decode.h"
 
@@ -257,8 +258,11 @@ void fetch_prefetch(Cpu *cpu)
 {
     const FetchState *fetch = &cpu->fetch;
     if (!fetch->native_mode || (fetch->npc & 1u) != 0 || !bus_free(cpu) ||
-        (cpu->list_bus.deny & BUS_DENY_PREFETCH) ||
         fetch->queued >= CONS32_PREFETCH_WORDS) {
+        return;
+    }
+    if (cpu->list_bus.deny & BUS_DENY_PREFETCH) {
+        refresh_note_ready(cpu);
         return;
     }
     bus_latch(cpu, BUS_PREFETCH, CONS32_BUS_READ, fetch_word_address(fetch, fetch->queued), 0,

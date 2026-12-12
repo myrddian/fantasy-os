@@ -8,6 +8,7 @@
 
 #if __CONS32_PROFILE__
 #include "console_switch.h"
+#include "gfx_device.h"
 #include "timing.h"
 
 #include <string.h>
@@ -41,6 +42,9 @@ static bool config_valid(const SeqConfig *config)
     }
     if (config->scratch_bytes == 0) {
         return config->scratch_base == 0;
+    }
+    if (gfx_device_v2) {
+        return false; /* peripherals v14 retires Blitter scratch (kernel v9 §The sequencer, K17) */
     }
     uint32_t offset = config->scratch_base - (uint32_t)CONS32_BLIT_SCRATCH;
     return authority == SEQ_AUTH_GRAPHICS &&

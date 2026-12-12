@@ -13,7 +13,7 @@
 bool snapshot_list_cpu_valid(const Cpu *cpu);
 bool snapshot_list_devices_valid(const Cpu *cpu, const uint8_t *devices, uint32_t ram_bytes);
 
-bool snapshot_list_timing_valid(const Cpu *cpu);
+bool snapshot_list_timing_valid(const Cpu *cpu, bool graphics_v2);
 bool snapshot_list_timing_devices_valid(const Cpu *cpu, const uint8_t *devices);
 
 #endif

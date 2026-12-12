@@ -6,6 +6,9 @@
 
 #include "../timing.h"
 
+#include "../gfx_device.h"
+#include "../seq_internal.h"
+
 /* The ready-queue link is free while a task waits for a frame or the Blitter. The single sound
  * claim has at most one sleeper. All access runs under the scheduler lock, and the interrupt
  * handlers take waiters off, so the lists are __shared (docs/adr/0035-value-model.md#the-audit):
@@ -75,16 +78,20 @@ void frame_interrupt(void)
 
 static bool blitter_busy(void)
 {
-    return (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0;
+    return !gfx_device_quiet();
 }
 
 /* Returns 0 once the Blitter is idle (spec/abi/kernel-v6.md). The caller sleeps until source 7
- * and looks again, so a blit that another task started meanwhile is waited for too. The idle
- * task cannot sleep and polls instead. */
+ * and looks again, so a blit that another task started meanwhile is waited for too. The idle task
+ * cannot sleep and polls instead. A V2 machine has no Blitter, and source 7 never rises there:
+ * BlitWait waits for a quiet device (graphics_wait.c, kernel v9 §BlitWait). */
 int32_t BlitWait(void)
 {
     Task *task;
 
+    if (gfx_device_v2) {
+        return blit_wait_v2();
+    }
     kernel_lock();
     task = sched_current();
     if (task->entry->id == 0) {
@@ -218,6 +225,7 @@ void event_task_end(Task *task)
 {
     unlink_waiter(&frames, &frame_tail, task);
     unlink_waiter(&blits, &blit_tail, task);
+    graphics_wait_task_end(task);
     if (sound_waiter == task) {
         sound_waiter = NULL;
     }
@@ -260,6 +268,30 @@ static bool list_sound(const TaskLink *list, const TaskLink *tail)
 bool event_lists_sound(void)
 {
     return list_sound(&frames, frame_tail) && list_sound(&blits, blit_tail);
+}
+
+/* The interrupt handler's (sched.c) timing and device sources in the profile build, in kernel
+ * v9's order: the frame source, then source 10, then the Blitter's, sound's and the sequencer's. */
+void device_interrupts(uint32_t pending)
+{
+    if ((pending & IRQ_TIMER_1) != 0) {
+        alarm_interrupt();
+    }
+    if ((pending & CONS32_IRQ_VBLANK) != 0) {
+        frame_interrupt();
+    }
+    if ((pending & CONS32_IRQ_FRAME_PUBLISHED) != 0) {
+        publish_interrupt();
+    }
+    if ((pending & CONS32_IRQ_BLIT) != 0) {
+        blit_interrupt();
+    }
+    if ((pending & CONS32_IRQ_SOUND) != 0) {
+        sound_interrupt();
+    }
+    if ((pending & IRQ_SEQ) != 0) {
+        seq_interrupt();
+    }
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

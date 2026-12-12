@@ -42,12 +42,14 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         check test test-core test-microcode test-memory test-native test-disk test-mcp test-devices \
         test-workspace test-workspace-desktop test-guest-run test-developer-workbench \
         test-console test-compiler test-compiler-loop-cache test-compiler-loop-cache-runtime \
-        test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-copper-blitter \
-        compiler-selfcheck test-runtime test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
+        test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-graphics-v2-hosts test-copper-blitter \
+        compiler-selfcheck test-runtime test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-vcon test-pixels test-scene-lease test-consoles-mcp test-tools test-tools-text test-project-workbench \
+        test-vcon test-pixels test-scene-lease test-console-switch-v2 test-gfx-lend-v2 test-libg2-lend test-libg2-lend-all test-system-v2 test-copblit-v2 test-consoles-mcp test-tools test-tools-text \
+        test-project-workbench \
         test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
-        test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-video test-gfx-demos \
+        test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libgfx-video test-gfx-demos \
+        test-libg2 libgfx-baseline libgfx-unchanged \
         test-libsnd test-block-access test-block-lisp-ranges test-device-profile bench-libc-profile bench-native-profile \
         test-kernel-slow test-slow test-all test-sound-software test-lisp test-lisp-bootstrap \
         test-lisp-runtime test-lisp-compiler test-lisp-compiler-seed test-lisp-native-cache test-lisp-demos \
@@ -55,7 +57,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-lisp-devices test-lisp-device-band test-lisp-av test-lisp-av-desktop test-lisp-media test-lisp-media-native test-lisp-packed-module demo-lisp-av \
         test-desktop test-attach test-lisp-desktop test-lisp-desktop-rebuild bench-video bench-gfx-text bench-console bench-loader bench-blocks bench-xch bench-stacks test-elf-text clean \
         test-debugview test-debugui demo-graphics export-graphics force-graphics-export demo-copper-steps \
-        demo-synth demo-copper-blitter play-railball run-gui test-gui bench-gui test-railball test-robo-soccer test-emulator-performance bench-bus-idle
+        demo-synth demo-copper-blitter play-railball run-gui test-gui bench-gui test-railball test-robo-soccer test-emulator-performance bench-bus-idle bench-emulator-v2 test-emulatorbench-env
 
 all: build/cons32-monitor build/cons32-mcp build/cons32-microasm build/cons32-native build/cons32-disk build/cons32cc \
      build/cons32-ld build/cons32-make
@@ -79,8 +81,12 @@ build/font8x16.h: assets/font8x16.txt build/cons32-fontgen
 build/font8x16.bin: assets/font8x16.txt build/cons32-fontgen
 	build/cons32-fontgen --bin $< > $@.tmp && mv $@.tmp $@
 
-build/cpu-unit.c: Makefile | build
-	printf '#include "../%s"\n' $(CPU_UNIT_SOURCES) > $@.tmp && mv $@.tmp $@
+# The source directories are prerequisites so that adding or removing a file regenerates the list.
+# A directory's time also moves when an editor writes a file in it, so the list is replaced only
+# when it differs: an unchanged list must not rebuild the CPU unit or retrain its profile.
+build/cpu-unit.c: Makefile hardware/cpu hardware/memory | build
+	@printf '#include "../%s"\n' $(CPU_UNIT_SOURCES) > $@.tmp
+	@if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 
 # -O3 after CFLAGS, for the CPU unit only: it is the emulator's hot path, worth about 7 %.
 CPU_UNIT_CFLAGS ?= -O3
@@ -129,7 +135,10 @@ $(SSA_MODE_STAMP): | build
 build/cons32cc: $(SSA_MODE_STAMP) $(COMPILER_SOURCES) $(COMPILER_HEADERS) | build
 	$(CC) $(CFLAGS) $(C99_FLAGS) -DCONS32CC_SSA_DEFAULT=$(CONS32CC_SSA) $(COMPILER_SOURCES) -o $@
 
-CPU_TEST_SOURCES = $(wildcard tests/components/cpu_*.c)
+# The replay of the V1-equivalence sprite scene (cpu_gfx2_replay_scene_test.c) builds the scene
+# with the Graphics V2 suite's V1 scene builder.
+CPU_TEST_SOURCES = $(wildcard tests/components/cpu_*.c) tests/components/gfx2_v1_build.c \
+	tests/components/gfx2_v1_list.c tests/components/gfx2_v1_scenes.c
 
 build/component-tests: $(CPU_TEST_SOURCES) $(wildcard tests/components/*.h) build/libcons32.a
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(CPU_TEST_SOURCES) build/libcons32.a -o $@
@@ -287,7 +296,8 @@ build/dispatch-demo.c32u: examples/dispatch.uasm build/cons32-microasm
 build/memory-demo.c32u: examples/memory.uasm build/cons32-microasm
 	build/cons32-microasm $< > $@.tmp && mv $@.tmp $@
 
-test-core: build/component-tests build/cons32-monitor build/cons32-native build/memory-demo.c32u build/pairs-demo.c32n
+test-core: build/component-tests build/cons32-monitor build/cons32-native build/memory-demo.c32u build/pairs-demo.c32n \
+          build/graphics-v2-fill.c32n
 	build/component-tests
 	$(ODIN) test simulator/machine $(ODIN_FLAGS) $(ODIN_STYLE) -out:build/machine-test
 	sh tests/integration/monitor.sh build/cons32-monitor build/cons32-native
@@ -338,9 +348,15 @@ test-disk: build/cons32-disk
 	$(ODIN) test toolchain/disk $(ODIN_FLAGS) $(ODIN_STYLE) -vet -out:build/disk-test
 	sh tests/integration/disk.sh build/cons32-disk
 
-test-devices: build/device-tests build/sound-tests build/video-tests build/cons32-monitor \
-              build/cons32-mcp build/devices-demo.c32n
+GFX2_TEST_SOURCES = $(wildcard tests/components/gfx2_*.c)
+
+build/gfx2-tests: $(GFX2_TEST_SOURCES) $(wildcard tests/components/gfx2_*.h) build/libcons32.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(C17_FLAGS) $(GFX2_TEST_SOURCES) build/libcons32.a -o $@
+
+test-devices: build/device-tests build/sound-tests build/video-tests build/gfx2-tests \
+              build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
 	build/device-tests
+	build/gfx2-tests
 	build/sound-tests
 	build/video-tests
 	sh tests/integration/devices.sh build/cons32-monitor build/cons32-mcp build/devices-demo.c32n
@@ -439,6 +455,9 @@ bench-native-profile: build/cons32-monitor build/cons32-mcp build/profile-mix.c3
 build/graphics-fixture.c32n: tests/integration/graphics/fixture.c build/cons32cc $(COMPILER_RUNTIME)
 	build/cons32cc --compile-all $< -o $@
 
+build/graphics-v2-fill.c32n: tests/integration/graphics/v2_fill.c build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc --compile-all $< -o $@
+
 GRAPHICS_DEMO_SOURCES = $(filter-out examples/graphics/demo-copper-blitter.c,$(wildcard examples/graphics/*.c))
 GRAPHICS_VBLANKS = 180
 GRAPHICS_GUEST_VBLANKS = 692
@@ -472,6 +491,9 @@ build/graphics-export.ppm: build/cons32-monitor build/kernel.c32n build/graphics
 test-graphics: build/cons32-monitor build/graphics-fixture.c32n build/graphics-demo.c32n build/cons32-videobench
 	sh tests/integration/graphics.sh build/cons32-monitor build/graphics-fixture.c32n \
 	    build/graphics-demo.c32n $(GRAPHICS_VBLANKS) build/cons32-videobench
+
+test-graphics-v2-hosts: build/cons32-monitor build/cons32-mcp build/graphics-v2-fill.c32n
+	sh tests/integration/graphics-v2-hosts.sh build/cons32-monitor build/graphics-v2-fill.c32n build/cons32-mcp
 
 test-gfx-demos: build/cons32-monitor build/cons32-desktop build/graphics-demo.c32n \
                 build/kernel.c32n build/graphics-export.ppm build/graphics-demo.img
@@ -547,18 +569,266 @@ LIBGFX_NAMES = gfx_open gfx_close gfx_present gfx_reveal gfx_wait_frame gfx_clip
                gfx_queue_add \
                gfx_queue_submit gfx_region_set gfx_tile_upload_prepare gfx_display_capture \
                gfx_display_prepare gfx_prepared_start gfx_prepared_status gfx_prepared_wait \
-               gfx_prepared_close gfx_raster_copy
+               gfx_prepared_close gfx_raster_copy gfx_caps gfx_flush gfx_frame_wait gfx_frame_status
+
+# The command that compiles each LIBGFX object, shared with the determinism check below.
+LIBGFX_CC = build/cons32cc --isa=6 -I kernel/include -I system/include
 
 build/libgfx-objs/%.o: system/libgfx/%.c $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
                       $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
 	mkdir -p $(@D)
-	build/cons32cc --isa=6 -I kernel/include -I system/include -o $@ $<
+	$(LIBGFX_CC) -o $@ $<
 
 build/libgfx-objs/fixed.o: system/lisp/fixed_sine.h
 build/libgfx-objs/queue_seq.o build/libgfx-objs/prepared.o: kernel/seq_abi.h
 
 build/libgfx.o: $(LIBGFX_OBJECTS) build/cons32-ld
 	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES)) -o $@ $(LIBGFX_OBJECTS)
+
+# The same objects with the V2 driver's core exported too, for its probe only
+# (tests/integration/kernel/libgfx-v2/core.c), and with the probe's stand-in for a V2 session:
+# the loader exports no data, so the probe cannot set gfx_state itself. /SYS/LIB/LIBGFX.O never
+# exports these names.
+LIBGFX_CORE_NAMES = gfx2_set_init gfx2_slot_write gfx2_commit gfx2_commit_start gfx2_commit_settle \
+                    gfx2_started gfx2_published gfx2_wait gfx2_idle gfx2_stub_session \
+                    gfx2_reserve gfx2_record gfx2_surface gfx2_window gfx2_cost gfx2_flush_full \
+                    gfx2_upload gfx2_upload_step gfx2_uploads_drained gfx2_stage
+
+build/libgfx-objs/stub_session.o: tests/integration/kernel/libgfx-v2/stub_session.c \
+                                  $(wildcard system/libgfx/*.h) $(KERNEL_HEADERS) \
+                                  $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=6 -I kernel/include -I system/include -I system/libgfx -o $@ $<
+
+build/libgfx-core.o: $(LIBGFX_OBJECTS) build/libgfx-objs/stub_session.o build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES) $(LIBGFX_CORE_NAMES)) -o $@ \
+	    $(LIBGFX_OBJECTS) build/libgfx-objs/stub_session.o
+
+# The V2 library tasks leave build/libgfx.o byte-identical (plan ruling N13). libgfx-baseline
+# keeps the object a task starts from. libgfx-unchanged builds LIBGFX twice more from scratch,
+# into other directories, and requires both builds, the object in build/ and the baseline to be
+# the same bytes: the first comparisons show that the build embeds no path or time, so the last
+# one proves the sources compile to what they did.
+libgfx-baseline: build/libgfx.o
+	mkdir -p build/baseline
+	cp build/libgfx.o build/baseline/libgfx.o
+
+libgfx-unchanged: build/libgfx.o build/cons32cc build/cons32-ld
+	@test -f build/baseline/libgfx.o || { echo "libgfx-unchanged: run make libgfx-baseline first" >&2; exit 1; }
+	rm -rf build/libgfx-twice
+	for run in a b; do \
+	    mkdir -p build/libgfx-twice/$$run || exit 1; \
+	    for source in $(LIBGFX_SOURCES); do \
+	        $(LIBGFX_CC) -o build/libgfx-twice/$$run/$$(basename "$$source" .c).o "$$source" || exit 1; \
+	    done; \
+	    build/cons32-ld --library $(addprefix --export ,$(LIBGFX_NAMES)) -o build/libgfx-twice/$$run.o \
+	        $(patsubst system/libgfx/%.c,build/libgfx-twice/$$run/%.o,$(LIBGFX_SOURCES)) || exit 1; \
+	done
+	cmp build/libgfx-twice/a.o build/libgfx-twice/b.o
+	cmp build/libgfx-twice/a.o build/libgfx.o
+	cmp build/libgfx.o build/baseline/libgfx.o
+	@echo "libgfx-unchanged: two clean builds, build/libgfx.o and the baseline are identical"
+
+# LIBG2, the V2 graphics library (spec/abi/libg2-v1.md). It links six of LIBGFX's V2 driver
+# objects as LIBGFX builds them and defines the names they need from the rest of LIBGFX in
+# system/libg2/host.c (design ruling V10), so no LIBGFX file is compiled twice. It exports only
+# the g2_ calls.
+LIBG2_SOURCES = $(sort $(wildcard system/libg2/*.c))
+LIBG2_OBJECTS = $(patsubst system/libg2/%.c,build/libg2-objs/%.o,$(LIBG2_SOURCES))
+LIBG2_SHARED = $(addprefix build/libgfx-objs/,v2_set.o v2_commit.o v2_fence.o v2_upload.o v2_cost.o \
+               v2_flight.o)
+LIBG2_NAMES = g2_open g2_close g2_caps g2_submit g2_list_init g2_frame_wait g2_frame_status \
+              g2_palette_set g2_palette_get \
+              g2_present g2_region_set g2_glyphs g2_glyph_cells g2_glyph_rows g2_glyph_move \
+              g2_glyph_load g2_glyph_read g2_font_read g2_copper_commit g2_copper_disable \
+              g2_asset_alloc g2_asset_free g2_asset_info g2_asset_upload g2_asset_surface \
+              g2_raw_begin g2_raw_words g2_raw_slot g2_raw_commit g2_raw_result g2_raw_stop g2_raw_end \
+              g2_list_measure g2_text_atlas g2_font_reload g2_restore
+# The library's commit and owner part, and the probe build's switch (system/libg2/probe/), exported
+# for its probes only by build/libg2-core.o.
+LIBG2_CORE_NAMES = g2_commit g2_slot_wait g2_part_open g2_part_fits g2_part_add g2_part_surface \
+                   g2_part_commit g2_probe_fail_from g2_probe_spans g2_probe_settling \
+                   g2_assets_lose g2_probe_on_wait g2_shadow_invalidate g2_probe_before_span
+LIBG2_PROBE_OBJECTS = build/libg2-objs/probe/hook.o
+
+build/libg2-objs/%.o: system/libg2/%.c $(wildcard system/libg2/*.h) $(wildcard system/libgfx/*.h) \
+                     $(KERNEL_HEADERS) $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc
+	mkdir -p $(@D)
+	$(LIBGFX_CC) -o $@ $<
+
+# Release and debug builds (spec/abi/libg2-v1.md#release-and-debug-builds, owner decision
+# 2026-12-12): the same objects with system/libg2/flavour/release.c or debug.c, which checks every
+# command. build/libg2.o is LIBG2.O, build/libg2-debug.o is LIBG2D.O; the -core objects add the
+# probe exports.
+LIBG2_RELEASE = build/libg2-objs/flavour/release.o
+LIBG2_DEBUG = build/libg2-objs/flavour/debug.o
+
+build/libg2.o: $(LIBG2_OBJECTS) $(LIBG2_RELEASE) $(LIBG2_SHARED) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES)) -o $@ $(LIBG2_OBJECTS) \
+	    $(LIBG2_RELEASE) $(LIBG2_SHARED)
+
+build/libg2-debug.o: $(LIBG2_OBJECTS) $(LIBG2_DEBUG) $(LIBG2_SHARED) build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES)) -o $@ $(LIBG2_OBJECTS) \
+	    $(LIBG2_DEBUG) $(LIBG2_SHARED)
+
+build/libg2-core.o: $(LIBG2_OBJECTS) $(LIBG2_RELEASE) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED) \
+                    build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES) $(LIBG2_CORE_NAMES)) -o $@ \
+	    $(LIBG2_OBJECTS) $(LIBG2_RELEASE) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED)
+
+build/libg2-core-debug.o: $(LIBG2_OBJECTS) $(LIBG2_DEBUG) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED) \
+                          build/cons32-ld
+	build/cons32-ld --library $(addprefix --export ,$(LIBG2_NAMES) $(LIBG2_CORE_NAMES)) -o $@ \
+	    $(LIBG2_OBJECTS) $(LIBG2_DEBUG) $(LIBG2_PROBE_OBJECTS) $(LIBG2_SHARED)
+
+LIBG2_SESSION_SOURCES = tests/integration/kernel/libg2/session.c tests/integration/kernel/libg2/v1.c
+
+build/libg2-session.o: $(LIBG2_SESSION_SOURCES) tests/integration/kernel/libg2/probe.h \
+                      tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME) \
+                      build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(LIBG2_SESSION_SOURCES)
+
+build/libg2-session: build/libg2-session.o build/libg2-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-session.o build/libg2-core.o
+
+build/libg2-frames: tests/integration/kernel/libg2/frames.c tests/integration/kernel/libg2/probe.h \
+                    tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
+                    $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
+
+LIBG2_DISPLAY_SOURCES = tests/integration/kernel/libg2/display.c \
+                        tests/integration/kernel/libg2/display_copper.c
+
+build/libg2-display.o: $(LIBG2_DISPLAY_SOURCES) tests/integration/kernel/libg2/probe.h \
+                      tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME) \
+                      build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(LIBG2_DISPLAY_SOURCES)
+
+build/libg2-display: build/libg2-display.o build/libg2-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-display.o build/libg2-core.o
+
+build/libg2-assets: tests/integration/kernel/libg2/assets.c tests/integration/kernel/libg2/probe.h \
+                    tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
+                    $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
+
+LIBG2_RAW_SOURCES = tests/integration/kernel/libg2/raw.c tests/integration/kernel/libg2/raw_named.c
+
+build/libg2-raw.o: $(LIBG2_RAW_SOURCES) tests/integration/kernel/libg2/probe.h \
+                  tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME) \
+                  build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(LIBG2_RAW_SOURCES)
+
+build/libg2-raw: build/libg2-raw.o build/libg2-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-raw.o build/libg2-core.o
+
+build/libg2-list: tests/integration/kernel/libg2/list.c tests/integration/kernel/libg2/probe.h \
+                  tests/integration/kernel/libgfx/checkpoint.h build/libg2-core-debug.o build/libc.o \
+                  $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core-debug.o
+
+build/libg2-text: tests/integration/kernel/libg2/text.c tests/integration/kernel/libg2/probe.h \
+                  tests/integration/kernel/libgfx/checkpoint.h build/libg2-core-debug.o build/libc.o \
+                  $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core-debug.o
+
+build/libg2-release: tests/integration/kernel/libg2/release.c tests/integration/kernel/libg2/probe.h \
+                     tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
+                     $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
+
+LIBG2_PASSES_SOURCES = tests/integration/kernel/libg2/passes.c \
+                       tests/integration/kernel/libg2/incremental.c
+
+build/libg2-passes.o: $(LIBG2_PASSES_SOURCES) tests/integration/kernel/libg2/passes.h \
+                     tests/integration/kernel/libg2/probe.h tests/integration/kernel/libgfx/checkpoint.h \
+                     $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(LIBG2_PASSES_SOURCES)
+
+build/libg2-passes: build/libg2-passes.o build/libg2-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-passes.o build/libg2-core.o
+
+build/libg2-passes-debug: build/libg2-passes.o build/libg2-core-debug.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-passes.o build/libg2-core-debug.o
+
+build/libg2-both: tests/integration/kernel/libg2/both.c build/libgfx.o build/libg2.o build/libc.o \
+                  $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libgfx.o build/libg2.o
+
+# The V2 system image (plan ruling N11): the V1 image with LIBG2.O, and its debug build
+# LIBG2D.O, beside LIBGFX.O.
+build/system-v2.img: build/system.img build/libg2.o build/libg2-debug.o build/programs/COPBLIT2 \
+                     build/cons32-disk
+	cp build/system.img $@.tmp
+	build/cons32-disk $@.tmp put build/libg2.o /SYS/LIB/LIBG2.O
+	build/cons32-disk $@.tmp put build/libg2-debug.o /SYS/LIB/LIBG2D.O
+	build/cons32-disk $@.tmp put build/programs/COPBLIT2 /DEMO/COPBLIT2
+	mv $@.tmp $@
+
+test-libg2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img build/libg2-session \
+            build/libg2.o build/ld-symbols build/libg2-both build/libg2-frames build/libg2-display \
+            build/font8x16.bin build/cons32cc build/cons32-monitor build/libg2-assets \
+            build/libg2-raw build/libg2-list build/libg2-passes build/libg2-passes-debug \
+            build/libg2-release build/libg2-debug.o build/libg2-text
+	sh tests/integration/kernel/libg2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system-v2.img build/libg2-session build/libg2.o build/ld-symbols build/libg2-both \
+	    build/libg2-frames build/libg2-display build/font8x16.bin build/cons32cc \
+	    build/cons32-monitor build/libg2-assets build/libg2-raw build/libg2-list build/libg2-passes \
+	    build/libg2-passes-debug build/libg2-release build/libg2-debug.o build/libg2-text
+
+LIBG2_EPOCH_SOURCES = tests/integration/kernel/libg2/epoch.c tests/integration/kernel/libg2/epoch_race.c \
+                      tests/integration/kernel/libg2/epoch_hold.c
+
+build/libg2-epoch.o: $(LIBG2_EPOCH_SOURCES) tests/integration/kernel/libg2/probe.h \
+                     tests/integration/kernel/libg2/epoch.h tests/integration/kernel/libgfx/checkpoint.h \
+                     $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(LIBG2_EPOCH_SOURCES)
+
+build/libg2-epoch: build/libg2-epoch.o build/libg2-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-epoch.o build/libg2-core.o
+
+# COPBLIT1: the V1 demo's frame code, measured against COPBLIT2 by copblit_v2.sh.
+COPBLIT1_SOURCES = tests/integration/kernel/libg2/demo.c system/graphics/logo.c system/graphics/copper.c \
+                   system/graphics/vector.c system/graphics/logo_art.c system/graphics/mesh.c \
+                   system/graphics/display_moves.c
+
+build/copblit1.o: $(COPBLIT1_SOURCES) $(wildcard system/graphics/*.h) $(KERNEL_HEADERS) \
+                  build/cons32cc $(COMPILER_RUNTIME)
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(COPBLIT1_SOURCES)
+
+build/copblit1: build/copblit1.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
+
+# COPBLIT2 on a V2 machine: 120 frames at 60 Hz, a golden last frame, and the measurements.
+test-copblit-v2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.img \
+                 build/system-v2.img build/copblit1
+	sh tests/integration/kernel/copblit_v2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system.img build/system-v2.img build/copblit1
+
+# The system on a Graphics V2 machine: consoles, the GUI on LIBGFX's V2 driver, a scene pane not
+# available, and the GUI lending to a LIBG2 program, holding and resuming it.
+test-system-v2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img
+	sh tests/integration/graphics-v2-system.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system-v2.img
+
+# handover_race before every guarded span of the lender's work, 264 handovers in four sessions:
+# about 46 seconds, so it is in make test (plan ruling N12).
+test-libg2-lend-all: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img \
+                     build/libg2-epoch
+	sh tests/integration/kernel/libg2_lend.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system-v2.img build/libg2-epoch all
+
+# LIBG2 on the kernel's services: lending, CONFLICT, LOST and g2_restore on a V2 machine.
+test-libg2-lend: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img \
+                 build/libg2-epoch
+	sh tests/integration/kernel/libg2_lend.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system-v2.img build/libg2-epoch
 
 LIBGFX_PROBE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx/*.c))
 
@@ -613,6 +883,145 @@ test-libgfx: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system.i
 	    build/cons32-ld build/cons32-disk build/system.img build/libc.o build/libgfx.o
 	sh tests/integration/kernel/libgfx-prepared.sh build/cons32-mcp build/kernel.c32n \
 	    build/cons32-disk build/system.img build/libgfx.o build/gfx-prepared build/gfx-prepared-lease
+
+# LIBGFX v3 on a Graphics V2 machine (spec/abi/libgfx-v3.md): the V2 driver's sessions, batch
+# and filled drawing, its core below a session, the V1 suite's probes for the calls the driver
+# has (tests/integration/kernel/libgfx.sh with the V2 options) and the pane suite, which binds
+# no driver. The session and core probes are linked with build/libgfx-core.o for the gfx2_* names.
+LIBGFX_V2_HEADERS = $(wildcard tests/integration/kernel/libgfx-v2/*.h) \
+                    tests/integration/kernel/libgfx/checkpoint.h \
+                    $(wildcard system/libgfx/*.h) $(wildcard system/include/*.h) \
+                    $(KERNEL_HEADERS) $(COMPILER_RUNTIME)
+LIBGFX_V2_SESSION_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx-v2/session*.c))
+
+build/libgfx-v2-session.o: $(LIBGFX_V2_SESSION_SOURCES) $(LIBGFX_V2_HEADERS) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/include -I system/libgfx \
+	    -o $@ $(LIBGFX_V2_SESSION_SOURCES)
+
+build/libgfx-v2-session: build/libgfx-v2-session.o build/libgfx-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-session.o build/libgfx-core.o
+
+LIBGFX_V2_CORE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx-v2/core*.c))
+
+build/libgfx-v2-core.o: $(LIBGFX_V2_CORE_SOURCES) $(LIBGFX_V2_HEADERS) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/include -I system/libgfx \
+	    -o $@ $(LIBGFX_V2_CORE_SOURCES)
+
+build/libgfx-v2-core: build/libgfx-v2-core.o build/libgfx-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-core.o build/libgfx-core.o
+
+build/libgfx-v2-upload.o: tests/integration/kernel/libgfx-v2/upload.c $(LIBGFX_V2_HEADERS) \
+                         build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -I system/include -I system/libgfx -o $@ $<
+
+build/libgfx-v2-upload: build/libgfx-v2-upload.o build/libgfx-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-upload.o build/libgfx-core.o
+
+# The scene probe uses the public calls alone, so it is linked with LIBGFX's own object and
+# runs on a V1 machine too.
+LIBGFX_V2_SCENE_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx-v2/scene*.c))
+
+build/libgfx-v2-scene.o: $(LIBGFX_V2_SCENE_SOURCES) $(LIBGFX_V2_HEADERS) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/include \
+	    -o $@ $(LIBGFX_V2_SCENE_SOURCES)
+
+build/libgfx-v2-scene: build/libgfx-v2-scene.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-scene.o build/libgfx.o
+
+# The residency probe is the scene probe's kind, for a V2 machine with the minimum sizes.
+LIBGFX_V2_RESIDENCY_SOURCES = $(sort $(wildcard tests/integration/kernel/libgfx-v2/residency*.c))
+
+build/libgfx-v2-residency.o: $(LIBGFX_V2_RESIDENCY_SOURCES) $(LIBGFX_V2_HEADERS) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -I system/include \
+	    -o $@ $(LIBGFX_V2_RESIDENCY_SOURCES)
+
+build/libgfx-v2-residency: build/libgfx-v2-residency.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libgfx-v2-residency.o build/libgfx.o
+
+build/libgfx-v2-tile-write: tests/integration/kernel/libgfx-v2/tile_write.c $(KERNEL_HEADERS) \
+                            $(wildcard system/include/*.h) $(COMPILER_RUNTIME) build/cons32cc \
+                            build/libc.o build/cons32-ld
+	build/cons32cc --isa=6 -I kernel/include -I system/include -o $@.o $<
+	build/cons32-ld --libc build/libc.o -o $@ $@.o
+
+test-libgfx-v2: build/cons32-mcp build/cons32-monitor build/kernel.c32n build/cons32-disk \
+                build/system.img build/libgfx-v2-session build/libgfx-v2-core \
+                build/libgfx-v2-upload build/libgfx-v2-scene build/libgfx-v2-tile-write \
+                build/libgfx-v2-residency \
+                build/gfx-pane build/libgfx.o build/libgfx-probe
+	sh tests/integration/kernel/libgfx-v2.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system.img build/libgfx-v2-session build/libgfx-v2-core build/gfx-pane \
+	    build/libgfx.o build/libgfx-probe
+	sh tests/integration/kernel/libgfx-v2-upload.sh build/cons32-monitor build/kernel.c32n \
+	    build/cons32-disk build/system.img build/libgfx-v2-upload
+	sh tests/integration/kernel/libgfx-v2-scene.sh build/cons32-monitor build/kernel.c32n \
+	    build/cons32-disk build/system.img build/libgfx-v2-scene build/libgfx-v2-tile-write \
+	    build/libgfx-v2-residency
+
+# The LIBGFX identity check (spec/abi/libgfx-v3.md, The identity rule). cons32-gfxdiff boots one
+# disk on a V1 and a V2 machine and compares the composed frames at guest checkpoints. Each
+# program in libgfx-identity/ is a session; the harness's own tests build variants of shared.c
+# from a generated file that defines GFXID_SKEW, GFXID_FAIL, GFXID_BLANK, GFXID_EARLY,
+# GFXID_UNIFORM or GFXID_RANGE, as cons32cc has no -D.
+build/cons32-gfxdiff: $(MACHINE_SOURCES) $(wildcard tools/gfxdiff/*.odin) build/libcons32.a
+	$(ODIN) build tools/gfxdiff $(ODIN_FLAGS) $(ODIN_STYLE) -vet -o:speed -out:$@
+
+GFXID_HEADERS = tests/integration/kernel/libgfx/checkpoint.h $(KERNEL_HEADERS) $(COMPILER_RUNTIME)
+
+GFXID_HEADERS += tests/integration/kernel/libgfx-identity/identity.h
+GFXID_HEADERS += tests/integration/kernel/libgfx-identity/scene_assets.h
+GFXID_SESSIONS = shared drawing batch transfers lines raster_copy text queue scene scene_small
+
+$(GFXID_SESSIONS:%=build/gfxid/%.o): build/gfxid/%.o: \
+        tests/integration/kernel/libgfx-identity/%.c $(GFXID_HEADERS) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+
+GFXID_VARIANTS = skew fail blank early uniform range
+
+$(GFXID_VARIANTS:%=build/gfxid/%.c): Makefile
+	mkdir -p $(@D)
+	printf '#define GFXID_%s 1\n#include "shared.c"\n' \
+	    "$$(echo $(basename $(@F)) | tr a-z A-Z)" >$@
+
+$(GFXID_VARIANTS:%=build/gfxid/%.o): build/gfxid/%.o: build/gfxid/%.c \
+                                       tests/integration/kernel/libgfx-identity/shared.c \
+                                       $(GFXID_HEADERS) build/cons32cc
+	build/cons32cc --isa=6 -I kernel/include -I tests/integration/kernel/libgfx-identity -o $@ $<
+
+GFXID_PROGRAMS = $(GFXID_SESSIONS:%=build/gfxid/%) $(GFXID_VARIANTS:%=build/gfxid/%)
+
+$(GFXID_PROGRAMS): build/gfxid/%: build/gfxid/%.o build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
+
+# The twins of plan ruling N4: launch runs display_g1, built on LIBGFX, on a V1 machine and
+# display_g2, built on LIBG2, on a V2 machine.
+G2ID_DIR = tests/integration/kernel/libg2-identity
+G2ID_HEADERS = $(G2ID_DIR)/display.h $(G2ID_DIR)/drawing.h $(G2ID_DIR)/text.h \
+               tests/integration/kernel/libgfx/checkpoint.h \
+               $(KERNEL_HEADERS) $(COMPILER_RUNTIME)
+G2ID_PROGRAMS = build/gfxid/display_g1 build/gfxid/display_g2 build/gfxid/drawing_g1 \
+                build/gfxid/drawing_g2 build/gfxid/text_g1 build/gfxid/text_g2 build/gfxid/launch
+
+$(G2ID_PROGRAMS:%=%.o): build/gfxid/%.o: $(G2ID_DIR)/%.c $(G2ID_HEADERS) build/cons32cc
+	mkdir -p $(@D)
+	build/cons32cc --isa=6 -I kernel/include -o $@ $<
+
+build/gfxid/display_g1 build/gfxid/drawing_g1 build/gfxid/text_g1: build/gfxid/%: build/gfxid/%.o \
+                                                build/libgfx.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
+
+build/gfxid/display_g2 build/gfxid/drawing_g2 build/gfxid/text_g2: build/gfxid/%: build/gfxid/%.o \
+                                                build/libg2.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libg2.o
+
+build/gfxid/launch: build/gfxid/launch.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ $<
+
+test-libgfx-identity: build/cons32-gfxdiff build/cons32-mcp build/kernel.c32n build/cons32-disk \
+                      build/system.img $(GFXID_PROGRAMS) $(G2ID_PROGRAMS) build/gfx-pane
+	sh tests/integration/kernel/libgfx_identity.sh build/cons32-gfxdiff build/cons32-mcp \
+	    build/kernel.c32n build/cons32-disk build/system.img build/gfxid build/gfx-pane
 
 build/libgfx-view.o: tests/integration/kernel/libgfx-view.HC $(KERNEL_HEADERS) \
                     $(COMPILER_RUNTIME) build/cons32cc
@@ -960,6 +1369,7 @@ TST_LD_FLAGS_trapguard = --libc build/libc.o --export GuardFault --export GuardF
 TST_LD_FLAGS_nolibc = --nostdlib
 TST_LD_FLAGS_scenepane = --libc build/libc.o build/libgfx.o
 TST_LD_FLAGS_painter = --libc build/libc.o build/libgfx.o
+TST_LD_FLAGS_gfxlend = --libc build/libc.o build/libgfx.o
 # The tools (ADR 0015) are one HolyC32 program each, system/tools/NAME.HC including tool.HC, built
 # as build/programs/NAME in uppercase and put on the disk as /BIN/NAME in the order listed. VI,
 # the editor, is several files in system/tools/vi that vi.HC includes, and is installed last.
@@ -1007,6 +1417,7 @@ build/tst/%: build/tst-objs/%.o build/libc.o build/cons32-ld
 	build/cons32-ld $(or $(TST_LD_FLAGS_$*),--libc build/libc.o) -o $@ $<
 
 build/tst/scenepane: build/libgfx.o
+build/tst/gfxlend: build/libgfx.o
 build/tst/painter: build/libgfx.o
 
 build/tst/library: build/tst-objs/library.o
@@ -1044,7 +1455,7 @@ build/system-objs/SYNTH.o: system/sound/synthdemo.HC $(KERNEL_HEADERS) build/con
 	mkdir -p $(@D)
 	build/cons32cc -I kernel/include -o $@ $<
 
-build/system-objs/COPBLIT.o: $(COPBLIT_SOURCES) system/graphics/copblit.h $(KERNEL_HEADERS) \
+build/system-objs/COPBLIT.o: $(COPBLIT_SOURCES) $(wildcard system/graphics/*.h) $(KERNEL_HEADERS) \
                              build/cons32cc $(COMPILER_RUNTIME)
 	mkdir -p $(@D)
 	build/cons32cc --compile-all -c -I kernel/include -o $@ $(COPBLIT_SOURCES)
@@ -1118,6 +1529,20 @@ $(SOUND_PROGRAMS): build/libsnd.o
 build/programs/COPBLIT: build/system-objs/COPBLIT.o build/libgfx.o build/libc.o build/cons32-ld
 	mkdir -p $(@D)
 	build/cons32-ld --libc build/libc.o -o $@ $< build/libgfx.o
+
+# COPBLIT2, the copper-blitter demo on LIBG2 (V2 library plan Task 16), with the logo, mesh and
+# display Copper list it shares with the V1 demo. It goes into system-v2.img only.
+COPBLIT2_SOURCES = $(wildcard system/graphics/v2/*.c) system/graphics/logo_art.c \
+                   system/graphics/mesh.c system/graphics/display_moves.c
+
+build/system-objs/COPBLIT2.o: $(COPBLIT2_SOURCES) $(wildcard system/graphics/*.h system/graphics/v2/*.h) \
+                              $(KERNEL_HEADERS) build/cons32cc $(COMPILER_RUNTIME)
+	mkdir -p $(@D)
+	build/cons32cc --compile-all -c -I kernel/include -o $@ $(COPBLIT2_SOURCES)
+
+build/programs/COPBLIT2: build/system-objs/COPBLIT2.o build/libg2.o build/libc.o build/cons32-ld
+	mkdir -p $(@D)
+	build/cons32-ld --libc build/libc.o -o $@ $< build/libg2.o
 
 build/system-objs/GFXDESK.o: $(GRAPHICS_GUEST_SOURCES) examples/graphics/demo.h $(KERNEL_HEADERS) \
                              $(COMPILER_RUNTIME) build/cons32cc
@@ -1415,6 +1840,11 @@ test-kernel: build/cons32-mcp build/cons32-monitor build/cons32cc build/kernel.c
 		build/kernel-test.c32n kernel/exports.c build/cons32-disk build/system.img build/cons32-ld \
 		build/cons32-make build/kernel-panic.c32n build/kernel.o
 
+# The test kernel's suite on a Graphics V2 machine: V1-only tests report `skipped on V2`.
+test-kernel-v2: build/cons32-monitor build/kernel-test.c32n build/cons32-disk build/system.img
+	sh tests/integration/kernel_v2.sh build/cons32-monitor build/kernel-test.c32n build/cons32-disk \
+	    build/system.img kernel/test/main_test.c
+
 # The test kernel's checkpoint run, split from test-kernel to keep each under 60 seconds.
 test-kernel-checkpoint: build/cons32-monitor build/kernel-test.c32n build/cons32-disk build/system.img
 	sh tests/integration/kernel_checkpoint.sh build/cons32-monitor build/kernel-test.c32n build/cons32-disk \
@@ -1480,10 +1910,24 @@ test-pixels: build/cons32-mcp build/kernel.c32n build/system.img
 test-lend: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/lend.sh build/cons32-mcp build/kernel.c32n build/system.img
 
+# The graphics claim's end, a borrow, a return and the hold key on a Graphics V2 machine, which
+# must write no retired V1 register.
+test-graphics-claim-v2: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/graphics_claim_v2.sh build/cons32-mcp build/kernel.c32n \
+	    build/system.img
+
+# A LIBGFX lender on a Graphics V2 machine draws again after its borrower returns (kernel v9).
+test-gfx-lend-v2: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/gfx_lend_v2.sh build/cons32-mcp build/kernel.c32n build/system.img
+
 # Text consoles and the graphics console (Ctrl+Alt+F1 to F9 and F12) on the real kernel, from the
 # shell, over a graphics program that keeps running.
 test-console-switch: build/cons32-mcp build/kernel.c32n build/system.img
 	sh tests/integration/kernel/console_switch.sh build/cons32-mcp build/kernel.c32n build/system.img
+
+# The same on a Graphics V2 machine (kernel v9 §Console switching).
+test-console-switch-v2: build/cons32-mcp build/kernel.c32n build/system.img
+	sh tests/integration/kernel/console_switch.sh build/cons32-mcp build/kernel.c32n build/system.img v2
 
 # The scene lease, a game in a pane, on the real kernel, from the shell (ADR 0028 A4).
 test-scene-lease: build/cons32-mcp build/kernel.c32n build/system.img
@@ -1627,13 +2071,15 @@ test-lisp-desktop-rebuild: test-lisp-compiler $(LISP_DESKTOP_DEPS)
 		build/native-stack-v6.c32u build/cons32-disk build/lisp-rebuilt.img
 endif
 
-test-desktop: build/cons32-desktop build/cons32-monitor build/kernel.c32n build/cons32-disk \
+test-desktop: build/cons32-desktop build/cons32-monitor build/cons32-mcp build/graphics-v2-fill.c32n build/kernel.c32n build/cons32-disk \
               build/devices-demo.c32n build/disk-read.c32n \
               test-gfx-demos build/kernel-sound-desktop.c32n build/system.img \
               build/debugview/calls.c32n build/kernel.o build/demo-copper-blitter.c32n
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
 	    $(ODIN) test simulator/desktop $(ODIN_FLAGS) $(ODIN_STYLE) -vet $(SDL2_LINK) -out:build/desktop-test
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy build/cons32-desktop --once build/devices-demo.c32n
+	sh tests/integration/graphics-v2-hosts.sh build/cons32-monitor build/graphics-v2-fill.c32n build/cons32-mcp \
+	    build/cons32-desktop
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/hotspots.sh build
 	SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy sh tests/integration/desktop.sh \
 		build/cons32-desktop build/cons32-disk build/disk-read.c32n build/devices-demo.c32n build/kernel.o
@@ -1726,6 +2172,16 @@ build/cons32-emulatorbench: $(MACHINE_SOURCES) $(wildcard tools/emulatorbench/*.
 test-emulator-performance: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
 	build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
 
+# The bench's selection variable: V1 report format, refusal of a bad value, the V2 machine and
+# its Stage 7 message. Runs the bench three times, so it is not part of make test.
+test-emulatorbench-env: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+	sh tests/integration/emulatorbench-env.sh build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+
+# The same two workloads on a Graphics V2 machine with the oracle sizes. Not part of make test:
+# until LIBGFX has a V2 driver (Stage 7) it stops at its readiness check and says so.
+bench-emulator-v2: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+	CONS32_EMULATOR_GRAPHICS=v2 build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
+
 # The same workloads with 30 frames each traced edge by edge for the free-edge run lengths.
 bench-bus-idle: build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
 	CONS32_BUS_IDLE_RUNS=1 build/cons32-emulatorbench build/kernel.c32n build/bench-soccer.img build/bench-panel.img
@@ -1739,13 +2195,15 @@ check:
 test: check test-core test-mcp test-workspace test-guest-run test-developer-workbench test-shell-workbench \
       test-microcode test-memory test-native test-disk \
       test-devices test-console test-elf-text \
-      test-compiler test-sound test-graphics test-copper-blitter compiler-selfcheck test-runtime test-ld \
-      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-checkpoint test-kernel-profile test-kernel-timing \
+      test-compiler test-sound test-graphics test-graphics-v2-hosts test-copper-blitter compiler-selfcheck test-runtime test-ld \
+      ld-selfcheck test-make make-selfcheck test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
+      test-console-switch-v2 test-gfx-lend-v2 test-libg2-lend test-libg2-lend-all test-system-v2 \
+      test-copblit-v2 \
       test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \
-      test-libgfx test-libsnd \
+      test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libg2 test-libsnd \
       test-sound-software test-debugview test-debugui test-railball test-robo-soccer test-robo-maze test-emulator-performance \
       test-lisp-bootstrap test-lisp-runtime test-lisp-compiler-seed test-lisp-native-cache test-lisp-conditions \
       test-lisp-media test-lisp-packed-module test-lisp-workbench test-lisp-repl-loops

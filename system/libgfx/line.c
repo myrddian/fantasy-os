@@ -60,8 +60,9 @@ Cons32DeviceStatus gfx_line_begin(int32_t x0, int32_t y0, int32_t x1, int32_t y1
     if (gfx_empty(&gfx_state.clip)) {
         return CONS32_DEVICE_OK;
     }
-    if (gfx_state.pane) {
-        return gfx_pane_line(x0, y0, x1, y1, color);
+    if (gfx_state.detached) {
+        return gfx_state.pane ? gfx_pane_line(x0, y0, x1, y1, color)
+                              : gfx2_line_begin(x0, y0, x1, y1, color);
     }
 
     gfx_job_begin(GFX_LINE);
@@ -92,7 +93,7 @@ void gfx_line_setup(GfxJob *job, int32_t x0, int32_t y0, int32_t x1, int32_t y1,
 
 /* One step of the stepper: the major axis moves, and the minor axis when the error passes 0,
  * or reaches it while stepping toward +x or +y. */
-static void advance(GfxJob *job)
+void gfx_line_advance(GfxJob *job)
 {
     if (job->y_major) {
         job->y += job->step_y;
@@ -123,7 +124,7 @@ Cons32DeviceStatus gfx_line_cpu(GfxJob *job)
         if (--job->length == 0) {
             return CONS32_DEVICE_OK;
         }
-        advance(job);
+        gfx_line_advance(job);
     }
     return CONS32_DEVICE_PENDING;
 }

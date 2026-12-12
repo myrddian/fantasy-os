@@ -2802,6 +2802,204 @@ Where the time goes now, from a profile with `TimeEdges` around each step (it co
 
 **Emulator** (`make test-emulator-performance`, host load average about 5). Robo-Soccer's scoreboard uses `gfx_text`. With the same kernel and images, a DUEL linked against the base library published 89 scenes in 120 vblanks in both runs, and the merged library 116 in every run. Duel host speed: 88.60 and 88.39 MHz against 85.90, 86.84 and 87.58, with p99 3.36–3.39 ms against 3.56–3.62. That is about 2 % slower, under the load other sessions put on the host. The duel now runs more Blitter work per edge, so this needs a quiet-host rerun before anyone reads it as a cost. The panel ran at 89.78 MHz, 3.38 ms p99.
 
+## 2026-12-11: Graphics V2 stages 1 and 2 on V1 machines (branch claude/graphics-v2-impl, at e80d177d)
+
+Stages 1 and 2 add the display layout table, the V2 device beside V1, the CPU bus contract and the bus memory v9 refresh rule. A V1 machine (contract 8) gains a layout lookup per display access and two well-predicted branches per CPU edge.
+
+**Emulator** (`make test-emulator-performance`, host load average about 3): Robo-Soccer duel 89.12 MHz (3.27 ms p99), the panel 91.32 MHz (3.14 ms p99), against 88.52 and 92.28 MHz before the work. Within the host's few-percent variation, so no measurable cost.
+
+## 2026-12-11: Graphics V2 stages 3 to 6 on V1 machines (branch claude/graphics-v2-impl, e80d177d against HEAD)
+
+Stages 3 to 6 add the command processor, snapshot and ABI work and the host tools. Stage 6 itself changes only host code and the bench's `CONS32_EMULATOR_GRAPHICS` selection (V1 unless set). An unpaired run after Stage 6 read 81.93 MHz for the duel against 89.12 before, so it was measured as an interleaved A/B: a detached build of e80d177d (end of Stage 2) and HEAD, alternated A, B, six pairs, the same host load (load average 5 to 7).
+
+| Pair | e80d177d duel | HEAD duel | e80d177d panel | HEAD panel |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 85.64 | 82.11 | 89.79 | 90.24 |
+| 2 | 85.65 | 86.75 | 91.39 | 89.76 |
+| 3 | 86.21 | 85.64 | 89.32 | 86.00 |
+| 4 | 87.37 | 86.02 | 87.57 | 87.74 |
+| 5 | 85.82 | 86.98 | 88.26 | 90.28 |
+| 6 | 86.49 | 87.27 | 90.55 | 91.22 |
+| Mean | 86.20 | 85.80 | 89.48 | 89.21 |
+
+Means differ by 0.5 % (duel) and 0.3 % (panel), inside the 82 to 87 MHz spread of single runs, and HEAD wins three of six duel pairs. The 82 MHz figures are load outliers (the first run after a build, with other sessions running). So no regression from stages 3 to 6 is measured on V1; the earlier 89.12 and 91.32 were taken at lower load. Absolute figures at this load are about 3 % under those. No bisect by stage was needed.
+
+**V2** (`make bench-emulator-v2`): both machines are created with 53,603,200 device bytes and the kernel runs its 360 warm-up vblanks without a fault. Neither workload publishes a frame, as LIBGFX has no V2 driver, so the bench exits 1 with "V2 workloads need the LIBGFX V2 driver (Stage 7)". There is no V2 figure yet.
+
+## LIBG2 draw list, single-pass submit (Graphics V2 library Task 7A, 2026-12-12)
+
+The CPU cost of one `g2_submit`, read as the FRAME_REMAINING edges that pass while a long frame
+runs (V2 machine, oracle sizes, 1024 mode; the first four fills cover the page, the rest are 16
+by 16). Every submit measures the list (`g2_list_fit`), then emits every command again into the
+owner part, writing each descriptor slot whole in its own guarded span.
+
+| List | 6afc6c04 | Task 7A fix | of which the measure, after |
+| --- | ---: | ---: | ---: |
+| 20 fills | 178,116 | 129,776 | 37,371 |
+| 223 fills | 1,859,715 | 1,315,738 | 409,072 |
+| 10 fills and 213 hidden commands | 173,296 | 108,493 | 41,921 |
+
+**Where it goes (profile of 6afc6c04).** For 20 fills the measure walk alone took 66,454 edges
+(37 %) and the emit walk with the part and the commit the rest. The device side of a drawn
+fill (one slot span with its ownership test, 17 device stores at about 40 edges, a sixteenth of a
+list-run span) is about 1,000 to 1,100 edges, roughly 13 %; about 85 % was CPU work in the list
+path: two full emits, structures passed and returned by value, `gfx2_charge` three times a
+transfer and a `GraphicsEpoch` call for each asset source in each walk.
+
+**The fix** reads asset sources from the heap entry without the epoch, computes each
+transfer's charge once and hands it to the part, fills the emit's structures in place, tests a
+surface's `word3` before keying it, reads RAM_SIZE once a walk, skips hidden nodes in the walk
+without a call, and tests `TaskId` once a submit. The two emits remain, as does the whole-slot
+write: Task 7B's single emit into the pass buffer and its shadow (only changed words, spans only
+around them) are the next levers.
+
+## LIBG2 draw list, passes and incremental writes (Graphics V2 library Task 7B, 2026-12-12)
+
+The CPU cost of one `g2_submit`, timed with `TimeEdges` around the call after the previous frame
+is published, least of three (V2 machine, oracle sizes, 1024 mode; the first four fills cover
+the page, the rest are 16 by 16). The 7A column is Task 7A's library (c6a72658) timed by the same
+program, which matches the FRAME_REMAINING figures above. Every 7A submit wrote every word, so
+its three columns are one. In 7B a submit walks the list once and builds its first pass in RAM,
+comparing each transfer with the shadow as it is stored, then writes only the words that
+differ, each slot or 16-word list run in a guarded span only when a word of it changed.
+`REBUILD` writes every word, as 7A did; "moved" moves one fill by a pixel each submit.
+
+| List | 7A | 7B `REBUILD` | 7B unchanged | 7B moved |
+| --- | ---: | ---: | ---: | ---: |
+| 20 fills | 129,956 | 124,150 | 77,163 | 78,361 |
+| 223 fills | 1,315,832 | 1,255,777 | 731,143 | 732,341 |
+| 10 fills and 213 hidden commands | 108,093 | 108,749 | 85,210 | 85,210 |
+| 1 fill | | 17,707 | 14,851 | 14,851 |
+
+**Where it goes.** The walk alone (`g2_list_measure`, which emits and places every command
+without storing it) is 46,103 edges for 20 fills, 508,678 for 223 and 63,727 for 10 fills and
+213 hidden: about 2,280 edges a drawn fill and 200 a hidden node. An unchanged 223-fill submit
+spends 70 % of its time in that walk, about 1,000 edges a fill storing the list word, comparing
+the slot with the shadow and comparing the list words, and about 11,000 edges once a submit on
+the commit span (the copy window is 5,120) and the tests. The emit itself (`g2_emit`, the
+charge, the clip) is the next lever for long static lists; the design's later "unchanged run"
+mark would remove it.
+
+**Task 7B fix: a FILL fast path.** `g2_emit` emits a valid FILL wholly inside the clip
+directly, without the boxes (`fill_inside`, list_emit.c). Same program, same cases:
+
+| List | `REBUILD` before | after | unchanged before | after |
+| --- | ---: | ---: | ---: | ---: |
+| 20 fills | 124,150 | 114,518 | 77,163 | 65,942 |
+| 223 fills | 1,255,777 | 1,148,860 | 731,143 | 622,851 |
+| 10 fills and 213 hidden commands | 108,749 | 103,892 | 85,210 | 78,779 |
+
+The walk falls to 38,116 edges for 20 fills and 399,611 for 223 (about 1,790 a fill).
+
+**Passes.** A list of k passes walks once and then once more for each pass after the first,
+and writes each pass after the previous one has started; the shadow is invalid after it.
+
+## LIBG2 release and debug builds (Graphics V2 library Task 7C, 2026-12-12)
+
+Edges a `g2_submit`, the Task 7B program and cases (TimeEdges, least of three). The release
+build (`build/libg2.o`) checks no command field and has no node pre-walk; the debug build
+(`build/libg2-debug.o`) checks every command and walks the nodes first.
+
+| List | Release `REBUILD` | Release unchanged | Debug `REBUILD` | Debug unchanged |
+| --- | ---: | ---: | ---: | ---: |
+| 20 fills | 112,995 | 64,139 | 119,094 | 70,238 |
+| 223 fills | 1,132,356 | 602,896 | 1,199,966 | 672,119 |
+| 10 fills and 213 hidden commands | 86,003 | 62,337 | 107,126 | 83,085 |
+| 1 fill | 17,138 | 14,271 | 17,480 | 14,613 |
+
+The walk alone (`g2_list_measure`) is 36,124 / 377,726 / 43,979 edges in release and 42,231 /
+445,922 / 64,734 in debug: the checks cost about 300 edges a drawn command and the node walk
+about 100 a node. The release figures are also below Task 7B's fix (65,942 unchanged 20 fills),
+which validated in the emit.
+
+## LIBG2 text commands (Graphics V2 library Task 8, 2026-12-12)
+
+Edges a `g2_submit` of a list of one opaque TEXT command at the left edge, capacity equal to its
+count, release build, TimeEdges after the previous frame is published, least of three. "One glyph
+changed" flips a glyph byte before each submit, so the place is stale in the copy the submit
+names and its 16 rows are uploaded, one chunk a row.
+
+| Glyphs | Unchanged | One glyph changed |
+| ---: | ---: | ---: |
+| 1 | 18,301 | 45,960 |
+| 40 | 19,978 | 78,129 |
+| 128 | 23,763 | 156,306 |
+
+An unchanged text command costs its compare of the glyph bytes and the emit (about 3,500 edges
+above a fill at 1 glyph, 9,300 at 128). An upload costs about 27,000 edges of guarded chunk spans
+for the 16 rows plus about 1,000 edges a glyph to draw the rows from the font cache. A grown
+string uploads the same place, so adding a glyph costs as changing one.
+
+The fill cases of Task 7B's program after this task (release): 20 fills 113,382 `REBUILD`, 66,120
+unchanged; 223 fills 1,152,827 and 623,146; 10 fills and 213 hidden 87,092 and 63,418. They are
+about 3 % above Task 7C's: each transfer records its list node for a refusal's report, the charge
+tests for a side past 16,384 before gfx2_charge, and the submit asks the atlas for its copy and
+its uploads.
+
+Task 8 fix: the side test is one mask of SIZE (`0xC000C000`); 20 fills 113,362 `REBUILD` and
+66,100 unchanged, 223 fills 1,152,603 and 622,922, 10 fills and 213 hidden 87,082 and 63,408.
+
+## Graphics V2 library Task 13: V1 stepped edges after the kernel's hold and return
+
+The V1 stepped edges moved by 2 at commit c4b88cfd, the kernel's hold, return and resume on V2:
+batch `1605 5733 4738 1764 3555` became `1607 5735 4740 1766 3557`, and raster copy
+`1512 3775 3199 3660 3272` became `1514 3775 3199 3660 3272`. The review traced it to the kernel's
+layout: each V1 call makes one `TaskId` kernel call, and the kernel's code moved. LIBGFX's V1
+driver is unchanged, so this is the new baseline for the plan's V1-unchanged constraint.
+
+## Graphics V2 library Task 16: COPBLIT2 on LIBG2 against the V1 copblit
+
+`make test-copblit-v2`, oracle sizes, 640 × 480. COPBLIT2 (`system/graphics/v2`) keeps the V1
+demo's stage, logo, display Copper list and rotating octahedron. The logo is a bitmap asset that
+the draw list keys in each frame, and its wobble is region 1's scroll set once a frame. The
+octahedron is drawn as its 12 edges, not V1's filled faces, because a changed draw command costs
+about 8,000 CPU edges. COPBLIT1 is the V1 demo's own frame code (`demo.c` with logo.c, copper.c
+and vector.c) on a V1 machine.
+
+| Figure | COPBLIT2 (V2) | COPBLIT1 (V1) |
+| --- | ---: | ---: |
+| 120 frames took | 122 vertical blanks (60 Hz) | 354 vertical blanks (about 20 Hz) |
+| Edges a frame, its waits included | 269,457 (submit 251,024, region 1,618) | 785,583 (before its scene wait) |
+| Frame cost (device edges) | 129,431 | — (Blitter bands, no command list) |
+
+COPBLIT2's submit, on an idle device, for its 25-command frame list:
+
+| List | Edges |
+| --- | ---: |
+| After the object moved (12 lines changed) | 117,693 |
+| Unchanged | 103,279 |
+| Rebuilt (`CONS32_G2_REBUILD`) | 162,689 |
+
+An unchanged submit still walks and measures all 25 commands; the shadow of incremental writes
+saves about 60,000 edges of bank writes against a rebuild. A display Copper commit of the demo's
+whole list with a move for each logo row costs about 150,000 edges to write plus a wait for its
+latch: committed every frame it halves the rate (122 frames took 242 blanks). That is why
+COPBLIT2 commits the list once and sways the logo with one region write.
+
+
+## Graphics V1 against V2, end of the V2 library plan (2026-12-12)
+
+Measured at 68ac5b3b on the owner's Mac. Two kinds of number: guest cost (edges and blanks, deterministic) and host emulator speed (wall time, varies run to run).
+
+**Guest: the copper-blitter demo** (`make test-copblit-v2`, from Task 16). The V2 demo keys a pre-expanded logo and draws a wireframe; V1 recomposes a tiled scene. Not the same picture (the V2 wobble is a sway), so this compares the two models' typical cost, not identical work.
+
+| | COPBLIT2 (V2, LIBG2) | V1 copblit (LIBGFX) |
+| --- | --- | --- |
+| 120 frames take | 122 blanks (60 Hz) | 354 blanks (about 20 Hz) |
+| CPU edges per frame | 269,457, waits included | 785,583, before its scene wait |
+| Device frame cost | 129,431 edges | — |
+
+**Guest: LIBG2 submit costs** (release build, edges per `g2_submit`): 20 fills unchanged 66,100, rebuilt 113,362; 223 fills unchanged 622,922, rebuilt 1,152,603; text of 128 glyphs unchanged 23,763, one glyph changed 156,306. LIBGFX V1 stepped edges after the V2 kernel: batch 1607 5735 4740 1766 3557, raster copy 1514 3775 3199 3660 3272 (+2 each from kernel layout, see Task 13).
+
+**Host: emulator speed** (`make test-emulator-performance` and `make bench-emulator-v2`, 32,000,000 edges each):
+
+| Workload | V1 | V2 |
+| --- | --- | --- |
+| Robo-Soccer duel (LIBGFX; on V2 through the compatibility layer) | 90.23 MHz, p99 3.50 ms, bus idle 18.45% | 79.60 MHz, p99 4.22 ms, bus idle 20.18% |
+| 1024 × 768 panel (GFXPANEL) | 93.03 MHz, p99 3.19 ms, bus idle 16.40% | did not publish: GFXPANEL is in `scripts/graphics-v1-only.txt` |
+
+The V2 machine emulates about 12% slower on the host for the same guest workload: the command processor, pixel processors and TRAM model run per frame. On V2 the duel's scene count is not printed (the bench checks only that frames publish). `bench-emulator-v2` exits 2 until the panel workload is moved to V2 or skipped there (V1 stream).
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

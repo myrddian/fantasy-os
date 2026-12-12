@@ -6,6 +6,9 @@
 
 #include "lend_fixture.h"
 
+#include "gfx2_fixture.h"
+
+#include "../gfx_device.h"
 #include "../graphics_lend.h"
 #include "../input.h"
 
@@ -58,6 +61,18 @@ uint32_t lend_fx_event(uint32_t ms)
     return 0;
 }
 
+void lend_fx_console_key(uint32_t scancode)
+{
+    kernel_lock();
+    input_queue_put(KEY_PRESS | SCANCODE_LCTRL);
+    input_queue_put(KEY_PRESS | SCANCODE_LALT);
+    input_queue_put(KEY_PRESS | scancode);
+    input_queue_put(KEY_RELEASE | scancode);
+    input_queue_put(KEY_RELEASE | SCANCODE_LALT);
+    input_queue_put(KEY_RELEASE | SCANCODE_LCTRL);
+    kernel_unlock();
+}
+
 void lend_fx_hold_key(void)
 {
     kernel_lock();
@@ -97,24 +112,40 @@ void lend_fx_console_display(void)
 }
 
 /* The Blitter v2 registers the release keeps, back at their reset values for the next test, and
- * the system console shown. */
+ * the system console shown. A V2 machine has none of them: its device is left quiet instead. */
 void lend_fx_tidy(void)
 {
+    if (gfx_device_v2) {
+        gfx_device_release();
+        gfx_device_settle_on();
+        ConShow(VCON_SYSTEM);
+        return;
+    }
     *CONS32_BLIT_MODE = 0;
     *CONS32_BLIT_END_XY = 0;
     *CONS32_BLIT_QUEUE_CONTROL = 0;
     ConShow(VCON_SYSTEM);
 }
 
-/* Starts a fill of the whole 1024 x 768 window, about 50 ms of Blitter work. */
+/* Starts a fill of the whole 1024 x 768 window, about 50 ms of Blitter work. On a V2 machine,
+ * the fixture frame of gfx2_fixture.c instead, run once: about 37 ms. */
 void lend_fx_long_fill(void)
 {
+    if (gfx_device_v2) {
+        gfx2_fill_commit(CONS32_GFX2_ONCE);
+        return;
+    }
     *CONS32_BLIT_DST = (uint32_t)CONS32_HIRES_FRAMEBUFFER;
     *CONS32_BLIT_DST_XY = 0;
     *CONS32_BLIT_DST_STRIDE = 0;
     *CONS32_BLIT_SIZE = CONS32_PACK_XY(1024, 768);
     *CONS32_BLIT_COLOR = 0x21;
     *CONS32_BLIT_START = CONS32_BLIT_FILL;
+}
+
+void lend_fx_acquire_exit(void)
+{
+    TaskExit(GraphicsAcquire());
 }
 
 /* Runs fn as a lender task, at interactive priority, from the console's display to its end. */

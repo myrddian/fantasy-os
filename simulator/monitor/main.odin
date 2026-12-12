@@ -21,6 +21,8 @@ main :: proc() {
 			fmt.eprintln("Usage: cons32-monitor [--clocks N | --max-clocks N | --vblanks N] [--trace-micro] [--ram-mib N]")
 			fmt.eprintln("       [--sequencer-state] [PROGRAM.c32u | --native PROGRAM.c32n | --restore FILE]")
 			fmt.eprintln("       [--rom FILE] [--save FILE] [--disk FILE] [--disk-out FILE | --disk-volatile] [--frame FILE]")
+			fmt.eprintln("      ", machine.CONFIG_USAGE)
+			fmt.eprintln("       [--gfx-timeline FILE] [--gfx-timeline-event N --gfx-timeline-detail FILE]  (Graphics V2)")
 			fmt.eprintln("       [--wav FILE] [--text FILE] [--profile FILE] [--hotspots FILE] [--symbols KERNEL.o]")
 		}
 		os.exit(2)
@@ -32,7 +34,11 @@ main :: proc() {
 
 run_program :: proc(options: Options) -> bool {
 	system: machine.Machine
-	if !machine.init(&system, ram_bytes = options.ram_bytes) {
+	config, config_ok := machine_config(options)
+	if !config_ok {
+		return false
+	}
+	if !machine.init(&system, ram_bytes = options.ram_bytes, config = config) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		return false
 	}
@@ -83,7 +89,16 @@ run_program :: proc(options: Options) -> bool {
 		return false
 	}
 	disk_ok := machine.close_disk_session(&system)
-	return export_devices(&system, options, audio[:]) && disk_ok && run_succeeded(options, state) && hotspots_ok
+	exported := export_devices(&system, options, audio[:]) && gfx_timeline_export(&system, options)
+	return exported && disk_ok && run_succeeded(options, state) && hotspots_ok
+}
+
+// The configuration to create: the options', or on a restore without --graphics the file's.
+machine_config :: proc(options: Options) -> (machine.Machine_Config, bool) {
+	if options.restore != "" && !options.config_explicit {
+		return restore_config(options.restore)
+	}
+	return options.config, true
 }
 
 load_run :: proc(system: ^machine.Machine, options: Options) -> bool {

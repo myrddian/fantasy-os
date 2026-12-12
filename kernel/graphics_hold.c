@@ -6,6 +6,7 @@
 
 #include "graphics_lend.h"
 
+#include "gfx_device.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
@@ -92,9 +93,10 @@ void hold_end(GraphicsHold *h)
 }
 
 /* The save task's start: it holds the hold's tasks (graphics_group.c), keeps the register words
- * and cancels the Blitter queue. False, with h ending, when the borrower or the lender ended
- * first: an abandoned borrower's end returned the screen, and a borrower whose lender ended keeps
- * it. Called without the lock. */
+ * and cancels the Blitter queue. A V2 machine keeps no V1 register words, which peripherals v14
+ * retires. False, with h ending, when the borrower or the lender ended first: an abandoned
+ * borrower's end returned the screen, and a borrower whose lender ended keeps it. Called without
+ * the lock. */
 static bool hold_begin(GraphicsHold *h)
 {
     bool held = group_hold(h);
@@ -106,10 +108,14 @@ static bool hold_begin(GraphicsHold *h)
         return false;
     }
     scene_lease_drop(h->borrower); /* the save copies the scene its lessee would write */
-    save_capture_registers(h);
+    if (!gfx_device_v2) {
+        save_capture_registers(h);
+    } else {
+        graphics_capture(&h->display); /* kernel v9 §The hold, step 3 */
+    }
     vcon_seq_cancel();
-    *CONS32_GRAPHICS_RELEASE = 1;
-    *CONS32_BLIT_QUEUE_CONTROL = 0;
+    gfx_device_release();
+    h->begun = true;
     kernel_unlock();
     return true;
 }
@@ -125,9 +131,15 @@ static bool hold_finish(GraphicsHold *h, bool fits)
     kernel_lock();
     if (h->abandoned) {
         h->state = HOLD_ENDING;
+        if (gfx_device_v2 && h->begun) {
+            lend_hold_abandoned(h->borrower->entry->id); /* its end left the screen to HOLD */
+        }
     } else if (!fits || h->refused != 0 || h->lender == NULL) {
         h->no_space = !fits || h->refused != 0;
         h->state = HOLD_ENDING;
+        if (gfx_device_v2 && fits && h->lender != NULL) {
+            lend_return(h->borrower, LEND_HELD | LEND_NO_SPACE); /* a refused bind frame, E7 */
+        }
         TaskKill((int32_t)h->borrower->entry->id);
     } else {
         h->worker = NULL;
@@ -139,13 +151,49 @@ static bool hold_finish(GraphicsHold *h, bool fits)
     return kept;
 }
 
-/* One hold, made by the save task without the lock. */
+/* A hold on a V2 machine (kernel v9 §The hold): no save. A borrower that has not declared
+ * GraphicsRestores(1) is ended, as a save that does not fit is, and its lender gets 0901xx03
+ * (owner decision D3). Otherwise a quiet device, the working set zero, the lender's registers and
+ * the borrower's start, the bind frame for the lender's RASTER, and hold_finish's step 9. */
+static void hold_v2(GraphicsHold *h)
+{
+    gfx_device_wait_drained();
+    kernel_bind_step(4);
+    kernel_lock();
+    bool keep = graphics_restores(h->borrower) || h->abandoned; /* a dead one's flag is gone */
+    if (!keep) {
+        h->begun = false; /* its end, even before hold_finish's kill, is a plain return */
+        h->no_space = true;
+    }
+    kernel_unlock();
+    kernel_bind_step(3);
+    if (keep) {
+        gfx_device_settle_on();
+        gfx_device_zero_set();
+        kernel_lock();
+        lend_restore_lender();
+        uint32_t raster = lend_lent_raster();
+        kernel_unlock();
+        if (!kernel_bind_frame(raster)) {
+            h->refused = 1;
+        }
+    }
+    if (!hold_finish(h, keep)) {
+        hold_end(h);
+    }
+}
+
+/* One hold, made by the save task without the lock. The save list is V1's. */
 void hold_save(GraphicsHold *h)
 {
     bool fits;
 
     if (!hold_begin(h)) {
         hold_end(h); /* nothing was written, and its tasks run on */
+        return;
+    }
+    if (gfx_device_v2) {
+        hold_v2(h);
         return;
     }
     save_settle();

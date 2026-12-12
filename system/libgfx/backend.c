@@ -36,19 +36,18 @@ bool gfx_routing(uint32_t status)
            *CONS32_RASTER_BUFFER_CONTROL == gfx_state.route && (status & 3u) == gfx_state.route;
 }
 
+/* Only the V1 driver asks: a V2 machine has no Blitter state, and its transfers run inside
+ * frames. */
 bool gfx_blitter_busy(void)
 {
     return (*CONS32_BLIT_STATUS & CONS32_BLIT_BUSY) != 0;
 }
 
-/* The caller holds IE off through the batch. A latched routing change is possible only
- * if the requested and active modes differ. An outstanding flip can still retire. A pane
- * session's raster is a surface in RAM, which no routing or flip changes. */
+/* The V1 driver's route. The caller holds IE off through the batch. A latched routing change is
+ * possible only if the requested and active modes differ. An outstanding flip can still retire.
+ * A session that is not the V1 driver's asks GFX_CURRENT instead, which never comes here. */
 bool gfx_epoch_current(void)
 {
-    if (gfx_state.pane) {
-        return true;
-    }
     uint32_t raster = gfx_state.raster;
     uint32_t route = gfx_state.route;
     const volatile uint32_t *flips = raster ? CONS32_RASTER_FLIPS_1024 : CONS32_RASTER_FLIPS_640;
@@ -62,11 +61,12 @@ bool gfx_epoch_current(void)
     return GFX_ROUTE_CURRENT(flips, expected, mask, routing, raster, gfx_state.mode, route);
 }
 
-/* A pane session draws in RAM without the Blitter, so it never waits for it. */
+/* A pane session draws in RAM without the Blitter, so it never waits for it, and the V2 driver's
+ * transfers wait inside frames (detached.c). */
 Cons32DeviceStatus gfx_guard(bool blit)
 {
-    if (gfx_state.pane) {
-        return CONS32_DEVICE_OK;
+    if (gfx_state.detached) {
+        return gfx_detached_guard();
     }
     if (!gfx_epoch_current()) {
         return CONS32_DEVICE_CONFLICT;

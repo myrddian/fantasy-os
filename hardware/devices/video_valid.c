@@ -122,7 +122,7 @@ bool video_word_valid(enum video_word word, uint32_t value)
     return value == 0;
 }
 
-static bool copper_state_valid(const uint8_t *state, bool display, bool check_bank)
+bool video_copper_state_valid(const uint8_t *state, bool display, bool check_bank)
 {
     uint32_t select = video_extension_read(state, display ? VIDEO_DISPLAY_COPPER_EFFECTIVE
                                                           : VIDEO_SCENE_COPPER_EFFECTIVE);
@@ -266,7 +266,8 @@ static bool extension_valid(const uint8_t *state, bool render_busy)
     return (scene | display | requested | active | front | pending) <= 3 &&
            (pending & ~active) == 0 && video_extension_read(state, VIDEO_BLIT_COLOR) <= 0xff &&
            video_extension_read(state, VIDEO_EXTENSION_RESERVED) == 0 &&
-           copper_state_valid(state, false, render_busy) && copper_state_valid(state, true, true) &&
+           video_copper_state_valid(state, false, render_busy) &&
+           video_copper_state_valid(state, true, true) &&
            blit_state_valid(state, render_busy, front);
 }
 

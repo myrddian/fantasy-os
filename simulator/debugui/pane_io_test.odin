@@ -7,6 +7,7 @@
 package debugui
 
 import "core:slice"
+import "core:strings"
 import "core:testing"
 import cpu "cons32:simulator/bindings"
 import "cons32:simulator/debugview"
@@ -103,7 +104,7 @@ io_pane_scrolls_when_resized :: proc(t: ^testing.T) {
 	hover.wheel = -100
 	run_frame(b.ui, &b.rec, hover, 640, 400, panes)
 	expect_row(t, pane_text(&b, .IO), "SEQ 3  Idle  PC 0  - -  wait")
-	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, panes)
 	testing.expect_value(t, b.ui.io_top, 0)
 	expect_row(t, pane_text(&b, .IO), "IRQ   line 0")
 }
@@ -128,7 +129,7 @@ io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
 	paused_device := slice.clone(b.system.devices)
 	defer delete(paused_device)
 	panes := default_panes(&b.view)
-	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, panes)
 	rows := pane_text(&b, .IO)
 	expect_row(t, rows, "COPPER scene  working on bank 1  effective bad entry 1")
 	expect_row(t, rows, "COPPER display  working on bank 1  effective bank 1")
@@ -138,7 +139,7 @@ io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
 	for label in ([4]string{"SEQ 0", "SEQ 1", "SEQ 2", "SEQ 3"}) {
 		expect_row(t, rows, label)
 	}
-	run_frame(b.ui, &b.rec, {}, 1600, 1500, panes)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, panes)
 	testing.expect(t, slice.equal(rows, pane_text(&b, .IO)))
 	testing.expect(t, slice.equal(paused_device, b.system.devices))
 	testing.expect(t, at_pause == machine.inspect(&b.system))
@@ -169,5 +170,166 @@ io_pane_preserves_copper_and_blitter_run :: proc(t: ^testing.T) {
 	testing.expect(t, slice.equal(debugged_rgb[:3], color[:]))
 }
 
+@(test)
+pane_v2_has_timeline :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/graphics-v2-fill.c32n", config = machine.V2_MIN_CONFIG) {
+		return
+	}
+	testing.expect_value(t, debugview.advance(&b.view, 1_066_667), debugview.Stop.Budget)
+	debugview.pause(&b.view)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+	rows := pane_text(&b, .IO)
+	first, last, bus := -1, -1, -1
+	for line, row in rows {
+		if strings.has_prefix(line, "TIME  ") {
+			first = row if first < 0 else first
+			last = row
+		}
+		if strings.has_prefix(line, "BUS") {
+			bus = row
+		}
+	}
+	testing.expect(t, first > 0 && strings.has_prefix(rows[first - 1], "UPLOAD"))
+	testing.expect(t, last + 1 == bus)
+	expect_row(t, rows, "TIME  C 4262  base 64  commands ")
+	expect_row(t, rows, "TIME  top #1 FILL @0 band -  97 edges  2%")
+}
+
+@(test)
+pane_timeline_neutral :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/graphics-v2-fill.c32n", config = machine.V2_MIN_CONFIG) {
+		return
+	}
+	testing.expect_value(t, debugview.advance(&b.view, 1_066_667), debugview.Stop.Budget)
+	debugview.pause(&b.view)
+	before := slice.clone(b.system.devices)
+	defer delete(before)
+	for _ in 0 ..< 60 {
+		run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+		free_all(context.temp_allocator)
+	}
+	testing.expect(t, slice.equal(before, b.system.devices))
+}
+
+@(test)
+pane_v1_has_no_timeline :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, fixture("push")) {
+		return
+	}
+	debugview.pause(&b.view)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+	for line in pane_text(&b, .IO) {
+		testing.expect(t, !strings.has_prefix(line, "TIME  "))
+	}
+}
+
+@(test)
+timeline_lines_exact :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	system: machine.Machine
+	if !testing.expect(t, machine.init(&system, config = machine.V2_MIN_CONFIG)) {
+		return
+	}
+	defer machine.destroy(&system)
+	v := debugview.make_view(&system)
+	defer debugview.destroy(&v)
+	zero, _ := debugview.gfx_timeline_brief(&v)
+	lines, count := gfx2_timeline_lines(zero)
+	testing.expect_value(t, count, 2)
+	testing.expect_value(t, lines[0], "TIME  C 4161  base 64  commands 1  memory 4096+0  events 4")
+	testing.expect(t, strings.has_prefix(lines[1], "TIME  top #1 END @0 band -  1 edges"), lines[1])
+
+	// A hand-built brief: the cursor in each kind of event.
+	frame := machine.Gfx_Timeline_Event{0, 64, 0, 0, 0, 0xFFFF_FFFF, 0, 0}
+	latency := machine.Gfx_Timeline_Event{161, 4096, 3, 0, 0, 0xFFFF_FFFF, 0, 0}
+	transfer := machine.Gfx_Timeline_Event{4257, 5, 4, 0, 0, 0xFFFF_FFFF, 0, 0}
+	cases := [?]struct {
+		event:   machine.Gfx_Timeline_Event,
+		ordinal: int,
+		cursor:  u32,
+		line:    string,
+	}{
+		{frame, 0, 10, "TIME  now 10/4262 (modelled)  #0 FRAME_BASE @- band - +10"},
+		{latency, 2, 200, "TIME  now 200/4262 (modelled)  #2 MEM_LATENCY @- band - +39"},
+		{transfer, 3, 4259, "TIME  now 4259/4262 (modelled)  #3 MEM_TRANSFER @- band - +2"},
+	}
+	for c in cases {
+		b := debugview.Gfx_Timeline_Brief{}
+		b.summary.cost, b.summary.cursor = 4262, c.cursor
+		b.now, b.now_ordinal = c.event, c.ordinal
+		got, n := gfx2_timeline_lines(b)
+		testing.expect_value(t, n, 2)
+		testing.expect_value(t, got[1], c.line)
+	}
+}
+
+@(test)
+timeline_now_line_exact :: proc(t: ^testing.T) {
+	defer free_all(context.temp_allocator)
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/graphics-v2-fill.c32n", config = machine.V2_MIN_CONFIG) {
+		return
+	}
+	for _ in 0 ..< 600_000 {
+		state, _ := machine.inspect_gfx2(&b.system)
+		if state.frame_state == 1 && state.frame_remaining <= 4262 - 100 {
+			break
+		}
+		machine.run_clocks(&b.system, 1)
+	}
+	brief, _ := debugview.gfx_timeline_brief(&b.view)
+	lines, count := gfx2_timeline_lines(brief)
+	testing.expect_value(t, count, 4)
+	testing.expect_value(t, lines[1], "TIME  now 100/4262 (modelled)  #1 FILL @0 band - +36")
+}
+
 // SPDX-FileCopyrightText: 2026 Enzo Reyes
 // SPDX-License-Identifier: GPL-3.0-or-later
+
+@(test)
+pane_v2_lines :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, "build/graphics-v2-fill.c32n", config = machine.V2_MIN_CONFIG) {
+		return
+	}
+	testing.expect_value(t, debugview.advance(&b.view, 1_066_667), debugview.Stop.Budget)
+	debugview.pause(&b.view)
+	before := slice.clone(b.system.devices)
+	defer delete(before)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+	rows := pane_text(&b, .IO)
+	expect_row(t, rows, "GFX2  frame idle  commit none  STOP ONCE  started 1  published 1")
+	expect_row(t, rows, "GFX2  cost ")
+	expect_row(t, rows, "PAGES raster 000C0000 front 1  scene 00180000 front 0  640x480")
+	expect_row(t, rows, "UPLOAD idle  level 0  left 0  refused 0")
+	expect_row(t, rows, "BUS   contract 9")
+	expect_row(t, rows, "COPPER display")
+	for line in rows {
+		testing.expect(t, !strings.has_prefix(line, "BLITTER") && !strings.has_prefix(line, "RASTER"))
+		testing.expect(t, !strings.has_prefix(line, "COPPER scene"))
+		testing.expect(t, !strings.contains(line, "render ") && !strings.contains(line, "sprites "))
+	}
+	testing.expect(t, slice.equal(before, b.system.devices))
+}
+
+@(test)
+pane_v1_has_bus_line :: proc(t: ^testing.T) {
+	b: Bench
+	defer bench_close(&b)
+	if !bench_open(t, &b, fixture("push")) {
+		return
+	}
+	debugview.pause(&b.view)
+	run_frame(b.ui, &b.rec, {}, 1600, 1600, default_panes(&b.view))
+	rows := pane_text(&b, .IO)
+	expect_row(t, rows, "BUS   contract 8  refresh age 0  edges 0  stalls 0")
+	expect_row(t, rows, "BLITTER")
+}

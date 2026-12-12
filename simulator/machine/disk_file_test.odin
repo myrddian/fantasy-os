@@ -148,9 +148,9 @@ snapshot_carries_32_mib_medium :: proc(t: ^testing.T) {
 
 	snapshot := make([]byte, snapshot_size(&system))
 	defer delete(snapshot)
-	testing.expect_value(t, len(snapshot), 57_250_700)
+	testing.expect_value(t, len(snapshot), 57_250_784)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:8]), "C32S\x12\x00\x00\x00")
+	testing.expect_value(t, string(snapshot[:8]), SNAPSHOT_HEADER)
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
 		return
 	}

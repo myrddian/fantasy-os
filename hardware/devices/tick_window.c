@@ -7,6 +7,7 @@
 #include "tick_window.h"
 
 #include "cons32_machine.h"
+#include "gfx2_internal.h"
 #include "sound_internal.h"
 #include "video_blit.h"
 #include "video_extension_internal.h"
@@ -47,6 +48,9 @@ uint32_t device_quiet_edges(const uint8_t *state)
     event = sooner(event, reg_read(state, DISK_WAIT));
     event = sooner(event, video_read(state, VIDEO_REMAINING));
     event = sooner(event, video_extension_read(state, VIDEO_BLIT_REMAINING));
+    if (graphics_is_v2(state)) {
+        event = sooner(event, gfx2_next_event(state));
+    }
     return event - 1;
 }
 
@@ -70,6 +74,9 @@ void device_advance_quiet(uint8_t *state, uint32_t edges)
                 video_read(state, VIDEO_ACCUMULATOR) + edges * VIDEO_REFRESH_HZ);
     if (video_read(state, VIDEO_STATE) == VIDEO_BUSY) {
         video_write(state, VIDEO_REMAINING, video_read(state, VIDEO_REMAINING) - edges);
+    }
+    if (graphics_is_v2(state)) {
+        gfx2_advance_quiet(state, edges);
     }
     uint32_t blit = video_extension_read(state, VIDEO_BLIT_REMAINING);
     if (blit != 0) {

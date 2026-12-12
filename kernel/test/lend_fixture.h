@@ -25,6 +25,8 @@ uint32_t lend_fx_event(uint32_t ms);
 
 /* Ctrl+Alt+F12, pressed and released, through the input routing. */
 void lend_fx_hold_key(void);
+/* Ctrl+Alt+scancode, pressed and released: 58 is F1, 69 F12. */
+void lend_fx_console_key(uint32_t scancode);
 
 uint32_t lend_fx_pool_used(void);
 
@@ -35,6 +37,8 @@ bool lend_fx_wait(volatile int32_t *flag, uint32_t ms);
 void lend_fx_console_display(void);
 void lend_fx_tidy(void);
 void lend_fx_long_fill(void);
+/* A task body: GraphicsAcquire, and its result as the exit code. */
+void lend_fx_acquire_exit(void);
 
 #define LEND_FX_KEY 77u /* the PRESENT_KEY of the hold tests' lender */
 void lend_fx_run(void (*fn)(void));

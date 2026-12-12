@@ -7,6 +7,7 @@
 package monitor
 
 import "core:fmt"
+import cpu "cons32:simulator/bindings"
 import "cons32:simulator/machine"
 
 run_video :: proc(system: ^machine.Machine, count: u32, audio: ^[dynamic]byte) -> (machine.State, bool) {
@@ -31,6 +32,10 @@ run_video :: proc(system: ^machine.Machine, count: u32, audio: ^[dynamic]byte) -
 }
 
 print_video :: proc(system: ^machine.Machine) {
+	if system.config.graphics == cpu.GRAPHICS_V2 {
+		print_video_v2(system)
+		return
+	}
 	frames, _ := machine.video_peek(system, machine.VIDEO_FRAME_OFFSET)
 	published, _ := machine.video_peek(system, machine.VIDEO_PUBLISHED_OFFSET)
 	edges, _ := machine.video_peek(system, machine.VIDEO_RENDER_EDGES_OFFSET)
@@ -38,6 +43,19 @@ print_video :: proc(system: ^machine.Machine) {
 	sprites, _ := machine.video_peek(system, machine.VIDEO_SPRITE_RESULT_OFFSET)
 	fmt.printfln("Video: frames=%d published=%d render_edges=%d sprite_samples=%d dropped=%d",
 		frames, published, edges, samples, (sprites >> 16) & 0xff)
+}
+
+// The Graphics V2 line (Stage 6 ruling N13): frames, started, published, FRAME_COST and the two
+// refusal counts, from register offsets 008, 320, 324, 328, 330 and 334.
+print_video_v2 :: proc(system: ^machine.Machine) {
+	frames, _ := machine.video_peek(system, machine.VIDEO_FRAME_OFFSET)
+	started, _ := machine.video_peek(system, machine.VIDEO_GFX_STARTED_OFFSET)
+	published, _ := machine.video_peek(system, machine.VIDEO_GFX_PUBLISHED_OFFSET)
+	cost, _ := machine.video_peek(system, machine.VIDEO_GFX_FRAME_COST_OFFSET)
+	commit_refusals, _ := machine.video_peek(system, machine.VIDEO_GFX_COMMIT_REFUSALS_OFFSET)
+	upload_refusals, _ := machine.video_peek(system, machine.VIDEO_GFX_UPLOAD_REFUSALS_OFFSET)
+	fmt.printfln("Video: frames=%d started=%d published=%d frame_cost=%d commit_refusals=%d upload_refusals=%d",
+		frames, started, published, cost, commit_refusals, upload_refusals)
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

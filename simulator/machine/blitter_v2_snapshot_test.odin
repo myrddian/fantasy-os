@@ -93,7 +93,7 @@ snapshot_v15_mid_queue_replays :: proc(t: ^testing.T) {
 	snapshot := make([]byte, SNAPSHOT_SIZE)
 	defer delete(snapshot)
 	testing.expect(t, save_snapshot(&system, snapshot))
-	testing.expect_value(t, string(snapshot[:8]), "C32S\x12\x00\x00\x00")
+	testing.expect_value(t, string(snapshot[:8]), SNAPSHOT_HEADER)
 	testing.expect_value(t, len(snapshot) - SNAPSHOT_ROM_END, V15_DEVICE_BYTES + 2560)
 	if !testing.expect(t, restore_snapshot(&fork, snapshot)) {
 		return

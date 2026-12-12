@@ -148,6 +148,11 @@ uint64_t video_submit(uint8_t *state);
 void video_plan_sprites(const uint8_t *state, uint32_t scene_size, Sprite_Plan *plan);
 void video_render(uint8_t *state, const Sprite_Plan *plan);
 uint32_t video_valid(const uint8_t *state);
+/* The effective selection and result of the Display (or scene) Copper, against its bank. */
+bool video_copper_state_valid(const uint8_t *state, bool display, bool check_bank);
+/* The vertical-blank latch of the presentation registers, glyph registers, region table and
+ * scene palette. The Display Copper selection is latched separately. */
+void video_display_latch(uint8_t *state);
 
 /* The register page F005C100-F005C1FF, peripherals v11. */
 #define VIDEO_PAGE2_BASE UINT32_C(0x100)
@@ -155,6 +160,8 @@ uint32_t video_valid(const uint8_t *state);
 bool video_page2_register(uint32_t offset);
 bool video_page2_mapped(uint32_t offset);
 bool video_page2_peek(const uint8_t *state, uint32_t offset, uint32_t *value);
+/* The V1 register read behind cons32_video_peek; a V2 machine reaches it for the kept offsets. */
+uint32_t video_peek_v1(const uint8_t *state, uint32_t offset, uint32_t *value);
 uint64_t video_page2_write(uint8_t *state, uint32_t offset, uint32_t value);
 
 bool video_glyph_register(uint32_t offset);

@@ -5,6 +5,7 @@
  */
 
 #include "disk.h"
+#include "gfx2_internal.h"
 #include "sound_internal.h"
 #include "sound_pcm.h"
 #include "video_internal.h"
@@ -29,6 +30,10 @@ void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes)
 {
     uint32_t disk_tag = reg_read(state, DISK_TAG);
     uint32_t disk_service = reg_read(state, DISK_SERVICE);
+    uint32_t config[5];
+    for (uint32_t i = 0; i < 5; i++) {
+        config[i] = reg_read(state, GRAPHICS_SELECT + i);
+    }
     for (uint32_t i = 0; i < CONS32_DISK_OFFSET; i++) {
         state[i] = 0;
     }
@@ -39,10 +44,24 @@ void cons32_devices_reset(uint8_t *state, uint32_t ram_bytes)
     reg_write(state, DISK_TAG, disk_tag);
     reg_write(state, DISK_SERVICE, disk_service);
     reg_write(state, RAM_SIZE, ram_bytes);
+    for (uint32_t i = 0; i < 5; i++) {
+        reg_write(state, GRAPHICS_SELECT + i, config[i]);
+    }
     palette_reset(state + CONS32_PALETTE_OFFSET);
     text_reset(state);
     sound_reset(state);
-    video_reset(state);
+    if (graphics_is_v2(state)) {
+        gfx2_reset(state);
+    } else {
+        video_reset(state);
+    }
+}
+
+/* The rules that hold only between edges, which a restored snapshot must meet. A state inside
+ * an edge, between its bus transaction and its tick, may break them. */
+bool devices_between_edges_valid(const uint8_t *state)
+{
+    return !graphics_is_v2(state) || gfx2_between_edges_valid(state);
 }
 
 uint32_t cons32_devices_valid(const uint8_t *state)
@@ -50,11 +69,17 @@ uint32_t cons32_devices_valid(const uint8_t *state)
     if (reg_read(state, INPUT_HEAD) >= INPUT_CAPACITY ||
         reg_read(state, INPUT_COUNT) > INPUT_CAPACITY || reg_read(state, MAIL_FLAGS) > 3 ||
         !disk_state_valid(state) || reg_read(state, MODE) >= TEXT_MODES || reg_read(state, CURSOR) > 0xffff ||
-        reg_read(state, CURSOR_STYLE) > 0xffff || reg_read(state, IRQ_PENDING) > IRQ_MACHINE_MASK ||
-        reg_read(state, IRQ_ENABLE) > IRQ_MACHINE_MASK || !ram_size_valid(reg_read(state, RAM_SIZE))) {
+        reg_read(state, CURSOR_STYLE) > 0xffff ||
+        reg_read(state, IRQ_PENDING) > irq_machine_mask(state) ||
+        reg_read(state, IRQ_ENABLE) > irq_machine_mask(state) ||
+        !ram_size_valid(reg_read(state, RAM_SIZE))) {
         return 0;
     }
-    for (uint32_t index = RAM_SIZE + 1; index < INPUT_FIFO; index++) {
+    uint32_t config[5];
+    if (!cons32_devices_config(state, config)) {
+        return 0;
+    }
+    for (uint32_t index = VRAM_BYTES + 1; index < INPUT_FIFO; index++) {
         if (reg_read(state, index) != 0) {
             return 0;
         }
@@ -64,7 +89,10 @@ uint32_t cons32_devices_valid(const uint8_t *state)
             return 0;
         }
     }
-    return sound_valid(state) && video_valid(state);
+    if (!sound_valid(state)) {
+        return 0;
+    }
+    return graphics_is_v2(state) ? gfx2_valid(state) : video_valid(state);
 }
 
 uint32_t cons32_input_push(uint8_t *state, uint32_t event)

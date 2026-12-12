@@ -26,15 +26,15 @@ static int32_t queued(void)
 {
     static const uint8_t glyphs[3] = {DOT, BAR, DOT};
     OK(gfx_text(100, 100, glyphs, 3, 5, 6));
-    CHECK(PIXEL_1024(100, 100) == 5 && PIXEL_1024(101, 100) == 6 && PIXEL_1024(107, 100) == 5);
-    CHECK(PIXEL_1024(108, 100) == 5 && PIXEL_1024(111, 115) == 5 && PIXEL_1024(112, 115) == 6);
-    CHECK(PIXEL_1024(116, 100) == 5 && PIXEL_1024(100, 101) == 6 && PIXEL_1024(123, 115) == 6);
-    CHECK(PIXEL_1024(124, 100) != 5 && PIXEL_1024(100, 116) != 6);
+    V1(PIXEL_1024(100, 100) == 5 && PIXEL_1024(101, 100) == 6 && PIXEL_1024(107, 100) == 5);
+    V1(PIXEL_1024(108, 100) == 5 && PIXEL_1024(111, 115) == 5 && PIXEL_1024(112, 115) == 6);
+    V1(PIXEL_1024(116, 100) == 5 && PIXEL_1024(100, 101) == 6 && PIXEL_1024(123, 115) == 6);
+    V1(PIXEL_1024(124, 100) != 5 && PIXEL_1024(100, 116) != 6);
 
     OK(gfx_fill(100, 120, 24, 16, 7));
     OK(gfx_text(100, 120, glyphs, 3, 9, CONS32_GFX_TRANSPARENT));
-    CHECK(PIXEL_1024(100, 120) == 9 && PIXEL_1024(101, 120) == 7 && PIXEL_1024(108, 135) == 9);
-    CHECK(PIXEL_1024(112, 135) == 7 && PIXEL_1024(123, 121) == 7);
+    V1(PIXEL_1024(100, 120) == 9 && PIXEL_1024(101, 120) == 7 && PIXEL_1024(108, 135) == 9);
+    V1(PIXEL_1024(112, 135) == 7 && PIXEL_1024(123, 121) == 7);
     return 0;
 }
 
@@ -49,9 +49,9 @@ static int32_t xor_bands(void)
     OK(gfx_blit_mode(CONS32_GFX_XOR));
     OK(gfx_text(0, 220, glyphs, 128, 0x0F, 0x50));
     OK(gfx_blit_mode(CONS32_GFX_REPLACE));
-    CHECK(PIXEL_1024(0, 220) == 0x6C && PIXEL_1024(1, 220) == 0x63);
-    CHECK(PIXEL_1024(1023, 220) == 0x6C && PIXEL_1024(1022, 220) == 0x63);
-    CHECK(PIXEL_1024(0, 235) == 0x63 && PIXEL_1024(1023, 235) == 0x63);
+    V1(PIXEL_1024(0, 220) == 0x6C && PIXEL_1024(1, 220) == 0x63);
+    V1(PIXEL_1024(1023, 220) == 0x6C && PIXEL_1024(1022, 220) == 0x63);
+    V1(PIXEL_1024(0, 235) == 0x63 && PIXEL_1024(1023, 235) == 0x63);
     return 0;
 }
 
@@ -63,12 +63,12 @@ static int32_t clipped(void)
     OK(gfx_clip(203, 160, 100, 16));
     OK(gfx_text(200, 160, bars, 2, 5, 6));
     OK(gfx_clip(0, 0, 1024, 768));
-    CHECK(PIXEL_1024(202, 160) == 7 && PIXEL_1024(203, 160) == 5 && PIXEL_1024(204, 175) == 6);
-    CHECK(PIXEL_1024(208, 175) == 5 && PIXEL_1024(215, 160) == 6);
+    V1(PIXEL_1024(202, 160) == 7 && PIXEL_1024(203, 160) == 5 && PIXEL_1024(204, 175) == 6);
+    V1(PIXEL_1024(208, 175) == 5 && PIXEL_1024(215, 160) == 6);
 
     OK(gfx_text(-3, 180, bars, 2, 5, 6));
-    CHECK(PIXEL_1024(0, 180) == 5 && PIXEL_1024(1, 180) == 6 && PIXEL_1024(4, 195) == 6);
-    CHECK(PIXEL_1024(5, 180) == 5 && PIXEL_1024(8, 195) == 5 && PIXEL_1024(9, 180) == 6);
+    V1(PIXEL_1024(0, 180) == 5 && PIXEL_1024(1, 180) == 6 && PIXEL_1024(4, 195) == 6);
+    V1(PIXEL_1024(5, 180) == 5 && PIXEL_1024(8, 195) == 5 && PIXEL_1024(9, 180) == 6);
     return 0;
 }
 
@@ -81,25 +81,34 @@ static int32_t steps(void)
     CHECK(gfx_text_begin(300, 200, 2, 5, 6) == CONS32_DEVICE_PENDING);
     do {
         CHECK(gfx_progress(&next) == CONS32_DEVICE_PENDING);
+        if (next.wait == CONS32_GFX_WAIT_FRAME) {
+            WaitFrame(); /* the V2 driver's batch waits for the earlier frame to start */
+        }
         status = gfx_step(glyphs + next.offset, next.length, 0);
     } while (status == CONS32_DEVICE_PENDING);
     CHECK(status == CONS32_DEVICE_OK);
-    CHECK(PIXEL_1024(300, 200) == 5 && PIXEL_1024(304, 215) == 6 && PIXEL_1024(308, 200) == 5);
-    CHECK(PIXEL_1024(315, 200) == 5 && PIXEL_1024(309, 200) == 6);
+    V1(PIXEL_1024(300, 200) == 5 && PIXEL_1024(304, 215) == 6 && PIXEL_1024(308, 200) == 5);
+    V1(PIXEL_1024(315, 200) == 5 && PIXEL_1024(309, 200) == 6);
 
     CHECK(gfx_text_begin(320, 200, 2, 5, 6) == CONS32_DEVICE_PENDING);
     CHECK(gfx_step(glyphs, 1, 0) == CONS32_DEVICE_PENDING);
-    CHECK(gfx_cancel() == CONS32_DEVICE_PENDING);
-    do {
+    /* The V1 driver has drawn the first glyph and waits for its expand. The V2 driver records a
+     * string with its last glyph, so its cancel ends the operation at once with nothing drawn. */
+    status = gfx_cancel();
+    CHECK(status == (probe_v1() ? CONS32_DEVICE_PENDING : CONS32_DEVICE_OK));
+    while (status == CONS32_DEVICE_PENDING) {
         status = gfx_step(0, 0, 0);
-    } while (status == CONS32_DEVICE_PENDING);
+    }
     CHECK(status == CONS32_DEVICE_OK);
-    CHECK(PIXEL_1024(320, 200) == 5 && PIXEL_1024(324, 200) == 6 && PIXEL_1024(328, 200) == 7);
+    V1(PIXEL_1024(320, 200) == 5 && PIXEL_1024(324, 200) == 6 && PIXEL_1024(328, 200) == 7);
     return 0;
 }
 
 int32_t probe_text(void)
 {
+    if (!probe_selected("text")) {
+        return 0;
+    }
     OK(gfx_open(CONS32_GFX_BUFFERED_1024, 0));
     font_setup();
     OK(gfx_font_reload());

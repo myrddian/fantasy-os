@@ -263,7 +263,7 @@ static void fault_other_faults_unchanged(void)
 static void fault_decode_and_signals(void)
 {
     Microinstruction out;
-    assert(cons32_cpu_abi_version() == 21);
+    assert(cons32_cpu_abi_version() == 22);
     assert(cons32_decode(mw((Microinstruction){.m = 28, .width = 1}), &out));
     assert(out.m == M_FAULT_ADDRESS);
     assert(cons32_decode(mw((Microinstruction){.m = 29, .width = 1}), &out));

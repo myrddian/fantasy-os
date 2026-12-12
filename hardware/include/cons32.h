@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define CONS32_ABI_VERSION UINT32_C(21)
+#define CONS32_ABI_VERSION UINT32_C(22)
 #define CONS32_CONTROL_WORDS UINT32_C(4096)
 #define CONS32_A_WORDS UINT32_C(256)
 #define CONS32_M_WORDS UINT32_C(16)
@@ -45,8 +45,9 @@ enum cons32_refusal {
     CONS32_REFUSAL_LOCKED,
     CONS32_REFUSAL_SEALED
 };
-/* CPU block v7 of spec/snapshots/format-v17.md. */
-#define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(6016)
+/* CPU block v8 of spec/snapshots/format-v19.md: block v7, then the bus contract, REFRESH_AGE and
+ * six reserved words. */
+#define CONS32_CPU_SNAPSHOT_WORDS UINT32_C(6024)
 
 enum cons32_bus_command { CONS32_BUS_IDLE, CONS32_BUS_READ, CONS32_BUS_WRITE };
 
@@ -105,7 +106,12 @@ enum cons32_signal {
     /* Host observation only (ABI v18): not architectural, not in snapshots, zeroed by reset. */
     CONS32_IDLE_EDGES,
     CONS32_IDLE_PREFETCH_EDGES,
-    CONS32_IDLE_EMPTY_EDGES
+    CONS32_IDLE_EMPTY_EDGES,
+    /* ABI v22. The first two are architectural; the counts are host-only and zeroed by reset. */
+    CONS32_BUS_CONTRACT,
+    CONS32_REFRESH_AGE,
+    CONS32_REFRESH_EDGES,
+    CONS32_REFRESH_STALL_EDGES
 };
 
 enum cons32_event { CONS32_IDLE, CONS32_ADVANCED, CONS32_RETIRED, CONS32_TRAPPED };
@@ -132,6 +138,10 @@ uint32_t cons32_cpu_alignment(void);
 
 /* The caller supplies aligned storage of at least cons32_cpu_size() bytes. */
 void cons32_cpu_init(void *state);
+/* Selects the bus contract: 8 (the init default) or 9, which sets SYSTEM_FEATURES bit 3 and
+ * belongs with a Graphics V2 machine. Returns 1, or 0 for any other value and changes nothing.
+ * Reset and program load preserve it. */
+uint32_t cons32_cpu_configure(void *state, uint32_t bus_contract);
 /* Warm reset clears execution state and preserves both stores. */
 void cons32_cpu_reset(void *state);
 uint32_t cons32_cpu_tick(void *state);

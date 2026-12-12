@@ -25,8 +25,9 @@ bool gfx_surface(uint32_t handle, GfxSurface *surface)
     if (!entry) {
         return false;
     }
-    /* A pane session's bitmap is a heap block, whose address the entry keeps as its offset. */
-    surface->base = (gfx_state.pane ? 0u : (uint32_t)CONS32_BLIT_SCRATCH) + entry->offset;
+    /* A pane session's bitmap is a heap block, whose address the entry keeps as its offset, and
+     * the V2 driver's is an extent of VRAM, kept by its VRAM address. */
+    surface->base = (gfx_state.detached ? 0u : (uint32_t)CONS32_BLIT_SCRATCH) + entry->offset;
     surface->stride = entry->stride;
     surface->width = entry->width;
     surface->height = entry->height;
@@ -34,10 +35,11 @@ bool gfx_surface(uint32_t handle, GfxSurface *surface)
     return true;
 }
 
-static uint32_t first_fit(uint32_t size)
+/* The lowest free extent of `size` bytes from `start` that ends by `end`, or 0. The V1 driver
+ * allocates scratch after raster text's part, and the V2 driver its bitmap heap (ruling L8). */
+static uint32_t first_fit(uint32_t size, uint32_t start, uint32_t end)
 {
-    uint32_t start = GFX_TEXT_AREA;
-    while (size <= GFX_SCRATCH_BYTES - start) {
+    while (size <= end - start) {
         uint32_t next = start;
         for (uint32_t i = 0; i < GFX_BITMAP_LIMIT; ++i) {
             const GfxBitmap *entry = &gfx_state.bitmaps[i];
@@ -74,7 +76,14 @@ Cons32DeviceStatus gfx_bitmap_alloc(uint32_t width, uint32_t height, uint32_t *h
     }
     uint32_t stride = (width + 3u) & ~3u;
     uint32_t size = stride * height;
-    uint32_t start = gfx_state.pane ? gfx_pane_memory(size) : first_fit(size);
+    uint32_t start;
+    if (!gfx_state.detached) {
+        start = first_fit(size, GFX_TEXT_AREA, GFX_SCRATCH_BYTES);
+    } else if (gfx_state.pane) {
+        start = gfx_pane_memory(size);
+    } else {
+        start = first_fit(size, gfx2_heap_base(), gfx2_heap_base() + gfx2_heap_bytes());
+    }
     if (start == 0) {
         return CONS32_DEVICE_NO_SPACE;
     }
@@ -101,9 +110,17 @@ Cons32DeviceStatus gfx_bitmap_free(uint32_t handle)
     if (!entry) {
         return CONS32_DEVICE_INVALID;
     }
-    if (gfx_state.pane) {
-        gfx_pane_release(entry);
-        return CONS32_DEVICE_OK;
+    if (gfx_state.detached) {
+        if (gfx_state.pane) {
+            gfx_pane_release(entry);
+            return CONS32_DEVICE_OK;
+        }
+        /* The V2 driver waits for the batch and the frames that name the bitmap. */
+        status = gfx2_bitmap_idle(entry->offset);
+        if (status == CONS32_DEVICE_OK) {
+            entry->handle = 0;
+        }
+        return status;
     }
     uint32_t enabled = gfx_irq_save();
     bool busy = gfx_blitter_busy();
@@ -189,9 +206,12 @@ Cons32DeviceStatus gfx_upload_step(const uint8_t *slice)
             ++job->row;
         }
         status = job->row == job->destination.height ? CONS32_DEVICE_OK : CONS32_DEVICE_PENDING;
+        gfx_irq_restore(enabled);
+        return status;
     }
     gfx_irq_restore(enabled);
-    return status;
+    /* Off the path that copies: under the V2 driver the guard asks for its step (detached.c). */
+    return status == GFX_GUARD_UPLOAD2 ? gfx2_bitmap_upload_step(slice) : status;
 }
 
 Cons32DeviceStatus gfx_bitmap_upload(uint32_t handle, const uint8_t *bytes,
@@ -201,7 +221,11 @@ Cons32DeviceStatus gfx_bitmap_upload(uint32_t handle, const uint8_t *bytes,
         return CONS32_DEVICE_INVALID;
     }
     Cons32DeviceStatus status = gfx_bitmap_upload_begin(handle, length, stride);
-    return status == CONS32_DEVICE_PENDING ? gfx_run(bytes, NULL) : status;
+    if (status != CONS32_DEVICE_PENDING) {
+        return status;
+    }
+    /* The V2 driver uploads in chunks of its own, not in the slices of a stepped upload. */
+    return GFX_V2() ? gfx2_bitmap_upload(bytes) : gfx_run(bytes, NULL);
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

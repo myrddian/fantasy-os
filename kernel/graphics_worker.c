@@ -48,12 +48,16 @@ void hold_worker_wake(void)
     }
 }
 
-/* Parks until a save waits, which it returns, or until nothing needs the task, for NULL. */
+/* Parks until a save waits, which it returns, or a V2 borrower's return, or until nothing needs
+ * the task: NULL for both of those. */
 static GraphicsHold *next_save(Task *self)
 {
     GraphicsHold *h;
 
     for (;;) {
+        if (lend_return_pending()) {
+            return NULL;
+        }
         h = hold_pending();
         if (h != NULL || !lend_active()) {
             return h;
@@ -72,6 +76,11 @@ static void hold_worker(void)
     for (;;) {
         kernel_lock();
         h = next_save(self);
+        if (h == NULL && lend_return_pending()) {
+            kernel_unlock();
+            lend_return_finish();
+            continue;
+        }
         if (h == NULL) {
             worker = NULL;
             task_end(self, 0); /* does not return */

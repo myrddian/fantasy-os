@@ -4,8 +4,10 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
+#include "graphics_layout.h"
 #include "video_internal.h"
 
+#include "gfx2_internal.h"
 #include "video_blit.h"
 #include "video_list_tick.h"
 #include "video_raster.h"
@@ -27,8 +29,8 @@ void video_reset(uint8_t *state)
     video_write(state, VIDEO_DISPLAY_CLIP_SIZE, clip_size);
     video_write(state, VIDEO_BACK_SIZE, scene_size);
     video_write(state, VIDEO_FRONT_SIZE, scene_size);
-    palette_reset(state + CONS32_SCENE_PALETTE_OFFSET);
-    palette_reset(state + CONS32_SCENE_PALETTE_OFFSET + VIDEO_PALETTE_BYTES);
+    palette_reset(state + graphics_layout(state)->scene_palette);
+    palette_reset(state + graphics_layout(state)->scene_palette + VIDEO_PALETTE_BYTES);
     cons32_video_glyph_reset(state);
     video_region_reset(state);
 }
@@ -79,7 +81,7 @@ static void tick_render(uint8_t *state)
     }
 }
 
-static void vertical_blank(uint8_t *state, bool list_enabled, uint32_t draw_pins)
+void video_display_latch(uint8_t *state)
 {
     video_write(state, VIDEO_DISPLAY_CONTROL, video_read(state, VIDEO_PRESENT_CONTROL));
     video_write(state, VIDEO_DISPLAY_ORIGIN, video_read(state, VIDEO_PRESENT_ORIGIN));
@@ -89,8 +91,13 @@ static void vertical_blank(uint8_t *state, bool list_enabled, uint32_t draw_pins
     video_glyph_vblank(state);
     video_region_vblank(state);
 
-    uint8_t *palette = state + CONS32_SCENE_PALETTE_OFFSET;
+    uint8_t *palette = state + graphics_layout(state)->scene_palette;
     memcpy(palette + VIDEO_PALETTE_BYTES, palette, VIDEO_PALETTE_BYTES);
+}
+
+static void vertical_blank(uint8_t *state, bool list_enabled, uint32_t draw_pins)
+{
+    video_display_latch(state);
     video_copper_latch_display(state);
 
     if (video_read(state, VIDEO_STATE) == VIDEO_READY) {
@@ -109,6 +116,9 @@ static void vertical_blank(uint8_t *state, bool list_enabled, uint32_t draw_pins
 
 static VideoListOwner tick_video(uint8_t *state, bool list_enabled, uint32_t draw_pins)
 {
+    if (graphics_is_v2(state)) {
+        return gfx2_tick(state, list_enabled);
+    }
     uint32_t accumulator = video_read(state, VIDEO_ACCUMULATOR) + VIDEO_REFRESH_HZ;
 
     /* Each starting edge counts toward retirement. Either completion can publish at this VB. */

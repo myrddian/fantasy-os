@@ -4,7 +4,7 @@
  * See LICENSE for the terms governing use, modification, and redistribution.
  */
 
-#include "internal.h"
+#include "graphics_layout.h"
 
 /* Sets the sticky PENDING bit of one source. PENDING latches whether or not it is enabled. */
 void irq_raise(uint8_t *state, enum irq_source source)
@@ -47,9 +47,15 @@ static uint64_t irq_access(uint8_t *state, uint32_t offset, bool write, uint32_t
     }
 }
 
+/* A V2 machine widens PENDING, ENABLE and ACK to 11 bits for every master (peripherals v14). */
+uint32_t irq_machine_mask(const uint8_t *state)
+{
+    return graphics_is_v2(state) ? IRQ_V2_MASK : IRQ_MACHINE_MASK;
+}
+
 uint64_t irq_register_access(uint8_t *state, uint32_t offset, bool write, uint32_t data)
 {
-    return irq_access(state, offset, write, data, IRQ_MASK);
+    return irq_access(state, offset, write, data, graphics_is_v2(state) ? IRQ_V2_MASK : IRQ_MASK);
 }
 
 uint64_t cons32_devices_seq_irq_access(uint8_t *state, uint32_t command, uint32_t address,
@@ -66,7 +72,7 @@ uint64_t cons32_devices_seq_irq_access(uint8_t *state, uint32_t command, uint32_
     bool write = command == CONS32_BUS_WRITE;
     uint64_t reply = lanes != 15 ? BUS_REFUSAL(WIDTH) :
                      irq_access(state, address - CONS32_IRQ_BASE, write, data,
-                                IRQ_MACHINE_MASK);
+                                irq_machine_mask(state));
     return device_bus_reply(reply, profile, write, lanes);
 }
 

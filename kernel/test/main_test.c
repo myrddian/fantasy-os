@@ -8,12 +8,16 @@
 
 #include "cons32.h"
 
+#include "../gfx_device.h"
+
 /* The test kernel's KernelMain, which runs as the kernel task: it runs every unit test, prints
  * PASS or FAIL with the test's name, then the summary line `TESTS n FAILED m`, and halts with
  * TOS 600D when all passed, BAD otherwise. The screen has 30 lines, so the first PASS lines
  * scroll away: kernel.sh decides on the TOS and the summary, and checks by name only the lines
  * of the trap and load tests, which run last so their lines stay on the final screen. One entry
- * per line: kernel.sh counts the lines that open with `{ "` to check n. */
+ * per line: kernel.sh counts the lines that open with `{ "` to check n. On a Graphics V2 machine
+ * (make test-kernel-v2) a test marked V1_ONLY, which drives registers peripherals v14 retires,
+ * prints `SKIP name: skipped on V2` instead, and `SKIPPED k on V2` precedes the summary. */
 
 #define ALL_PASSED 0x600Du
 #define SOME_FAILED 0xBADu
@@ -21,7 +25,10 @@
 typedef struct KTest {
     const char *name;
     bool (*run)(void);
+    bool v1_only; /* drives registers peripherals v14 retires: skipped on a V2 machine */
 } KTest;
+
+#define V1_ONLY true
 
 static const KTest tests[] = {
     { "pages_lowest_run", &test_pages_lowest_run },
@@ -49,40 +56,56 @@ static const KTest tests[] = {
     { "task_kill", &test_task_kill },
     { "task_heap", &test_task_heap },
     { "task_limits", &test_task_limits },
-    { "graphics_exit", &test_graphics_exit },
-    { "graphics_kill", &test_graphics_kill },
-    { "graphics_trap", &test_graphics_trap },
-    { "blit_wait", &test_blit_wait },
-    { "blit_wait_kill", &test_blit_wait_kill },
-    { "blit_queue_task_end", &test_blit_queue_task_end },
+    { "graphics_exit", &test_graphics_exit, V1_ONLY },
+    { "graphics_kill", &test_graphics_kill, V1_ONLY },
+    { "graphics_trap", &test_graphics_trap, V1_ONLY },
+    { "blit_wait", &test_blit_wait, V1_ONLY },
+    { "blit_wait_kill", &test_blit_wait_kill, V1_ONLY },
+    { "blit_queue_task_end", &test_blit_queue_task_end, V1_ONLY },
+    { "gfx_device_detect", &test_gfx_device_detect },
+    { "gfx_device_release_v2", &test_gfx_device_release_v2 },
+    { "gfx_device_settle_v2", &test_gfx_device_settle_v2 },
+    { "gfx_device_zero_set", &test_gfx_device_zero_set },
+    { "gfx_device_seq_scratch", &test_gfx_device_seq_scratch },
+    { "graphics_enable_mask", &test_graphics_enable_mask },
+    { "graphics_wait_publication", &test_graphics_wait_publication },
+    { "graphics_wait_no_lost_wake", &test_graphics_wait_no_lost_wake },
+    { "graphics_wait_v1", &test_graphics_wait_v1 },
+    { "graphics_wait_killed", &test_graphics_wait_killed },
+    { "blit_wait_v2", &test_blit_wait_v2 },
+    { "graphics_epoch_lend", &test_graphics_epoch_lend },
+    { "graphics_owner_end_mid_frame", &test_graphics_owner_end_mid_frame },
+    { "graphics_hold_v2", &test_graphics_hold_v2 },
+    { "graphics_hold_v2_killed", &test_graphics_hold_v2_killed },
+    { "graphics_resume_v2_killed", &test_graphics_resume_v2_killed },
     { "seq_private_abi", &test_seq_private_abi },
-    { "lend_borrow", &test_lend_borrow },
-    { "lend_lender_ends", &test_lend_lender_ends },
-    { "hold_resume", &test_hold_resume },
-    { "hold_kill", &test_hold_kill },
-    { "window_hold_drop", &test_window_hold_drop },
-    { "hold_lender_ends", &test_hold_lender_ends },
-    { "hold_no_space", &test_hold_no_space },
-    { "lend_settling", &test_lend_settling },
-    { "hold_resume_race", &test_hold_resume_race },
-    { "hold_lossy", &test_hold_lossy },
-    { "hold_kill_saving", &test_hold_kill_saving },
-    { "hold_kill_restoring", &test_hold_kill_restoring },
-    { "hold_lender_ends_saving", &test_hold_lender_ends_saving },
-    { "hold_kill_frame_wait", &test_hold_kill_frame_wait },
-    { "hold_kill_blit_wait", &test_hold_kill_blit_wait },
-    { "hold_after_lend_off", &test_hold_after_lend_off },
-    { "hold_group", &test_hold_group },
-    { "hold_sound_wait", &test_hold_sound_wait },
-    { "lend_lender_ends_reserved", &test_lend_lender_ends_reserved },
+    { "lend_borrow", &test_lend_borrow, V1_ONLY },
+    { "lend_lender_ends", &test_lend_lender_ends, V1_ONLY },
+    { "hold_resume", &test_hold_resume, V1_ONLY },
+    { "hold_kill", &test_hold_kill, V1_ONLY },
+    { "window_hold_drop", &test_window_hold_drop, V1_ONLY },
+    { "hold_lender_ends", &test_hold_lender_ends, V1_ONLY },
+    { "hold_no_space", &test_hold_no_space, V1_ONLY },
+    { "lend_settling", &test_lend_settling, V1_ONLY },
+    { "hold_resume_race", &test_hold_resume_race, V1_ONLY },
+    { "hold_lossy", &test_hold_lossy, V1_ONLY },
+    { "hold_kill_saving", &test_hold_kill_saving, V1_ONLY },
+    { "hold_kill_restoring", &test_hold_kill_restoring, V1_ONLY },
+    { "hold_lender_ends_saving", &test_hold_lender_ends_saving, V1_ONLY },
+    { "hold_kill_frame_wait", &test_hold_kill_frame_wait, V1_ONLY },
+    { "hold_kill_blit_wait", &test_hold_kill_blit_wait, V1_ONLY },
+    { "hold_after_lend_off", &test_hold_after_lend_off, V1_ONLY },
+    { "hold_group", &test_hold_group, V1_ONLY },
+    { "hold_sound_wait", &test_hold_sound_wait, V1_ONLY },
+    { "lend_lender_ends_reserved", &test_lend_lender_ends_reserved, V1_ONLY },
     { "console_switch_text", &test_console_switch_text },
     { "console_switch_consoles", &test_console_switch_consoles },
     { "console_switch_tall", &test_console_switch_tall },
-    { "console_switch_borrower", &test_console_switch_borrower },
+    { "console_switch_borrower", &test_console_switch_borrower, V1_ONLY },
     { "console_switch_borrow", &test_console_switch_borrow },
-    { "console_switch_pinned", &test_console_switch_pinned },
+    { "console_switch_pinned", &test_console_switch_pinned, V1_ONLY },
     { "scene_lease_calls", &test_scene_lease_calls },
-    { "scene_lease_trap", &test_scene_lease_trap },
+    { "scene_lease_trap", &test_scene_lease_trap, V1_ONLY },
     { "scene_lease_owner_moves", &test_scene_lease_owner_moves },
     { "input_calls", &test_input_calls },
     { "input_queue", &test_input_queue },
@@ -128,7 +151,7 @@ static const KTest tests[] = {
     { "window_con_free", &test_window_con_free },
     { "window_trap", &test_window_trap },
     { "window_trap_later", &test_window_trap_later },
-    { "hold_worker_trap", &test_hold_worker_trap },
+    { "hold_worker_trap", &test_hold_worker_trap, V1_ONLY },
     { "trap_line_trap", &test_trap_line_trap },
     { "trap_end_interrupts", &test_trap_end_interrupts },
     { "trap_line_killed", &test_trap_line_killed },
@@ -206,15 +229,24 @@ void KernelMain(void)
 {
     uint32_t count = sizeof tests / sizeof tests[0];
     uint32_t failed = 0;
+    uint32_t skipped = 0;
     uint32_t i;
 
     for (i = 0; i < count; i++) {
+        if (tests[i].v1_only && gfx_device_v2) {
+            console_print("SKIP %s: skipped on V2\n", tests[i].name);
+            skipped++;
+            continue;
+        }
         bool ok = tests[i].run();
 
         console_print("%s %s\n", ok ? "PASS" : "FAIL", tests[i].name);
         if (!ok) {
             failed++;
         }
+    }
+    if (skipped != 0) {
+        console_print("SKIPPED %u on V2\n", skipped);
     }
     console_print("TESTS %u FAILED %u\n", count, failed);
     kernel_halt(failed == 0 ? ALL_PASSED : SOME_FAILED);

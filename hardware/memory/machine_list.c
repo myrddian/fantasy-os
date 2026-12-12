@@ -48,8 +48,10 @@ ListDeviceView machine_list_device_view(const Cpu *cpu, const uint8_t *devices, 
         .fifo_words = sound_pcm_occupancy(devices),
         .underruns = sound_pcm_underruns(devices),
         .frame = video_read(devices, VIDEO_FRAME),
-        .blitter_idle = !video_blit_status_busy(devices),
+        /* WAIT mode 3, Blitter idle, is always true on a V2 machine (peripherals v14). */
+        .blitter_idle = graphics_is_v2(devices) || !video_blit_status_busy(devices),
         .pcm_bound = cpu->list.stream_channel != 0,
+        .contract_9 = cpu->bus_contract_9,
     };
 }
 
@@ -209,6 +211,7 @@ static void discard_stale_request(Cpu *cpu)
 uint32_t machine_list_edge(Cpu *cpu, uint8_t *ram, const uint8_t *rom, uint32_t ram_bytes,
                            uint8_t *devices, uint64_t *reply)
 {
+    cpu->list.graphics_v2 = graphics_is_v2(devices);
     MachinePort port = machine_port(cpu);
     BusState bus = port.bus;
     ListPcmView pcm = list_pcm_view(&cpu->list, devices);

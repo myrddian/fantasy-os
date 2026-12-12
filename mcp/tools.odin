@@ -44,7 +44,7 @@ Item :: struct {
 
 TOOL_COUNT :: 12 + DEBUG_TOOL_COUNT + SOUND_TOOL_COUNT + KERNEL_TOOL_COUNT +
 	PROFILE_TOOL_COUNT + GLYPH_TOOL_COUNT + FS_TOOL_COUNT + FS_METADATA_TOOL_COUNT + DISK_TOOL_COUNT + 1 +
-	WORKBENCH_TOOL_COUNT + CONSOLE_TOOL_COUNT + FRAME_TOOL_COUNT
+	WORKBENCH_TOOL_COUNT + CONSOLE_TOOL_COUNT + FRAME_TOOL_COUNT + GFX_TIMELINE_TOOL_COUNT
 TOOL_PAGE_SIZE :: 30
 
 list_tools :: proc(call: Reply, desktop: bool, cursor: string) -> bool {
@@ -99,7 +99,9 @@ list_tools :: proc(call: Reply, desktop: bool, cursor: string) -> bool {
 	consoles := console_tools()
 	at += copy(tools[at:], consoles[:])
 	frame := frame_tools()
-	copy(tools[at:], frame[:])
+	at += copy(tools[at:], frame[:])
+	timeline := gfx_timeline_tools()
+	copy(tools[at:], timeline[:])
 	if desktop {
 		return list_desktop_tools(call, tools[:], empty, cursor)
 	}
@@ -151,6 +153,9 @@ call_tool :: proc(server: ^Server, call: Reply, params: json.Object) -> bool {
 	}
 	if workbench_tool(name) {
 		return call_workbench(system, nil, false, call, name, arguments)
+	}
+	if gfx_timeline_tool(name) {
+		return call_gfx_timeline(system, call, name, arguments)
 	}
 	if handled, known := call_console_tool(system, call, name, arguments); known {
 		return handled

@@ -61,6 +61,8 @@ static void locked_store(uint32_t address)
            CONS32_BUS_WRITE);
     assert(logical_address == address && data == COPY_VALUE && lanes == 15);
     assert(waited == (address == FB640 ? 1u : 2u));
+    /* Block word 5,552 bit 0: a CPU request parked behind the list request. Only contract 8. */
+    snapshot_contract_9_refuses(&bench, 5552, 3);
     list_snapshot_replay(&bench, 1);
     assert(le_read(bench.devices + surface) == 0x5a5a5a5a);
     list_bench_expect_port(&bench, CONS32_BUS_WRITE, address, 1);

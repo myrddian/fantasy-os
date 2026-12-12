@@ -15,9 +15,9 @@ import "cons32:native"
 import "cons32:simulator/machine"
 
 main :: proc() {
-	options, parsed := parse_options(os.args[1:])
-	if !parsed {
-		report_usage()
+	options, message := parse_options(os.args[1:])
+	if message != "" {
+		report_usage(message)
 	}
 	ok := mcp.run_stdio(nil, options.attach) if options.attach != "" else run_machine(options)
 	if !ok {
@@ -27,7 +27,7 @@ main :: proc() {
 
 run_machine :: proc(options: Options) -> bool {
 	system: machine.Machine
-	if !machine.init(&system, ram_bytes = options.ram_bytes) {
+	if !machine.init(&system, ram_bytes = options.ram_bytes, config = options.config) {
 		fmt.eprintln("Could not initialize the CONS-32 machine")
 		return false
 	}

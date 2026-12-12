@@ -5,6 +5,8 @@
 # See LICENSE for the terms governing use, modification, and redistribution.
 
 # Usage: libgfx.sh MCP KERNEL DISK-TOOL SYSTEM-IMG LIBGFX PROBE
+# LIBGFX_PROBES, when set, names the probes to run (probe.c lists them) in place of all of them:
+# the V2 run (libgfx-v2.sh) passes the ones whose calls the V2 driver has.
 set -eu
 
 mcp=$1
@@ -30,14 +32,27 @@ cmp "$library" "$scratch/installed.o"
 cp "$system_img" "$scratch/gfx.img"
 "$disk_tool" "$scratch/gfx.img" put "$probe" /BIN/TST/GFXPROBE
 
+probes=${LIBGFX_PROBES:-}
+command="run /BIN/TST/GFXPROBE${probes:+ $probes}"
 start gfx
-keys 'run /BIN/TST/GFXPROBE\n'
+# The input FIFO takes 32 characters, so the probe names are typed a word at a time.
+keys 'run /BIN/TST/GFXPROBE'
+for word in $probes; do
+    clocks 2000000
+    keys " $word"
+done
+keys '\n'
 clocks 50000000
 clocks 50000000
 clocks 50000000
 screen
 finish "$scratch/gfx.img"
-expect 1 '/> run /BIN/TST/GFXPROBE' '
+if [ -n "$probes" ]; then
+    expect_lines 1 "/> $command" '/>' 'LIBGFX core checks passed' 'exit 0'
+    echo "libgfx: the $probes probes passed"
+    exit 0
+fi
+expect 1 "/> $command" '
     (.[0] | test("^LIBGFX raster copy edges ([0-9]+ ){4}[0-9]+$")) and
     (.[1] | test("^LIBGFX batch edges ([0-9]+ ){4}[0-9]+$")) and
     .[2:5] == ["LIBGFX core checks passed", "exit 0", "/>"]

@@ -67,6 +67,14 @@
 #define CONS32_IRQ_SOUND (1u << 5)
 #define CONS32_IRQ_VBLANK (1u << 6)
 #define CONS32_IRQ_BLIT (1u << 7)
+/* Graphics V2 (peripherals v14): set at every frame start and at every publication. */
+#define CONS32_IRQ_FRAME_START (1u << 9)
+#define CONS32_IRQ_FRAME_PUBLISHED (1u << 10)
+
+/* SYSTEM_FEATURES (peripherals v12), global offset 018 of the CPU control aperture. Bit 3 reports
+ * the Graphics V2 device of peripherals v14. */
+#define CONS32_SYSTEM_FEATURES ((const __device uint32_t *)0xF005E018)
+#define CONS32_FEATURE_GRAPHICS_V2 8u
 
 /* Sound (v3): 2 MiB private sample RAM and 44,100 stereo frames per second. */
 #define CONS32_SOUND_SRAM_ADDR ((__device uint32_t *)0xF005B000)
@@ -158,22 +166,11 @@
 /* RAM size (v5): the bytes of RAM, a multiple of 1 MiB from 16 MiB. Read-only, whole words. */
 #define CONS32_RAM_SIZE ((const __device uint32_t *)0xF005D000)
 
-/* Sizes are counts (sprites in tiles, boxes in pixels). BG sizes are map dimension codes. */
-#define CONS32_PACK_XY(x, y) (((uint32_t)(x) & 0xFFFFu) | ((uint32_t)(y) << 16))
-#define CONS32_SPRITE_SIZE(base, w, h)                                                              \
-    (((uint32_t)(base) & 0x1FFFu) | ((((uint32_t)(w) - 1u) & 0x3Fu) << 16) |                         \
-     ((((uint32_t)(h) - 1u) & 0x3Fu) << 24))
-#define CONS32_SPRITE_CTRL(enable, affine, hflip, vflip, priority, bank)                             \
-    (((uint32_t)(enable) & 1u) | (((uint32_t)(affine) & 1u) << 1) |                                   \
-     (((uint32_t)(hflip) & 1u) << 2) | (((uint32_t)(vflip) & 1u) << 3) |                              \
-     (((uint32_t)(priority) & 3u) << 4) | (((uint32_t)(bank) & 15u) << 8))
+/* The value macros a program passes (Stage 8 ruling K19). Box sizes are in pixels. */
+#include <cons32_gfx_values.h>
+
 #define CONS32_BOX_SIZE(w, h)                                                                       \
     ((((uint32_t)(w) - 1u) & 0x7FFu) | ((((uint32_t)(h) - 1u) & 0x7FFu) << 16))
-#define CONS32_BG_CTRL(enable, priority, wcode, hcode, block, affine, wrap)                          \
-    (((uint32_t)(enable) & 1u) | (((uint32_t)(priority) & 3u) << 1) |                                \
-     (((uint32_t)(wcode) & 3u) << 4) | (((uint32_t)(hcode) & 3u) << 6) |                              \
-     (((uint32_t)(block) & 7u) << 8) | (((uint32_t)(affine) & 1u) << 12) |                            \
-     (((uint32_t)(wrap) & 1u) << 13))
 
 #include <cons32_copper_blitter.h>
 

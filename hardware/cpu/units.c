@@ -7,6 +7,7 @@
 #include "units.h"
 #include "context.h"
 #include "fetch.h"
+#include "refresh.h"
 #include "stack.h"
 
 UnitStatus unit_entry_check(const Cpu *cpu, const Microinstruction *ins)
@@ -113,7 +114,12 @@ UnitStatus unit_poll(Cpu *cpu, const Microinstruction *ins, BusOutcome ended)
     if (stack_ok && !settling && !own) {
         return (UnitStatus){UNIT_OK, 0};
     }
-    if (bus_free(cpu) && !(cpu->list_bus.deny & BUS_DENY_OWN)) {
+    if (bus_free(cpu) && (cpu->list_bus.deny & BUS_DENY_OWN)) {
+        /* A forced refresh denies an issue that was ready (host-only stall count). */
+        if (stack_writing_back(cpu) || !stack_ok || (own && ended.purpose != BUS_FILL)) {
+            refresh_note_ready(cpu);
+        }
+    } else if (bus_free(cpu)) {
         if (stack_writing_back(cpu)) {
             stack_continue_write_back(cpu);
         } else if (!stack_ok) {

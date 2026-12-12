@@ -34,7 +34,23 @@ void cons32_cpu_init(void *state)
     for (uint32_t address = 0; address < CONS32_DISPATCH_WORDS; address++) {
         cpu->dispatch[address] = CONS32_DISPATCH_UNSET;
     }
+    cpu->bus_contract_9 = false;
     cons32_cpu_reset(cpu);
+}
+
+uint32_t cons32_cpu_configure(void *state, uint32_t bus_contract)
+{
+    Cpu *cpu = state;
+    if (bus_contract != 8 && bus_contract != 9) {
+        return 0;
+    }
+    bool contract_9 = bus_contract == 9;
+    /* REFRESH_AGE is 0 under contract 8 and starts from 0 under a new contract 9. */
+    if (contract_9 != cpu->bus_contract_9) {
+        cpu->refresh_age = 0;
+    }
+    cpu->bus_contract_9 = contract_9;
+    return 1;
 }
 
 void cons32_cpu_reset(void *state)
@@ -47,6 +63,11 @@ void cons32_cpu_reset(void *state)
     cpu->idle = (BusIdleCounters){0};
     cpu->list = (ListEngine){0};
     cpu->list_bus = (ListBus){0};
+    cpu->refresh_age = 0;
+    cpu->refresh_edges = 0;
+    cpu->refresh_stall_edges = 0;
+    cpu->refresh_forcing = false;
+    cpu->refresh_denied = false;
 }
 
 uint32_t cons32_cpu_load_program_profile(void *state, const uint64_t *control,
@@ -193,6 +214,10 @@ uint64_t cons32_cpu_observe(const void *state, uint32_t signal)
     case CONS32_IDLE_EDGES: return cpu->idle.prefetch + cpu->idle.empty;
     case CONS32_IDLE_PREFETCH_EDGES: return cpu->idle.prefetch;
     case CONS32_IDLE_EMPTY_EDGES: return cpu->idle.empty;
+    case CONS32_BUS_CONTRACT: return cpu->bus_contract_9 ? 9 : 8;
+    case CONS32_REFRESH_AGE: return cpu->refresh_age;
+    case CONS32_REFRESH_EDGES: return cpu->refresh_edges;
+    case CONS32_REFRESH_STALL_EDGES: return cpu->refresh_stall_edges;
     default: return 0;
     }
 }

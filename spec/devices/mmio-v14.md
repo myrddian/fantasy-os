@@ -205,7 +205,7 @@ is that of [v4](mmio-v4.md): 60 per 16,000,000 edges.
      toggles;
    - the display bindings are latched from the active frame descriptor
      ([display targets](../graphics/command-list-v1.md#frame-descriptor-and-display-targets));
-   - FRAME_PUBLISHED increments and the frame state becomes IDLE.
+   - FRAME_PUBLISHED increments, the frame state becomes IDLE and interrupt source 10 is raised.
 6. **Start.** If the frame state is IDLE and STOP is clear:
    - let S be the pending set if the commit state is PENDING, otherwise the active set;
    - if S references a VRAM page of an unfinished upload, DEFERRED is set and nothing else happens
@@ -237,7 +237,7 @@ The bus transaction of an edge precedes its tick.
 | On vertical-blank edge E, the bus transaction of E… | Effect on the tick of E |
 | --- | --- |
 | clears STOP | A frame can start on E |
-| sets STOP | No frame starts on E. A COMPLETE frame is still published on E |
+| sets STOP | No frame starts on E. A COMPLETE frame is still published on E, and interrupt source 10 still rises |
 | sets or clears ONCE | The start of E uses the new value |
 | writes COMMIT | Nothing: the copy window has just opened, so this commit cannot be activated on E |
 | writes a working bank | Nothing: neither the pending nor the active set changes |
@@ -264,13 +264,34 @@ step 6. An upload whose last word drains on E is finished on E, because step 1 p
 ### Interrupts
 
 Interrupt source 9, FRAME_START, is set in step 6 of the tick that starts a frame (*ruling R6*).
-PENDING, ENABLE and ACK widen to 10 bits, so `IRQ_MASK` becomes `3FF`. Sources 0 to 8 keep their
-rules. Source 7, BLIT, never rises in v14. Guest headers name the new bit `CONS32_IRQ_FRAME_START`
-(`0x200`).
+Interrupt source 10, FRAME_PUBLISHED, is set in step 5 of the tick that publishes a frame
+(*ruling R11*). PENDING, ENABLE and ACK widen to 11 bits, so `IRQ_MASK` becomes `7FF`. Sources 0
+to 8 keep their rules. Source 7, BLIT, never rises in v14. Guest headers name the new bits
+`CONS32_IRQ_FRAME_START` (`0x200`) and `CONS32_IRQ_FRAME_PUBLISHED` (`0x400`).
 
-This version exposes only frame start, through source 9 and FRAME_STARTED, and publication,
-through FRAME_PUBLISHED. There is no mid-frame signal and no publication interrupt. Source 6 still
-marks every vertical blank.
+- **Every publication raises source 10**: one with no flip bit set, one of a frame that was in
+  flight when STOP or GRAPHICS_RELEASE was written, and one of a restart of the same list.
+  Nothing else raises it. Source 10 and FRAME_PUBLISHED change in the same tick, so after any
+  tick the number of rises equals the increments of FRAME_PUBLISHED.
+- **Order in a tick.** On a vertical-blank edge E that publishes frame n and starts frame
+  n + 1, PENDING gains bit 10 in step 5, bit 9 in step 6 and bit 6 in step 7, all in the tick
+  of E. An interrupt handler that runs after E sees all three.
+- **Meaning for software.** At a publication the pending commit, if any, starts in the same
+  tick, unless STOP is set or an unfinished upload defers it. So after source 10 the pending
+  slot is free and the device accepts the next commit. A commit still in its copy window on
+  the publishing edge is not pending yet: it is not started on that edge, and the slot is
+  not free until it has started. With ONCE the device is then stopped
+  and holds no upload lock unless that start happened.
+- **Sticky, like every source.** PENDING bit 10 stays set until a 1 is written to ACK bit 10.
+  It latches whether or not ENABLE bit 10 is set.
+- **Same-edge rule.** The bus transaction of E precedes the tick of E. An ACK of bit 10
+  written on E clears a rise from an earlier edge, and a publication on E then sets the bit
+  again, so no rise is lost. An ENABLE write on E applies to the tick of E.
+- **Reset** clears PENDING and ENABLE bit 10 with the rest.
+
+This version exposes frame start, through source 9 and FRAME_STARTED, and publication, through
+source 10 and FRAME_PUBLISHED. There is no mid-frame signal. Source 6 still marks every vertical
+blank.
 
 ## V1 registers
 
@@ -342,6 +363,7 @@ Snapshot contents are left to snapshot format v19.
 | R8 | The V1 scene, Blitter, queue and buffered-raster registers are retired from the V2 guest map. Until the cut-over, the V1 device remains available as the other machine selection, behind libgfx's V1 driver, and serves as the differential oracle |
 | R9 | Reset display bindings and the zero-filled VRAM and TRAM are as stated under [Reset](#reset-and-device-state) |
 | R10 | SYSTEM_FEATURES bit 3 reports the V2 device. The machine selection is fixed per machine and recorded in snapshots |
+| R11 | The publication interrupt is source 10 and rises at every publication, in step 5, before the start of step 6 (owner, 2026-12-11) |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

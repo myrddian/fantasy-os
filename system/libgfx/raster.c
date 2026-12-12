@@ -38,9 +38,8 @@ static Cons32DeviceStatus rectangle(uint32_t kind, int32_t x, int32_t y,
     if (gfx_empty(&clipped)) {
         return CONS32_DEVICE_OK;
     }
-    if (gfx_state.pane) {
-        return kind == GFX_FILL ? gfx_pane_fill(&clipped, color)
-                                : gfx_pane_rect(&original, &clipped, color);
+    if (gfx_state.detached) {
+        return gfx_detached_rectangle(kind, &original, &clipped, color);
     }
     gfx_job_begin(kind);
     gfx_state.job.bounds = clipped;

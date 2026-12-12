@@ -179,6 +179,79 @@ These are the two implementations:
   - Which HDMI frame first shows a publication may vary. Nothing guest-visible depends on it.
 - **The software implementation does not model the scaler.** The C17 model and the emulator keep composing with `cons32_video_compose` and presenting through SDL and the headless export, as today. The composition pass is a hardware detail, checked against that function's output.
 
+### 9. Amendment: the V1-style libgfx calls are frozen (owner, 2026-12-11)
+
+Decided by the owner on 2026-12-11, while the V2 driver of [LIBGFX v3](../../spec/abi/libgfx-v3.md) was being written. It amends §7.
+
+- **Frozen.** The V1-style libgfx calls are the calls of [LIBGFX v1](../../spec/abi/libgfx-v1.md) and [v2](../../spec/abi/libgfx-v2.md): immediate drawing, bitmaps, raster text, the Blitter queue, the scene record and the rest. They stay on both drivers as a compatibility layer, with their names, arguments, status values and results. They are not extended: no call of theirs gains an argument, a flag, a mode or a new behaviour, on either driver.
+- **New features are V2-native.** A new graphics feature is a call of the V2-native interface, which is shaped by the V2 device's model: batches, frames, fences, residency and lists. LIBGFX v3 lists those calls, and Stage 7 Tasks 8 to 12 of the [implementation plan](../superpowers/plans/2026-12-10-graphics-v2-stage7-libgfx.md) build them.
+- **Porting is not extending.** Making an existing call work under the V2 driver is compatibility. The V2 driver's queue (Stage 7 Task 7) is that: `gfx_queue_begin`, `gfx_queue_add` and `gfx_queue_submit` for the programs that call them today, such as the GUI. A correction that the identity rule of §7 needs, or a defect fix, is not an extension either.
+
+### 10. Amendment: two libraries, chosen at link time (owner, 2026-12-11)
+
+Decided by the owner on 2026-12-11. It amends §7 ("Programs call only libgfx, so they run unchanged on either device") and §9 ("Tasks 8 to 12 build them").
+
+- **Two libraries.** A program links exactly one graphics library, never both:
+  - the **V1 library**, LIBGFX with the frozen calls of §9. It keeps two drivers: the V1 driver on a V1 machine and the V2 compatibility driver on a V2 machine. Every program written today links it and runs unchanged on either device.
+  - the **V2 library**, the V2-native interface. It has one driver. On a V1 machine its open fails with an error and nothing else runs.
+- **One support line each.** The V1 library receives compatibility work and defect fixes only. New graphics features go only into the V2 library. Neither library carries a second copy of the other's interface.
+- **Shared code is private.** Both libraries are static. They may share the V2 driver's internal code at build time (batches, commits, uploads, residency), but not an interface.
+- **What Stage 7 builds where.** Tasks 1 to 11 of the [implementation plan](../superpowers/plans/2026-12-10-graphics-v2-stage7-libgfx.md) are V1-library work: the V1 calls, including scenes, residency, row tables and scene sessions, on the V2 device. Task 12 starts the V2 library with assets and list mode. The V2 library's later work (a retained command list, replay of a held program's drawing, and a flip-completed interrupt) is designed after Stage 7.
+- **V2 is immediate, V1 is persistent.** A V2-native program submits its scene every frame, so nothing it draws needs restoring after another program has had the screen; only resources it uploaded do, and the V2 library reports them lost. A V1-style program draws onto pages that keep their pixels, so the V1 library keeps what it needs to restore them. The kernel saves no graphics pages for either.
+- **The kernel links neither** (Stage 8 ruling K1). It drives the device through its own device layer.
+
+### 11. Amendment: the V2 library, the publication interrupt and holds without a save (owner, 2026-12-11)
+
+Decided by the owner on 2026-12-11. It amends §6 item 8 ("The first version exposes only
+frame start and publication"), §10 ("designed after Stage 7", and "replay of a held
+program's drawing" among the V2 library's later work) and the Consequences entry "Kernel"
+("Graphics save, lend and resume move pages with Blitter VRAM-to-VRAM copies").
+
+- **The V2 library is immediate.** A program keeps a list of raster commands and submits it
+  every frame. Each command rasters whole or not at all; a text command's glyph count may
+  grow, and a string is one command. The library keeps no picture, and nothing a program drew
+  is restored for it. Its design is
+  [the V2 library design](../superpowers/specs/2026-12-11-v2-library-design.md), and its
+  contract is `spec/abi/libg2-v1.md`.
+- **A publication interrupt.** The device raises interrupt source 10, FRAME_PUBLISHED, in the
+  tick that publishes a frame. Source 9, FRAME_START, stays. Publication is when the device
+  can take the next commit, so the kernel enables source 10 and wakes graphics waiters on it,
+  and the library commits when it wakes. Peripherals v14 specifies the edge.
+- **The kernel saves no graphics memory.** A hold raises the graphics epoch and sends the held
+  event. A resume raises it again. Whenever the screen passes to a task that was not showing
+  it (a resume, a hold, a borrower's return), the kernel publishes one bind frame for that
+  task's raster mode: both back pages filled with colour 0 and both pairs flipped. At a resume
+  it also writes black to entry 0 of both palettes, so a resumed program shows black. The
+  kernel copies no page, bank, palette or TRAM and reserves no VRAM. "Saves nothing" means
+  graphics memory: the hold keeps the borrower's seven display registers (MODE, RASTER and
+  the five presentation registers), as the kernel already keeps them at every claim, which is
+  how it knows the raster mode to bind.
+- **A lender keeps running** while its screen is lent. The V2 library tests ownership and the
+  epoch with interrupts off before each of its device writes, so a lender writes nothing to a
+  borrower's device.
+- **Replay is the V1 library's.** §10 listed "replay of a held program's drawing" among the
+  V2 library's later work. That is struck: the V2 library replays nothing, and the V1 library
+  restores a V1-style program by its own design.
+- **Lost resources.** After the epoch changes, the V2 library reports `LOST`: everything the
+  program uploaded or wrote to graphics memory is gone, and the program sends it again.
+- **Interrupts off.** A call that would have to wait for a frame returns busy. A committed
+  frame runs to completion and is never cancelled.
+- **`BlitWait` on a V2 machine** is a compatibility wait for a quiet device: no frame in
+  flight, no commit validating or pending, no upload draining. It is bounded and returns busy
+  where it cannot wait.
+- **Stage 8 is V2 only.** The kernel gets its device layer, the epoch and the waits. The GUI
+  and `vector.c` get V2-library builds, so a V2 machine boots, runs its consoles, the GUI with
+  text and pixel panes, pane programs, and lends, holds and resumes the screen, with no V1
+  compatibility layer. Programs that open a LIBGFX hardware session (the Lisp device's GFX
+  family, `copblit.c` and its users, the games and examples) and the GUI's scene panes stay
+  V1-library work until a V2 build or a V2 scene interface exists. The V1 library's port
+  continues separately.
+- **Release and debug builds of the V2 library** (owner decision 2026-12-12). Command validation
+  is a debug feature: `LIBG2.O` trusts the program's commands and reports the device's refusal
+  of a bad list with its code and the command's index; `LIBG2D.O` checks every command first.
+  Both keep every ownership, epoch and capacity bound, so neither writes outside the owner
+  part. See [LIBG2 v1](../../spec/abi/libg2-v1.md#release-and-debug-builds).
+
 ## Not decided here
 
 - **The CPU pool clock:** 96 MHz or 128 MHz.

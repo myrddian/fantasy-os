@@ -34,6 +34,18 @@ void test_cpu_list_sample(void);
 void test_cpu_list_stage(void);
 void test_cpu_list_queue(void);
 void test_cpu_list_video_guards(void);
+void test_cpu_list_gfx2(void);
+void test_cpu_list_gfx2_endpoints(void);
+void test_cpu_gfx2_window(void);
+void test_cpu_gfx2_quiet(void);
+void test_cpu_gfx2_replay(void);
+void test_cpu_gfx2_replay_bus(void);
+void test_cpu_gfx2_replay_scene(void);
+void test_cpu_contract(void);
+void test_cpu_machine_valid(void);
+void test_cpu_refresh(void);
+void test_cpu_refresh_mixed(void);
+void test_cpu_refresh_list(void);
 void test_cpu_list_console(void);
 void test_bus(void);
 void test_stack(void);
@@ -42,6 +54,7 @@ void test_packed_native(void);
 void test_packed_boundaries(void);
 void test_return_stack(void);
 void test_snapshot(void);
+void test_snapshot_v8(void);
 void test_irq(void);
 void test_fault(void);
 void test_mret(void);
@@ -88,6 +101,9 @@ void bench_free(Bench *bench);
 uint32_t run_edges(Bench *bench, uint32_t n);
 uint64_t bench_observe(const Bench *bench, enum cons32_signal signal);
 uint32_t bench_a(const Bench *bench, uint32_t index);
+/* cpu_snapshot_v8_test.c: the bench's saved block holds value in word index and restores under
+ * contract 8, and is refused with word 6,016 changed to 9 (snapshot format v19, CPU block v8). */
+void snapshot_contract_9_refuses(const Bench *bench, uint32_t index, uint64_t value);
 /* Ready responses logged for one command, in order. Returns how many were copied to out. */
 uint32_t bench_ready(const Bench *bench, uint32_t command, BusEvent *out, uint32_t capacity);
 

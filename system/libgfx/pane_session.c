@@ -47,6 +47,7 @@ Cons32DeviceStatus gfx_pane_open(uint32_t mode)
     gfx_job_begin(GFX_NONE);
     gfx_state.owner = TaskId();
     gfx_state.pane = true;
+    gfx_state.detached = true;
     gfx_state.text_step = gfx_pane_text_step;
     gfx_state.raster = 0;
     gfx_state.route = 0;
@@ -76,6 +77,7 @@ Cons32DeviceStatus gfx_pane_close(void)
     memset(gfx_state.bitmaps, 0, sizeof(gfx_state.bitmaps));
     gfx_atlas_reset();
     gfx_state.pane = false;
+    gfx_state.detached = false;
     gfx_state.opened = false;
     gfx_state.owner = 0;
     return CONS32_DEVICE_OK;

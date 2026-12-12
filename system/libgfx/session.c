@@ -32,6 +32,12 @@ static void restore_controls(void)
     *CONS32_MODE = gfx_state.saved.mode;
 }
 
+/* For the V2 driver's close and its failed open (v2_session.c). */
+void gfx_controls_restore(void)
+{
+    restore_controls();
+}
+
 Cons32DeviceStatus gfx_waiting(uint32_t wait)
 {
     gfx_state.job.wait = wait;
@@ -56,6 +62,24 @@ static void set_raster(uint32_t mode, uint32_t flags)
     gfx_state.raster_base = high ? (uint32_t)CONS32_HIRES_FRAMEBUFFER : (uint32_t)CONS32_FRAMEBUFFER;
 }
 
+/* Binds the driver of a scene session (spec/abi/libgfx-v3.md#the-driver-layer). Until the V2
+ * driver shares the working set with a lessee, a V2 machine refuses the session and writes
+ * nothing (ruling L12). */
+static Cons32DeviceStatus open_scene(uint32_t requested)
+{
+    uint32_t driver = gfx_driver_detect();
+    if (driver == CONS32_GFX_DRIVER_V2) {
+        return CONS32_DEVICE_FAULT_UNAVAILABLE;
+    }
+    Cons32DeviceStatus status = gfx_scene_open(requested);
+    if (status == CONS32_DEVICE_OK) {
+        gfx_state.driver = driver;
+    }
+    return status;
+}
+
+/* After the argument checks a hardware session reads SYSTEM_FEATURES and binds its driver. The
+ * claim and the saved controls are the same under both. A pane session binds no driver. */
 Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags)
 {
     uint32_t requested = mode;
@@ -70,22 +94,30 @@ Cons32DeviceStatus gfx_open_begin(uint32_t mode, uint32_t flags)
         return CONS32_DEVICE_BUSY;
     }
     if (SceneLessee() == TaskId()) {
-        return gfx_scene_open(requested);
+        return open_scene(requested);
     }
     if (gfx_pane_console()) {
         return gfx_pane_open(requested);
     }
+    uint32_t driver = gfx_driver_detect();
     Cons32DeviceStatus claim = GraphicsAcquire();
     if (claim != CONS32_DEVICE_OK) {
         return claim;
     }
 
     gfx_state.owner = TaskId();
+    gfx_state.driver = driver;
     gfx_state.text_step = gfx_text_step;
     set_raster(mode, flags);
+    gfx_frame_fences_reset();
     gfx_job_begin(GFX_OPEN);
     uint32_t enabled = gfx_irq_save();
     save_controls();
+    if (driver == CONS32_GFX_DRIVER_V2) {
+        Cons32DeviceStatus begun = gfx2_open(mode);
+        gfx_irq_restore(enabled);
+        return begun;
+    }
     gfx_release_keeping_scene();
     gfx_state.job.epoch = *CONS32_VIDEO_FRAME;
     gfx_irq_restore(enabled);
@@ -143,7 +175,11 @@ Cons32DeviceStatus gfx_close_begin(void)
         return gfx_pane_close();
     }
     if (gfx_state.scene) {
-        return gfx_scene_close();
+        Cons32DeviceStatus closed = gfx_scene_close();
+        if (closed == CONS32_DEVICE_OK) {
+            gfx_state.driver = 0;
+        }
+        return closed;
     }
     if (gfx_access() != CONS32_DEVICE_OK) {
         return CONS32_DEVICE_INVALID;
@@ -153,6 +189,9 @@ Cons32DeviceStatus gfx_close_begin(void)
     }
 
     gfx_prepared_reset();
+    if (GFX_V2()) {
+        return gfx2_close();
+    }
     gfx_queue_close_seq();
     gfx_job_begin(GFX_CLOSE);
     uint32_t enabled = gfx_irq_save();
@@ -176,12 +215,18 @@ static Cons32DeviceStatus close_step(void)
     gfx_atlas_reset();
     gfx_state.opened = false;
     gfx_state.owner = 0;
+    gfx_state.driver = 0;
     return CONS32_DEVICE_OK;
 }
 
 Cons32DeviceStatus gfx_session_step(void)
 {
     GfxJob *job = &gfx_state.job;
+    /* Pane and scene sessions end these operations at once, so a detached session that steps
+     * one is the V2 driver's. */
+    if (gfx_state.detached) {
+        return gfx2_session_step();
+    }
     if (job->kind == GFX_FRAME) {
         return gfx_frame_step(job);
     }
@@ -194,6 +239,7 @@ Cons32DeviceStatus gfx_session_step(void)
             gfx_release_keeping_scene();
             restore_controls();
             gfx_state.owner = 0;
+            gfx_state.driver = 0;
         }
     } else if (job->kind == GFX_CLOSE) {
         status = close_step();

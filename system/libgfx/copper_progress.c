@@ -18,6 +18,9 @@ static Cons32DeviceStatus begin(uint32_t domain, bool commit)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    if (GFX_V2() && domain == CONS32_GFX_COPPER_SCENE) {
+        return GFX2_UNPORTED;
+    }
     work.domain = domain;
     work.requested = *gfx_copper_selector(domain);
     work.count = 0;

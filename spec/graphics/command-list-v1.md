@@ -65,8 +65,9 @@ Row bytes are `ceil(width × bpp / 8)`. The *extent* is the byte interval from B
 last byte of the last row, `BASE + (height − 1) × STRIDE + row bytes`, exclusive. It must lie
 inside the space, whose size is VRAM_SIZE or the matching
 [TRAM size](../devices/mmio-v14.md#machine-parameters). A surface with a display role has space
-VRAM, and its extent must lie inside one page of that pair. A surface with VALID clear is ignored
-by reference masks and may not be named by a command.
+VRAM, its pair must be marked valid in the frame descriptor, and its extent must lie inside one
+page of that pair. A surface with VALID clear is ignored by reference masks and may not be named
+by a command.
 
 ### Frame descriptor and display targets
 
@@ -310,7 +311,11 @@ word index of the command.
 | 8 | COST | C above `FRAME_COST_MAX` |
 | 9 | STATE | A draw outside a band, without a program, or with an unbound reference |
 
-The frame descriptor is checked first and reports index 0.
+The frame descriptor is checked first and reports index 0. Then every surface descriptor in slots
+1–31 with VALID set is checked in slot order, whether or not the list names it, and a failure
+also reports index 0. Each surface is checked whole, DESCRIPTOR before BOUNDS, before the next
+one. A committed set therefore holds only well-formed valid surfaces, which keeps its
+[reference mask](../devices/mmio-v14-upload.md#vram-pages-and-reference-masks) well defined.
 
 ## Sequential equivalence
 
@@ -363,6 +368,14 @@ edge `e_vb + C`. C is at least 4,161, so a frame never completes on its own star
 For example, one plain 640 × 480 background drawn by a two-word program in ten bands of 48 rows
 costs 3,940 edges per band for the draw (4 + 48 × 2 + 2 × 1 × 160 × 48 / 4) and 416 for the store,
 and moves 307,200 bytes, which adds 38,400. C is about 86,100 edges, a third of a frame interval.
+
+**The timeline is a reading of C, not architecture.** Hosts can read C as a sequence of spans
+through the [frame timeline](../abi/c-odin-v22.md#inspection) of ABI v22: `FRAME_BASE` at edge 0,
+then each decoded command's `c` back to back in decode order, then the memory term as `L_FRAME`
+followed by `ceil(bytes / R_MIN)`, the last span ending at C exactly. That order presents the
+additive bound above and claims nothing about how hardware overlaps the work (*ruling C6* gives no
+credit for overlap either). The frame still executes atomically at its start edge, no guest can
+observe the timeline, and a later model may place work differently within the same C.
 
 ## Publication
 

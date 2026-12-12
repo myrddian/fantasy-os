@@ -22,6 +22,28 @@ The prototype is `bool PipeOutputAttached(void)` in `<kernel.h>`. It is the outp
 A guest that must also run on older kernels finds it with `SymLookup` and calls it through the
 returned address, treating a missing symbol as false.
 
+## Graphics V2 machines (interim)
+
+[Kernel ABI v9](kernel-v9.md) replaces this section for V2 machines once it is implemented.
+
+A V2 machine ([peripherals v14](../devices/mmio-v14.md#device-selection)) retires the Blitter,
+queue, scene and buffered-raster registers that the graphics calls of
+[kernel v6](kernel-v6.md#lending-the-screen) write. Until a kernel ABI specifies screen lending
+on V2, the kernel reads SYSTEM_FEATURES bit 3 at boot, behind the sequencer probe, as LIBGFX does,
+and on a V2 machine:
+
+- **Every stop** (a claim's end, a borrow, a borrower's return, a hold and a resume) writes
+  GRAPHICS_RELEASE and no Blitter or queue register. GRAPHICS_RELEASE sets STOP, clears ONCE,
+  discards a commit that has not started and aborts an open upload. A release toward a display
+  still writes the glyph plane off, the reset region table and the seven display registers. A
+  borrower's start writes no `BLIT_MODE`.
+- **`BlitWait`** returns 0 at once and reads no register.
+- **The hold key** holds the borrower's tasks and then takes the path of a save that does not
+  fit: the borrower ends and the lender gets the screen back with a returned event that carries
+  the no-space flag. No hold is kept, so `GraphicsResume` returns -4.
+
+A V1 machine is unchanged.
+
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes
 SPDX-License-Identifier: GPL-3.0-or-later

@@ -12,7 +12,7 @@ when #config(CONS32_PGO_TRAIN, false) {
 	foreign import cons32 "../../build/libcons32.a"
 }
 
-ABI_VERSION :: 21
+ABI_VERSION :: 22
 SCRATCH_WORDS :: 16
 A_WORDS :: 256
 M_WORDS :: 16
@@ -21,7 +21,8 @@ RAM_BYTES :: 0x01000000
 RAM_MAX_BYTES :: 0x10000000
 RAM_UNIT_BYTES :: 0x00100000
 ROM_BYTES :: 0x00020000
-CPU_SNAPSHOT_WORDS :: 6016
+// CPU block v8 of spec/snapshots/format-v19.md, for both graphics selections.
+CPU_SNAPSHOT_WORDS :: 6024
 MMIO_BASE :: 0xf0000000
 MMIO_END :: 0xf0060000
 GFX_BASE :: 0xf0100000
@@ -108,6 +109,8 @@ Signal :: enum u32 {
 	Clock_High_Latch, Native_Length, Native_Operand, Native_Operand_Valid, Fault_PC,
 	// Host observation only (ABI v18): not architectural, not in snapshots, zeroed by reset.
 	Idle_Edges, Idle_Prefetch_Edges, Idle_Empty_Edges,
+	// ABI v22. The first two are architectural; the counts are host-only and zeroed by reset.
+	Bus_Contract, Refresh_Age, Refresh_Edges, Refresh_Stall_Edges,
 }
 Event :: enum u32 {Idle, Advanced, Retired, Trapped}
 // Eight u32 words in the order specified by cons32_machine_step.
@@ -131,6 +134,10 @@ foreign cons32 {
 	cons32_cpu_abi_version   :: proc "c" () -> u32 ---
 	cons32_cpu_size          :: proc "c" () -> u32 ---
 	cons32_cpu_alignment     :: proc "c" () -> u32 ---
+	// Resets the architectural state and keeps the control store and the bus contract.
+	cons32_cpu_reset         :: proc "c" (state: rawptr) ---
+	// The bus contract, 8 or 9. Returns 0 for any other value and changes nothing.
+	cons32_cpu_configure     :: proc "c" (state: rawptr, bus_contract: u32) -> u32 ---
 	cons32_cpu_tick_bus      :: proc "c" (state: rawptr, response: u64) -> Event ---
 	cons32_cpu_set_irq       :: proc "c" (state: rawptr, level: u32) ---
 	cons32_machine_run      :: proc "c" (

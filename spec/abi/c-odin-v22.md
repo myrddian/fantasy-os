@@ -123,9 +123,11 @@ No bus entry point changes its signature. Each routes by the machine's selection
 - **`cons32_devices_tick`** runs the per-edge and vertical-blank steps of
   [peripherals v14](../devices/mmio-v14.md#per-edge-steps) after the timer, disk and sound ticks.
   A frame executes inside the tick that starts it.
-- **Interrupts.** On a V2 machine PENDING, ENABLE and ACK hold 10 bits. `cons32_devices_irq` and
-  `cons32_devices_seq_irq_access` use the mask `3FF`, and source 9 is FRAME_START. A V1 machine
-  keeps its 9-bit machine mask.
+- **Interrupts.** On a V2 machine PENDING, ENABLE and ACK hold 11 bits. `cons32_devices_irq` and
+  `cons32_devices_seq_irq_access` use the mask `7FF`, source 9 is FRAME_START and source 10 is
+  FRAME_PUBLISHED. The sequencer reads and acknowledges bit 10 through its interrupt endpoint as
+  it does bit 9, and gains no WAIT on it. A V1 machine keeps its 9-bit machine mask and never
+  sees bits 9 or 10.
 - **The machine loop.** `cons32_machine_run`, `cons32_machine_step` and
   `cons32_machine_run_watched` apply the bus contract of the CPU they are given: the v9 map, the
   refresh rule and the retired certified retry. The quiet-edge skip treats a drain edge, a frame's
@@ -168,6 +170,17 @@ uint32_t cons32_video_peek(const uint8_t *state, uint32_t offset, uint32_t *valu
 uint32_t cons32_gfx_read(const uint8_t *state, uint32_t space, uint32_t address,
                          uint8_t *bytes, uint32_t count);
 uint32_t cons32_gfx_frame(const uint8_t *state, uint32_t *words);
+
+#define CONS32_GFX_TIMELINE_SUMMARY_WORDS UINT32_C(8)
+#define CONS32_GFX_TIMELINE_EVENT_WORDS UINT32_C(8)
+#define CONS32_GFX_TIMELINE_EVENTS_MAX UINT32_C(4099)
+uint32_t cons32_gfx_timeline(const uint8_t *state, uint32_t set, uint32_t first,
+                             uint32_t *words, uint32_t capacity, uint32_t *summary);
+
+#define CONS32_GFX_TIMELINE_SPAN_WORDS UINT32_C(4)
+#define CONS32_GFX_TIMELINE_SPANS_MAX UINT32_C(263170)
+uint32_t cons32_gfx_timeline_detail(const uint8_t *state, uint32_t set, uint32_t event,
+                                    uint32_t first, uint32_t *words, uint32_t capacity);
 ```
 
 - **`cons32_video_peek`** keeps its meaning. On a V2 array it reads every readable register that
@@ -207,6 +220,101 @@ uint32_t cons32_gfx_frame(const uint8_t *state, uint32_t *words);
   | 14 | Edges until the next drain |
   | 15 | Reserved, zero |
 
+- **`cons32_gfx_timeline`** reads a command set's frame cost C as a timeline: one event per
+  decoded command, between a `FRAME_BASE` span and two memory spans, placed at edge offsets from
+  the frame's start edge (*rulings A8 to A10*). It is a pure function of the set and the
+  machine's configuration words, computed on each call by re-walking the set with no memory
+  attached, as the COMMIT pre-pass does. The frame itself still executes atomically at its start
+  edge ([command-list ISA v1](../graphics/command-list-v1.md#frame-cost)); the timeline is an
+  observable reading of C, not a record of what ran.
+
+  `set` names a bank set by the list-bank code of `cons32_gfx_read`: 8 working, 10 pending, 12
+  active. The pending set exists only while a commit is VALIDATING or PENDING. On a V1 array,
+  for any other code and for an absent pending set the call returns 0, writes eight zero summary
+  words and writes no event. A set that does not validate has no timeline: the call returns 0,
+  writes no event, and the summary holds the validation code and index that the COMMIT pre-pass
+  would report, then six zeros. Otherwise it returns the event count, always the decoded commands
+  plus 3 and at most `CONS32_GFX_TIMELINE_EVENTS_MAX` (4,096 + 3).
+
+  The call writes the eight summary words (`summary` must not be NULL), and `min(count − first, capacity)` events of eight
+  words each to `words`, starting with event `first` (none when `first` is at least the count).
+  `words` may be NULL when `capacity` is 0, so one call with capacity 0 sizes a buffer; a full
+  list never needs more than 131,168 bytes.
+
+  | Summary word | Value |
+  | --- | --- |
+  | 0 | Validation code: 0 for a valid set |
+  | 1 | The reported list index: for a valid set the index of the `END` that ended it, for a refused set the offending command's index |
+  | 2 | C, where the last event ends |
+  | 3 | Σc, the commands' share of C |
+  | 4 | `bytes`, the total the transfers and band stores move |
+  | 5 | The memory term, `L_FRAME + ceil(bytes / R_MIN)` |
+  | 6 | Decoded commands, skipped ones and replays included |
+  | 7 | The event count |
+
+  | Event word | Value |
+  | --- | --- |
+  | 0 | Start, in edges from the frame's start edge |
+  | 1 | Duration in edges |
+  | 2 | Kind: 0 `FRAME_BASE`, 1 `COMMAND`, 2 `SKIPPED`, 3 `MEM_LATENCY`, 4 `MEM_TRANSFER` |
+  | 3 | List index of the command; 0 for the frame spans |
+  | 4 | The command's header word; 0 for the frame spans |
+  | 5 | The band open before the command ran, or `FFFFFFFF` outside a band body |
+  | 6 | Bytes the command added; the total for `MEM_TRANSFER`; 0 otherwise |
+  | 7 | Detail span count: what `cons32_gfx_timeline_detail` returns for the event |
+
+  Event 0 is `FRAME_BASE`, 64 edges at offset 0. The command events follow in decode order, each
+  lasting the `c` it charged and starting where the previous one ended. `MEM_LATENCY` (4,096
+  edges) and `MEM_TRANSFER` (`ceil(bytes / R_MIN)` edges) close the list, and the last ends at
+  C exactly. A loop body replayed n times gives n events with one list index, a band body gives
+  its events once per band, `BANDS` is one event lasting its band count and `ENDB` is one event
+  per band, the band store. `SKIPZ` is one event of 2 edges; when it skips, the skipped command
+  follows as a `SKIPPED` event with its own index and header, no duration and no bytes. For the
+  [§Frame cost](../graphics/command-list-v1.md#frame-cost) example (`PROG`, `BANDS` of 48,
+  one 640 × 480 `DRAW`, `ENDB`, `END`) the 26 events are `FRAME_BASE`, `PROG` at 64, `BANDS` at
+  65 for 10, then for each band k `DRAW` at `75 + 4,356 × k` for 3,940 and `ENDB` at
+  `4,015 + 4,356 × k` for 416 with 30,720 bytes, `END` at 43,635, `MEM_LATENCY` at 43,636 and
+  `MEM_TRANSFER` at 47,732 for 38,400, ending at C = 86,132.
+
+  While the frame state is RUNNING and the active set's C equals FRAME_COST, a host may place
+  "now" at edge `FRAME_COST − FRAME_REMAINING` (`cons32_gfx_frame` words 9 and 10). The call does
+  not report this cursor. It is modelled time: the frame's pixels are already final.
+- **`cons32_gfx_timeline_detail`** gives level 2 of the timeline: the spans inside one event,
+  chosen by its ordinal, for the set code of `cons32_gfx_timeline` (*rulings A11 to A15*). It
+  returns the event's span count, and writes `min(count − first, capacity)` spans of four words
+  each to `words`, starting with span `first` (none when `first` is at least the count; `words`
+  may be NULL when `capacity` is 0). It returns 0 and writes nothing for an event without
+  detail, for an ordinal past the last command event (the two memory spans included) and for
+  every call `cons32_gfx_timeline` would refuse. Each span is computed from its index alone, so
+  a window costs its own size wherever it starts. A count never exceeds
+  `CONS32_GFX_TIMELINE_SPANS_MAX` (`2 + 1,024 × 257`, a draw of 1,024 rows of 256 groups). That
+  is a bound, not a reachable count: the largest band buffer, 256 KiB, holds at most 65,536 pixel
+  groups a band, so no valid set exceeds 66,562 spans in one event today.
+
+  Spans are in quarter edges, one PP cycle each, counted from the frame's start edge: an event at
+  edge `s` lasting `d` edges has spans that abut from `4 × s` to `4 × (s + d)` exactly.
+
+  | Span word | Value |
+  | --- | --- |
+  | 0 | Start, in quarter edges from the frame's start edge |
+  | 1 | Duration in quarter edges |
+  | 2 | Kind: 1 `DECODE`, 2 `SETUP`, 3 `ROW`, 4 `GROUP`, 5 `PAD`, 6 `ROWS`, 7 `MOVE`, 8 `STEPS` |
+  | 3 | `row << 16 \| group`: the target row of a `ROW` or `GROUP` span and the target pixel group (x / 4) of a `GROUP` span; 0 otherwise |
+
+  | Event | Spans |
+  | --- | --- |
+  | `DRAW`, `DRAWD` | `SETUP` (`DRAW_BASE`, 16), then for each clipped row top to bottom a `ROW` span (`4 × (ROW_EDGES + t)`) followed by its G `GROUP` spans left to right (`N × r` each), then one `PAD` of 0 to 3: `2 + R × (1 + G)` spans. An empty or disabled draw has the `SETUP` span only |
+  | `ENDB` | `SETUP` (`4 × 32`), then one `ROW` span of `4 × 8` per stored row: `1 + rows` spans |
+  | Rectangle transfer | `DECODE` (4), `SETUP` (`4 × 32`), `ROWS` (`4 × 8 × H`), `MOVE` (`4 × 2 × T`) |
+  | `LINE` | `DECODE` (4), `SETUP` (`4 × 32`), `STEPS` (4 per undrawn step), `MOVE` (`4 × 2 ×` its transfers) |
+  | Empty transfer | `DECODE` only |
+  | Any other | None |
+
+  For the [§Frame cost](../graphics/command-list-v1.md#frame-cost) example, event 3 (the `DRAW`
+  of band 0 at edge 75) has 7,730 spans: `SETUP` at 300 for 16, `ROW` 0 at 316 for 8, its 160
+  `GROUP` spans of 2 from 324, `ROW` 1 at 644, and a `PAD` of 0 at 16,060. Event 4, its `ENDB`,
+  has 49: `SETUP` at 16,060 for 128, then `ROW` r at `16,188 + 32 × r` for 32, ending at 17,724
+  = `4 × 4,431`.
 - **`cons32_cpu_observe`** gains four host-only signals after the last v21 signal:
   `CONS32_BUS_CONTRACT`, `CONS32_REFRESH_AGE`, `CONS32_REFRESH_EDGES` and
   `CONS32_REFRESH_STALL_EDGES`. The first two are architectural state. The last two count refresh
@@ -229,8 +337,9 @@ uint32_t cons32_gfx_frame(const uint8_t *state, uint32_t *words);
   CPU and device pair before it replaces a running machine's state.
 - The Odin bindings add `GRAPHICS_V1`, `GRAPHICS_V2`, `DEVICE_V2_BASE_BYTES`,
   `CPU_SNAPSHOT_WORDS` = 6,024, the four procedures of [Creating a machine](#creating-a-machine),
-  `cons32_gfx_read`, `cons32_gfx_frame` and the four signals. `DEVICE_BYTES` keeps its v21 value
-  and names the V1 size.
+  `cons32_gfx_read`, `cons32_gfx_frame`, `cons32_gfx_timeline` and
+  `cons32_gfx_timeline_detail` with their `GFX_TIMELINE_*` constants, and the four signals.
+  `DEVICE_BYTES` keeps its v21 value and names the V1 size.
 - A host built for v21 is not compatible: its CPU snapshot buffer is too small. It must be rebuilt
   even if it creates only V1 machines.
 
@@ -245,6 +354,14 @@ uint32_t cons32_gfx_frame(const uint8_t *state, uint32_t *words);
 | A5 | The C model exposes refresh counts as host-only signals. Stall and latency counters are FPGA-only and have no C entry point |
 | A6 | `cons32_gfx_read` uses the surface-descriptor space codes for VRAM and TRAM and codes 8 to 13 for the banks by role. No host write path is added |
 | A7 | `CONS32_DEVICE_BYTES` keeps naming the V1 size. The V2 size is always computed by `cons32_devices_bytes` |
+| A8 | The frame timeline is computed on demand, never recorded. Each call re-walks the named set with no memory attached and takes each event's duration from the walker's own charge, so it can never disagree with COMMIT_COST. It takes `const` state, writes only caller buffers and is called from no tick, bus or snapshot path: it has no guest-visible effect, nothing of it is in a snapshot, and the same set and configuration give the same words whether the machine ran batched or one edge at a time. Snapshot format v19 and `CONS32_ABI_VERSION` 22 are unchanged |
+| A9 | Timeline order: `FRAME_BASE` at 0, the commands back to back in decode order, then `MEM_LATENCY` and `MEM_TRANSFER` at the tail. The memory term is never spread over commands: an event's bytes are an annotation with no duration. One event per decode, a skipped command is a `SKIPPED` event of no duration, and the band word is the band open before the command ran. The order presents an additive bound and claims nothing about hardware overlap |
+| A10 | No structures cross the ABI for the timeline: an event is eight `uint32_t` words. The caller passes `first` and `capacity` and gets the total back, so a window never writes past `capacity` events. A set that does not validate has no partial timeline |
+| A11 | Level 2 is in PP cycles, a quarter of an edge. A group costs `N × r` PP cycles, not a whole number of edges, so detail starts and durations are in quarter edges from the frame's start edge. C is at most 16,000,000, so every value fits 32 bits. Level 1 stays in edges |
+| A12 | The detail of a draw places the round-up of `ceil(N × r × G × R / 4)` in one `PAD` span at its end, because the cost formula rounds once per draw and no row owns it. `PAD` is always present in a nonempty draw, even at 0, so the count is `2 + R × (1 + G)` |
+| A13 | The detail of a band store is its base and one span per stored row |
+| A14 | The detail of a transfer is by term, not by row: the Blitter's odd-row term in T is not uniform per row, so rows are not split. `MOVE` is the V1 cost less its setup and row (or step) terms. An empty transfer, whose V1 cost is 0, has its decode edge only |
+| A15 | Flow, state, `BANDS`, `FENCE`, `SIGNAL`, skipped commands and the frame and memory spans have no detail. The detail restates the draw, band-store and transfer cost terms; it must tile its event's level-1 duration exactly, and the timeline tests pin it to the walker's charge |
 
 <!--
 SPDX-FileCopyrightText: 2026 Enzo Reyes

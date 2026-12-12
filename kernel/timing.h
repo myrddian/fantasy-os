@@ -18,6 +18,12 @@ void alarm_interrupt(void);
 void alarm_task_end(Task *task);
 void frame_interrupt(void);
 void blit_interrupt(void);
+void publish_interrupt(void);
+void device_interrupts(uint32_t pending);
+void graphics_waiters_wake(void);
+void graphics_wait_task_end(Task *task);
+bool graphics_waiting(const Task *task);
+int32_t blit_wait_v2(void);
 void sound_interrupt(void);
 void event_task_end(Task *task);
 #define EVENT_WAIT_FRAME 1u

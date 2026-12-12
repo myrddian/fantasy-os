@@ -88,12 +88,8 @@ static void replace_row(const VideoBlit *blit, uint8_t *destination, const uint8
     }
 }
 
-static void transfer(uint8_t *state, const VideoBlit *blit)
+void video_blit_rows(const VideoBlit *blit, uint8_t *destination, const uint8_t *source)
 {
-    const uint8_t *source =
-        state + video_surface_region(blit->source.surface).offset + blit->source.offset;
-    uint8_t *destination =
-        state + video_surface_region(blit->destination.surface).offset + blit->destination.offset;
     bool reverse = video_blit_overlap(blit) && blit->destination.offset > blit->source.offset;
 
     for (uint32_t row = 0; row < blit->height; row++) {
@@ -108,6 +104,15 @@ static void transfer(uint8_t *state, const VideoBlit *blit)
             replace_row(blit, destination_row, source_row, reverse);
         }
     }
+}
+
+static void transfer(uint8_t *state, const VideoBlit *blit)
+{
+    const uint8_t *source =
+        state + video_surface_region(blit->source.surface).offset + blit->source.offset;
+    uint8_t *destination =
+        state + video_surface_region(blit->destination.surface).offset + blit->destination.offset;
+    video_blit_rows(blit, destination, source);
 }
 
 /* A queue entry's BLIT_EDGES includes its descriptor fetch, which has already run, so only the

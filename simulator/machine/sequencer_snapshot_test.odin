@@ -17,7 +17,7 @@ DISK_DEST :: 0x4000
 @(private = "file")
 DISK_LBA :: 7
 @(private = "file")
-LIST_SNAPSHOT_START :: 12 + 5552 * 8
+LIST_SNAPSHOT_START :: SNAPSHOT_CPU_START + V15_CPU_WORDS * 8
 
 @(private = "file")
 start_disk_list :: proc(t: ^testing.T, system: ^Machine) -> bool {

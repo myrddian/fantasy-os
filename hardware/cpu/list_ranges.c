@@ -24,7 +24,7 @@ static bool overlap(uint32_t first, uint32_t first_bytes, uint32_t second, uint3
            first < second + second_bytes && second < first + first_bytes;
 }
 
-bool list_config_valid(const ListConfig *config, uint32_t ram_bytes)
+bool list_config_valid(const ListConfig *config, uint32_t ram_bytes, bool graphics_v2)
 {
     if (config->list_count == 0 || config->list_count > LIST_MAX_PAIRS ||
         config->system_target != 0 || config->desc_count > LIST_MAX_DESCRIPTORS ||
@@ -51,7 +51,8 @@ bool list_config_valid(const ListConfig *config, uint32_t ram_bytes)
     if (config->graphics_bytes == 0) {
         return config->graphics_base == 0;
     }
-    return (config->authority & LIST_GRAPHICS) != 0 &&
+    /* Graphics scratch is retired on a V2 machine: a scratch claim is an invalid configuration. */
+    return !graphics_v2 && (config->authority & LIST_GRAPHICS) != 0 &&
            ((config->graphics_bytes | config->graphics_base) & 3u) == 0 &&
            list_range(CONS32_BLIT_SCRATCH_BASE, CONS32_BLIT_SCRATCH_BYTES, config->graphics_base,
                       config->graphics_bytes);
@@ -70,7 +71,20 @@ bool list_config_conflicts(const ListConfig *config, const ListConfig *other)
            data_overlaps_commands(config, other) || data_overlaps_commands(other, config);
 }
 
-bool list_move_valid(const ListConfig *config, uint32_t address)
+/* GRAPHICS move targets: the stage alias and DISPLAY_COPPER, and on a V1 machine also scene
+ * SUBMIT, SCENE_COPPER and the guarded Blitter kick (peripherals v14, Sequencer). */
+static bool graphics_move_valid(uint32_t address, bool graphics_v2)
+{
+    if (list_range(LIST_STAGE_BASE, 4 * LIST_STAGE_WORDS, address, 4) ||
+        address == CONS32_VIDEO_BASE + 0x09cu) {
+        return true;
+    }
+    return !graphics_v2 && (address == CONS32_VIDEO_BASE + 0x004u ||
+                            address == CONS32_VIDEO_BASE + 0x094u ||
+                            address == CONS32_VIDEO_BASE + 0x108u);
+}
+
+bool list_move_valid(const ListConfig *config, uint32_t address, bool graphics_v2)
 {
     if (address & 3u) {
         return false;
@@ -82,10 +96,18 @@ bool list_move_valid(const ListConfig *config, uint32_t address)
         uint32_t voice = offset / 0x40u;
         return offset % 0x40u <= 0x1cu && (config->authority & (1u << (8 + voice)));
     }
-    return (config->authority & LIST_GRAPHICS) &&
-           (list_range(LIST_STAGE_BASE, 4 * LIST_STAGE_WORDS, address, 4) ||
-            address == CONS32_VIDEO_BASE + 0x004u || address == CONS32_VIDEO_BASE + 0x094u ||
-            address == CONS32_VIDEO_BASE + 0x09cu || address == CONS32_VIDEO_BASE + 0x108u);
+    return (config->authority & LIST_GRAPHICS) && graphics_move_valid(address, graphics_v2);
+}
+
+/* The copy windows a V2 machine keeps: the glyph memories and the Display Copper banks. */
+static bool graphics_v2_range(uint32_t address, uint32_t bytes)
+{
+    return list_range(CONS32_GLYPH_MAP_BASE, CONS32_GLYPH_MAP_BYTES, address, bytes) ||
+           list_range(CONS32_GLYPH_RAM_BASE, CONS32_GLYPH_RAM_BYTES, address, bytes) ||
+           list_range(CONS32_COPPER_BANK_BASE + 2 * CONS32_COPPER_BANK_BYTES,
+                      CONS32_COPPER_BANK_BYTES, address, bytes) ||
+           list_range(CONS32_COPPER_BANK_BASE + 3 * CONS32_COPPER_BANK_BYTES,
+                      CONS32_COPPER_BANK_BYTES, address, bytes);
 }
 
 static bool graphics_range(const ListConfig *config, uint32_t address, uint32_t bytes)
@@ -116,15 +138,17 @@ static bool graphics_range(const ListConfig *config, uint32_t address, uint32_t 
     return false;
 }
 
-bool list_copy_valid(const ListConfig *config, const uint32_t *desc)
+bool list_copy_valid(const ListConfig *config, const uint32_t *desc, bool graphics_v2)
 {
     if (desc[2] == 0 || desc[2] > LIST_MAX_COPY_WORDS || desc[3] > 1 ||
         ((desc[0] | desc[1]) & 3u) || !(config->authority & LIST_GRAPHICS)) {
         return false;
     }
     uint32_t bytes = 4 * desc[2];
+    bool target = graphics_v2 ? graphics_v2_range(desc[1], bytes)
+                              : graphics_range(config, desc[1], bytes);
     return list_range(config->data_base, config->data_bytes, desc[0], bytes) &&
-           (graphics_range(config, desc[1], bytes) ||
+           (target ||
             (desc[3] == 0 && list_range(LIST_STAGE_BASE, 4 * LIST_STAGE_WORDS, desc[1], bytes)));
 }
 

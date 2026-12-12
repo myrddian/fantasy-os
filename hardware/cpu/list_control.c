@@ -89,7 +89,9 @@ static bool common_peek(const ListEngine *engine, const ListDeviceView *view, ui
     case 0x0c: *out = view->fifo_words; return true;
     case 0x10: *out = view->frame; return true;
     case 0x14: *out = view->underruns; return true;
-    case 0x18: *out = 7; return true; /* system sector and console copy, timed sample batches */
+    case 0x18: /* System sector and console copy, timed sample batches, and under contract 9 the V2 bus. */
+        *out = view->contract_9 ? 15 : 7;
+        return true;
     default: return false;
     }
 }
@@ -151,7 +153,7 @@ static uint64_t start(ListEngine *engine, uint32_t index, uint32_t ram_bytes)
     if (list_channel_active(channel)) {
         return BUS_REFUSAL(BUSY);
     }
-    if (!list_config_valid(&channel->config, ram_bytes)) {
+    if (!list_config_valid(&channel->config, ram_bytes, engine->graphics_v2)) {
         return BUS_REFUSAL(VALUE);
     }
     if (channel_conflict(engine, index)) {

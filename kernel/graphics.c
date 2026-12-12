@@ -8,6 +8,7 @@
 
 #include "block.h"
 #include "console_switch.h"
+#include "gfx_device.h"
 #include "seq_internal.h"
 #include "vcon.h"
 
@@ -23,10 +24,21 @@ Task *graphics_owner(void)
     return owner;
 }
 
+/* Every change of owner raises the epoch in the same span (kernel v9 §The epoch). */
 void graphics_set_owner(Task *task)
 {
+    if (owner != task) {
+        graphics_epoch_bump();
+    }
     owner = task;
     scene_lease_follow(task);
+}
+
+/* Nobody owns, with no rise: a V2 borrower's return, whose rise comes when HOLD makes the lender
+ * the owner (kernel v9 §A borrower's return). */
+void graphics_owner_clear(void)
+{
+    owner = NULL;
 }
 
 const GraphicsDisplay *graphics_console_display(void)
@@ -54,6 +66,8 @@ int32_t GraphicsAcquire(void)
     current = sched_current();
     if (current->entry->id == 0) {
         result = KERR_INVALID;
+    } else if (owner == NULL && lend_handover_pending()) {
+        result = KERR_BUSY; /* a V2 borrower's return is under way (ruling E5) */
     } else if (owner == NULL) {
 #if __CONS32_PROFILE__
         if (seq_graphics_draining()) {
@@ -67,6 +81,7 @@ int32_t GraphicsAcquire(void)
 #endif
         graphics_capture(&saved);
         owner = current;
+        graphics_epoch_bump(); /* a first claim */
     } else if (owner != current) {
         result = lend_borrow(current);
     }
@@ -123,16 +138,13 @@ void graphics_reset_regions(void)
     *CONS32_REGION(0, 1) = CONS32_PACK_XY(1024, 768);
 }
 
-/* The release toward display d: GRAPHICS_RELEASE also cancels a Blitter queue that waits or
- * runs, and the one-shot vertical-blank bit is cleared so the next owner's first queue starts at
- * once. Uses no guest-owned data. */
+/* The release toward display d, whose registers both devices keep. Uses no guest-owned data. */
 void graphics_release(const GraphicsDisplay *d)
 {
 #if __CONS32_PROFILE__
     vcon_seq_cancel();
 #endif
-    *CONS32_GRAPHICS_RELEASE = 1;
-    *CONS32_BLIT_QUEUE_CONTROL = 0;
+    gfx_device_release();
     *CONS32_PRESENT_CONTROL = d->present_control;
     *CONS32_PRESENT_ORIGIN = d->present_origin;
     *CONS32_PRESENT_CLIP_ORIGIN = d->clip_origin;
@@ -151,6 +163,7 @@ void graphics_task_end(Task *task)
 {
     scene_lease_drop(task);
     lend_task_end(task);
+    graphics_restores_end(task);
     if (owner != task) {
         return;
     }
@@ -158,11 +171,17 @@ void graphics_task_end(Task *task)
     if (lend_borrowing(task)) {
         GraphicsHold *h = hold_of(task);
 
+        if (gfx_device_v2 && h != NULL && h->begun && h->state == HOLD_SAVING) {
+            lend_hold_orphaned(); /* HOLD finishes the hold and gives the lender the screen */
+            return;
+        }
+
         lend_return(task, LEND_RETURNED | (h != NULL && h->no_space ? LEND_NO_SPACE : 0u));
         return;
     }
     graphics_release(&saved);
     owner = NULL;
+    graphics_epoch_bump(); /* an owner's end with no lender */
 }
 
 // SPDX-FileCopyrightText: 2026 Enzo Reyes

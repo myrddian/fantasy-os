@@ -46,8 +46,12 @@ main :: proc() {
 	if !valid {
 		os.exit(2)
 	}
-	soccer := benchmark("Robo-Soccer duel", image, os.args[2], false, minimum, trace, mode)
-	panel := benchmark("1024 x 768 panel", image, os.args[3], true, minimum, trace, mode)
+	config, config_ok := bench_config()
+	if !config_ok {
+		os.exit(2)
+	}
+	soccer := benchmark("Robo-Soccer duel", image, os.args[2], false, minimum, trace, mode, config)
+	panel := benchmark("1024 x 768 panel", image, os.args[3], true, minimum, trace, mode, config)
 	if !soccer || !panel {
 		os.exit(1)
 	}
@@ -58,12 +62,12 @@ warm_workload :: proc(system: ^machine.Machine, panel: bool) -> bool {
 	if !ok || warm.state.phase == .Halted || warm.state.fault != .None {
 		return false
 	}
-	if panel {
+	v2 := is_v2(system.config)
+	if panel && !v2 {
 		return true
 	}
 	for attempts in 0 ..= READY_LIMIT {
-		published, _ := machine.video_peek(system, machine.VIDEO_PUBLISHED_OFFSET)
-		if published != 0 {
+		if published_count(system) != 0 {
 			return true
 		}
 		if attempts == READY_LIMIT {
@@ -86,26 +90,33 @@ benchmark :: proc(
 	minimum: int,
 	trace: bool,
 	mode: Debug_Mode,
+	config: machine.Machine_Config,
 ) -> bool {
 	system: machine.Machine
-	if !machine.init(&system) {
+	if !machine.init(&system, config = config) {
 		fmt.eprintln("Could not initialize the benchmark machine")
 		return false
 	}
 	defer machine.destroy(&system)
+	if is_v2(config) {
+		fmt.printfln("%s | V2 machine, %d device bytes", label, len(system.devices))
+	}
 	if !machine.load_disk_file(&system, disk) || !machine.load_native(&system, image) {
 		fmt.eprintfln("Could not load benchmark %s", label)
 		return false
 	}
 	if !warm_workload(&system, panel) {
 		fmt.eprintfln("%s did not produce output during warmup", label)
+		if is_v2(config) {
+			fmt.eprintln(V2_NEEDS_DRIVER)
+		}
 		return false
 	}
 	if !start_debug(&system, mode) {
 		fmt.eprintfln("Could not start %v for %s", mode, label)
 		return false
 	}
-	before, _ := machine.video_peek(&system, machine.VIDEO_PUBLISHED_OFFSET)
+	before := published_count(&system)
 	samples: [SAMPLES]time.Duration
 	idle_before := machine.bus_idle(&system)
 	clocks: u64
@@ -146,12 +157,14 @@ benchmark :: proc(
 
 verify_workload :: proc(system: ^machine.Machine, panel: bool, before: u32) -> bool {
 	width, height := machine.frame_size(system)
+	if is_v2(system.config) {
+		return published_count(system) > before
+	}
 	if panel {
 		flips, _ := machine.video_peek(system, PANEL_FLIPS)
 		return width == 1024 && height == 768 && flips > 0
 	}
-	published, _ := machine.video_peek(system, machine.VIDEO_PUBLISHED_OFFSET)
-	scenes := published - before
+	scenes := published_count(system) - before
 	fmt.printfln("Robo-Soccer published %d scenes in %d vblanks", scenes, SAMPLES)
 	// A behaviour check (ruling G1-R12): the duel keeps publishing scenes. The count is measured,
 	// not validated, so the floor only catches a hang.

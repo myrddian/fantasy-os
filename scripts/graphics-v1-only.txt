@@ -1,0 +1,64 @@
+# Copyright (c) 2026 Enzo Reyes.
+# Licensed under the GNU General Public License, version 3 or any later version.
+# Distributed without warranty, including implied warranties of merchantability or fitness for a particular purpose.
+# See LICENSE for the terms governing use, modification, and redistribution.
+#
+# Programs that stay LIBGFX-only (V2 library plan ruling N14, owner's scope cut 2026-12-12), for
+# the V1 stream: each opens a LIBGFX hardware session or claims graphics and is not tested on a
+# Graphics V2 machine by the V2 library plan. One path a line, from a grep of the tree for
+# gfx_open, GFX-OPEN and GraphicsAcquire outside the libraries, the kernel and the V2 tests, plus
+# the Lisp device's GFX family. Not listed, since they run on V2 and are tested there: the GUI
+# (system/gui, through the Stage 7 compatibility driver), GFXCON, GFXLEND, V2CLAIM and the LIBG2,
+# LIBG2-identity and LIBGFX-on-V2 probes. The kernel's own tests that drive V1 registers are
+# marked V1_ONLY in kernel/test/main_test.c. Assembly fixtures (*.s32) and tools/videobench are
+# V1-only too.
+examples/graphics/guest/desktop.c
+examples/graphics/guest/panel.HC
+examples/graphics/guest/prepared.c
+examples/lisp/avdemo.lsp
+examples/lisp/maze-3d.lsp
+examples/lisp/maze-cute.lsp
+examples/lisp/robo-maze/display.c
+examples/lisp/robo-maze/title-art.c
+examples/lisp/robo-soccer/view.c
+examples/railball/main.c
+system/graphics/copblit.c
+system/lisp/device/dispatch.c
+system/lisp/device/gfx_signatures.c
+system/lisp/device/lifecycle.c
+system/lisp/media/GFX.LSP
+tests/benchmarks/gfx-text.c
+tests/benchmarks/sequencer-gfx.c
+tests/benchmarks/sequencer-upload.c
+tests/integration/graphics/glyphs.c
+tests/integration/graphics/pane.c
+tests/integration/graphics/prepared_lease.c
+tests/integration/kernel/device-profile.c
+tests/integration/kernel/gfx-seq/client.c
+tests/integration/kernel/libgfx-identity/batch.c
+tests/integration/kernel/libgfx-identity/drawing.c
+tests/integration/kernel/libgfx-identity/lines.c
+tests/integration/kernel/libgfx-identity/queue.c
+tests/integration/kernel/libgfx-identity/raster_copy.c
+tests/integration/kernel/libgfx-identity/scene.c
+tests/integration/kernel/libgfx-identity/scene_assets.h
+tests/integration/kernel/libgfx-identity/shared.c
+tests/integration/kernel/libgfx-identity/text.c
+tests/integration/kernel/libgfx-identity/transfers.c
+tests/integration/kernel/libgfx-view.HC
+tests/integration/kernel/libgfx/drawing.c
+tests/integration/kernel/libgfx/scene.c
+tests/integration/kernel/libgfx/sessions.c
+tests/integration/kernel/libgfx/text.c
+tests/integration/kernel/libgfx/timing.c
+tests/integration/kernel/libgfx/transfers.c
+tests/integration/lisp/media-gfx.lsp
+tests/integration/lisp/media-schedule.lsp
+tests/kernel/console_bench_chain.c
+tests/kernel/console_bench_hold.c
+tests/kernel/console_bench_keys.c
+tests/kernel/console_bench_switch.c
+tests/kernel/lisp_av_band.c
+tests/kernel/programs/lender.c
+tests/kernel/programs/painter.c
+tests/kernel/programs/scenepane.c

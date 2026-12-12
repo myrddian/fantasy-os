@@ -93,6 +93,14 @@ static U0 SceneRenew(class GuiState *g)
     }
 }
 
+// Whether scene panes are unavailable: under LIBGFX's V2 driver (a Graphics V2 machine, V2
+// library plan Task 15) the GUI leases no scene, as the V2 design's ruling V14 has it, since the
+// compatibility driver does not show a lessee's scene in a pane.
+static Bool SceneUnavailable()
+{
+    Cons32GfxCaps caps;
+    return gfx_caps(&caps) == CONS32_DEVICE_OK && caps.driver == CONS32_GFX_DRIVER_V2;
+}
 // scene COMMAND [ARGS]: runs the program COMMAND names in a new scene pane and leases it the scene
 // engine. Logs GUI scene P T, or GUI scene error E when the lease is refused. A scene pane closed
 // in the same event drain no longer counts, though SceneFrame has not seen it yet.
@@ -106,6 +114,11 @@ static I32 CommandScene(class GuiState *g, U8 *args)
 
     if (name == NULL) {
         CmdlineMessage(g, "usage: scene COMMAND", "");
+        return COMMAND_FAILED;
+    }
+    if (SceneUnavailable()) {
+        CmdlineMessage(g, "scene panes are not available on this machine", "");
+        "GUI scene not available\n";
         return COMMAND_FAILED;
     }
     if (g->scene_pane >= 0 && g->panes[g->scene_pane].used &&

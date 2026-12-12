@@ -18,9 +18,11 @@
 #define SUBTYPE(event) ((event) & 0xFFu)
 #define BANK_MARK 0x5Au
 #define EVENT_MS 3000u
+#define SCANCODE_F1 58u
+#define SCANCODE_F12 69u
 
 static volatile int32_t lender_ready, lender_lent, borrower_ready, borrower_go, lessee, lease_now;
-static volatile int32_t borrower_leased;
+static volatile int32_t borrower_leased, lender_back, lender_go;
 static volatile uint32_t lender_checks, borrower_checks, woke_epoch, lend_epoch;
 
 static void mark_banks(void)
@@ -42,8 +44,8 @@ static void check(volatile uint32_t *checks, uint32_t bit, bool ok)
     }
 }
 
-/* The lender: claims, declares restores, lends; on V2 marks the banks, runs ONCE with STOP clear
- * and sleeps in GraphicsWait, which only the borrow's epoch rise can end, as no frame runs. */
+/* The lender: claims, declares restores, lends; on V2 marks the banks, sets ONCE with STOP, so
+ * no frame runs, and sleeps in GraphicsWait, which only the borrow's epoch rise can end. */
 static void lender(void)
 {
     check(&lender_checks, 0, GraphicsAcquire() == 0 && GraphicsOwned() == 1);
@@ -56,7 +58,7 @@ static void lender(void)
     check(&lender_checks, 8, SceneLease(lessee) == 0 && GraphicsEpoch() == lend_epoch);
     if (gfx_device_v2) {
         mark_banks();
-        *CONS32_GFX2_CONTROL = CONS32_GFX2_ONCE;
+        *CONS32_GFX2_CONTROL = CONS32_GFX2_STOP | CONS32_GFX2_ONCE; /* no frame starts */
     }
     lender_ready = 1;
     GraphicsWait(gfx_device_v2 ? *CONS32_GFX2_FRAME_PUBLISHED : 0);
@@ -66,6 +68,8 @@ static void lender(void)
     lender_lent = 1;
     check(&lender_checks, 6, SUBTYPE(lend_fx_event(EVENT_MS)) == LEND_RETURNED);
     check(&lender_checks, 7, GraphicsOwned() == 1 && (!gfx_device_v2 || banks_zero()));
+    lender_back = 1;
+    lend_fx_wait(&lender_go, EVENT_MS);
     TaskExit(0);
 }
 
@@ -77,7 +81,7 @@ static void borrower(void)
     check(&borrower_checks, 1, GraphicsAcquire() == 0 && GraphicsOwned() == 1);
     if (gfx_device_v2) {
         check(&borrower_checks, 2,
-              banks_zero() && (*CONS32_GFX2_CONTROL & CONS32_GFX2_STOP) != 0);
+              banks_zero() && *CONS32_GFX2_CONTROL == CONS32_GFX2_STOP); /* ONCE released */
         mark_banks();
     }
     borrower_ready = 1;
@@ -92,6 +96,7 @@ static void borrower(void)
 static void reset(void)
 {
     lender_ready = lender_lent = borrower_ready = borrower_go = lease_now = borrower_leased = 0;
+    lender_back = lender_go = 0;
     lessee = TaskId();
     lender_checks = borrower_checks = woke_epoch = lend_epoch = 0;
 }
@@ -112,6 +117,11 @@ bool test_graphics_epoch_lend(void)
     ConChildren(0);
     bool ready = a > 0 && lend_fx_wait(&lender_ready, EVENT_MS) && SceneLessee() == lessee;
     uint32_t claimed = GraphicsEpoch();
+    lend_fx_console_key(SCANCODE_F1); /* a console switch and back changes no owner */
+    TaskSleep(5u * MS_PER_TICK);
+    lend_fx_console_key(SCANCODE_F12);
+    TaskSleep(5u * MS_PER_TICK);
+    bool switched = GraphicsEpoch() == claimed && graphics_owner() == task_get((uint32_t)a);
     int32_t b = TaskSpawnFn(&borrower, "borrower", TASK_INTERACTIVE, 1);
     bool borrowed = b > 0 && lend_fx_wait(&borrower_ready, EVENT_MS) &&
                     lend_fx_wait(&lender_lent, EVENT_MS);
@@ -121,12 +131,15 @@ bool test_graphics_epoch_lend(void)
     bool leased = lend_fx_wait(&borrower_leased, EVENT_MS) && SceneLessee() == lessee &&
                   SceneReturn() == 0 && GraphicsEpoch() == lent;
     borrower_go = 1;
-    bool returned = TaskWait(b) == 5 && GraphicsEpoch() == lent + 1u;
+    /* On V2 the return ends in HOLD, which raises the epoch once the lender's frame is bound. */
+    bool returned = TaskWait(b) == 5 && lend_fx_wait(&lender_back, EVENT_MS) &&
+                    GraphicsEpoch() == lent + 1u;
+    lender_go = 1;
     bool ended = TaskWait(a) == 0 && GraphicsEpoch() == lent + 2u &&
                  !graphics_restores(task_get((uint32_t)a));
     lend_fx_tidy();
     ConFree(console);
-    return unowned && ready && borrowed && across && leased && returned && ended &&
+    return unowned && ready && switched && borrowed && across && leased && returned && ended &&
            claimed == start + 1u && lend_epoch == claimed && lent == claimed + 1u &&
            (!gfx_device_v2 || woke_epoch == lent) &&
            lender_checks == 0 && borrower_checks == 0;

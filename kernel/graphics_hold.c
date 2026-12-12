@@ -110,6 +110,8 @@ static bool hold_begin(GraphicsHold *h)
     scene_lease_drop(h->borrower); /* the save copies the scene its lessee would write */
     if (!gfx_device_v2) {
         save_capture_registers(h);
+    } else {
+        graphics_capture(&h->display); /* kernel v9 §The hold, step 3 */
     }
     vcon_seq_cancel();
     gfx_device_release();
@@ -131,6 +133,9 @@ static bool hold_finish(GraphicsHold *h, bool fits)
     } else if (!fits || h->refused != 0 || h->lender == NULL) {
         h->no_space = !fits || h->refused != 0;
         h->state = HOLD_ENDING;
+        if (gfx_device_v2 && fits && h->lender != NULL) {
+            lend_return(h->borrower, LEND_HELD | LEND_NO_SPACE); /* a refused bind frame, E7 */
+        }
         TaskKill((int32_t)h->borrower->entry->id);
     } else {
         h->worker = NULL;
@@ -142,9 +147,33 @@ static bool hold_finish(GraphicsHold *h, bool fits)
     return kept;
 }
 
-/* One hold, made by the save task without the lock. The save list is V1's; a V2 machine has no
- * save of its own yet, so its hold takes the path of a save that does not fit: the borrower ends
- * and the lender gets the screen back with the no-space flag. */
+/* A hold on a V2 machine (kernel v9 §The hold): no save. A borrower that has not declared
+ * GraphicsRestores(1) is ended, as a save that does not fit is, and its lender gets 0901xx03
+ * (owner decision D3). Otherwise a quiet device, the working set zero, the lender's registers and
+ * the borrower's start, the bind frame for the lender's RASTER, and hold_finish's step 9. */
+static void hold_v2(GraphicsHold *h)
+{
+    gfx_device_wait_drained();
+    kernel_lock();
+    bool keep = graphics_restores(h->borrower);
+    kernel_unlock();
+    if (keep) {
+        gfx_device_settle_on();
+        gfx_device_zero_set();
+        kernel_lock();
+        lend_restore_lender();
+        uint32_t raster = lend_lent_raster();
+        kernel_unlock();
+        if (!kernel_bind_frame(raster)) {
+            h->refused = 1;
+        }
+    }
+    if (!hold_finish(h, keep)) {
+        hold_end(h);
+    }
+}
+
+/* One hold, made by the save task without the lock. The save list is V1's. */
 void hold_save(GraphicsHold *h)
 {
     bool fits;
@@ -154,8 +183,7 @@ void hold_save(GraphicsHold *h)
         return;
     }
     if (gfx_device_v2) {
-        hold_finish(h, false);
-        hold_end(h);
+        hold_v2(h);
         return;
     }
     save_settle();

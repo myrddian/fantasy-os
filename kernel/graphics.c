@@ -34,6 +34,13 @@ void graphics_set_owner(Task *task)
     scene_lease_follow(task);
 }
 
+/* Nobody owns, with no rise: a V2 borrower's return, whose rise comes when HOLD makes the lender
+ * the owner (kernel v9 §A borrower's return). */
+void graphics_owner_clear(void)
+{
+    owner = NULL;
+}
+
 const GraphicsDisplay *graphics_console_display(void)
 {
     return &saved;
@@ -59,6 +66,8 @@ int32_t GraphicsAcquire(void)
     current = sched_current();
     if (current->entry->id == 0) {
         result = KERR_INVALID;
+    } else if (owner == NULL && lend_return_pending()) {
+        result = KERR_BUSY; /* a V2 borrower's return is under way (ruling E5) */
     } else if (owner == NULL) {
 #if __CONS32_PROFILE__
         if (seq_graphics_draining()) {

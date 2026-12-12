@@ -24,6 +24,10 @@ static Task *borrower;       /* the task borrowing the screen now, or NULL */
 static Task *borrow_lender;  /* whom it borrows from, NULL once that task has ended */
 static GraphicsDisplay lent; /* the lender's display registers when it lent */
 static bool settling;        /* the borrow has not yet given the borrower its start */
+static bool return_pending;  /* V2: a borrower ended, and HOLD has yet to bind its lender */
+static Task *returning;      /* that lender, NULL once it has ended */
+static uint32_t return_event;
+static uint32_t return_task; /* the ended borrower's id, for the event */
 
 /* Lets the caller's screen be borrowed while on is 1, and stops that for 0. Lending starts the
  * save task (graphics_worker.c). Returns 0, -4 for another on, -1 unless the caller owns graphics
@@ -58,14 +62,19 @@ int32_t GraphicsLend(int32_t on)
  * whose resume lends the screen again whatever GraphicsLend has said since. */
 bool lend_active(void)
 {
-    return lending != NULL || borrower != NULL || hold_live();
+    return lending != NULL || borrower != NULL || return_pending || hold_live();
 }
 
 /* Queues the type-9 event, subtype and flags in event, with task's id, for the lender. */
+static void post_id(Task *lender, uint32_t event, uint32_t id)
+{
+    input_console_post(lender->vcon->id,
+                       (INPUT_EVENT_GRAPHICS << INPUT_EVENT_TYPE_SHIFT) | (id << 8) | event);
+}
+
 static void post(Task *lender, uint32_t event, const Task *task)
 {
-    input_console_post(lender->vcon->id, (INPUT_EVENT_GRAPHICS << INPUT_EVENT_TYPE_SHIFT) |
-                                             (task->entry->id << 8) | event);
+    post_id(lender, event, task->entry->id);
 }
 
 /* The borrower's start (ADR 0028 A3): the reset region table, the glyph plane off, and the
@@ -87,8 +96,9 @@ static void start_borrower(void)
  * Copper lists, buffered modes and flips, and the borrow sleeps until the Blitter is idle before
  * it gives the borrower its start. On a V2 machine (kernel v9 §Borrowing) the release writes no
  * Blitter register, the borrow waits for a quiet device and zeroes the working set instead, and
- * the start resets the regions and the glyph plane only. Until then the hold key leaves the borrow alone, so the borrow
- * opens an interrupt window (kernel_window) between its steps, each under 4,000 clocks. */
+ * the start resets the regions and the glyph plane only. Until then the hold key leaves the
+ * borrow alone, so the borrow opens an interrupt window (kernel_window) between its steps, each
+ * under 4,000 clocks. */
 int32_t lend_borrow(Task *task)
 {
     Task *from = graphics_owner();
@@ -155,6 +165,77 @@ Task *lend_lender(void)
     return borrow_lender;
 }
 
+/* Kernel v9 on a V2 machine with the lender alive. A held borrower's lender has had HOLD's bind
+ * frame (graphics_hold.c): step 9 is left, the lender the owner. An ending borrower writes the
+ * release of task end, leaves the screen to nobody and asks HOLD for the rest, since a dying task
+ * cannot wait for a frame (§A borrower's return). */
+static void lend_return_v2(Task *task, uint32_t event, Task *to)
+{
+    borrower = NULL;
+    borrow_lender = NULL;
+    settling = false;
+    if ((event & 0xFFu) == LEND_HELD) {
+        graphics_set_owner(to);
+        hold_worker_wake();
+        vcon_show(to->vcon);
+        post(to, event, task);
+        return;
+    }
+    vcon_seq_cancel();
+    gfx_device_release();
+    *CONS32_GLYPH_CONTROL = 0;
+    graphics_reset_regions();
+    graphics_owner_clear();
+    return_pending = true;
+    returning = to;
+    return_event = event;
+    return_task = task->entry->id;
+    hold_worker_wake();
+}
+
+bool lend_return_pending(void)
+{
+    return return_pending;
+}
+
+uint32_t lend_lent_raster(void)
+{
+    return lent.raster;
+}
+
+/* HOLD's part of a V2 return, without the lock: a quiet device, the working set zero, the
+ * lender's seven registers and the borrower's start, the bind frame for the lender's RASTER,
+ * then the lender the owner, its console shown and the returned event. A lender that ended
+ * meanwhile leaves the screen to nobody, with the epoch raised once. */
+void lend_return_finish(void)
+{
+    gfx_device_settle_on();
+    gfx_device_zero_set();
+    kernel_lock();
+    bool alive = returning != NULL;
+    if (alive) {
+        graphics_release(&lent);
+    }
+    kernel_unlock();
+    if (alive) {
+        (void)kernel_bind_frame(lent.raster); /* a fixed, valid frame: never refused */
+    }
+    kernel_lock();
+    Task *to = returning;
+    return_pending = false;
+    returning = NULL;
+    if (to == NULL) {
+        graphics_release(graphics_console_display());
+        graphics_epoch_bump();
+        vcon_repaint();
+    } else {
+        graphics_set_owner(to);
+        vcon_show(to->vcon);
+        post_id(to, return_event, return_task);
+    }
+    kernel_unlock();
+}
+
 /* The screen goes back from task, which ends or is held, with event LEND_RETURNED or LEND_HELD
  * and its flags: the release restores the lender's display, the lender owns graphics again and
  * its console is shown. With the lender gone the console's display comes back and nobody owns. */
@@ -162,10 +243,11 @@ void lend_return(Task *task, uint32_t event)
 {
     Task *to = borrow_lender;
 
-    graphics_release(to != NULL ? &lent : graphics_console_display());
-    if (to != NULL) {
-        gfx_device_zero_set(); /* the lender finds its working set zero (ruling K12) */
+    if (gfx_device_v2 && to != NULL) {
+        lend_return_v2(task, event, to);
+        return;
     }
+    graphics_release(to != NULL ? &lent : graphics_console_display());
     borrower = NULL;
     borrow_lender = NULL;
     settling = false;
@@ -209,6 +291,9 @@ void lend_task_end(Task *task)
     }
     if (borrow_lender == task) {
         borrow_lender = NULL;
+    }
+    if (returning == task) {
+        returning = NULL; /* HOLD's return then leaves the screen to nobody */
     }
     if (borrower == task && graphics_owner() != task) {
         borrower = NULL; /* it ended while its borrow waited for the lender's jobs to drain */

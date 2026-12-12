@@ -50,26 +50,60 @@ static int32_t resume_begin(Task *task, GraphicsHold **out)
  * lender its display back, the hold ending and the call -4. A copy that lost words leaves the
  * borrower held with its save, the lender its display back and the call -5. Called with the lock
  * held. */
+/* A failure gives the caller its display back. On V2 the working set is zeroed and the epoch rises
+ * once, so the caller's library learns that it was (ruling E6). */
+static void resume_failed(void)
+{
+    lend_restore_lender();
+    if (gfx_device_v2) {
+        gfx_device_zero_set();
+        graphics_epoch_bump();
+    }
+}
+
 static int32_t resume_finish(GraphicsHold *h)
 {
     if (h->abandoned) {
-        lend_restore_lender();
+        resume_failed();
         h->state = HOLD_ENDING;
         return KERR_INVALID;
     }
     if (h->refused != 0) {
-        lend_restore_lender();
+        resume_failed();
         h->refused = 0;
         h->state = HOLD_HELD;
         return KERR_IO;
     }
-    save_restore_registers(h);
+    if (!gfx_device_v2) {
+        save_restore_registers(h);
+    }
     if (h->sound != NULL) {
         sound_resume(h->sound);
     }
     lend_again(h->borrower, sched_current());
     h->state = HOLD_ENDING;
     return 0;
+}
+
+/* The resume on a V2 machine (kernel v9 §GraphicsResume), in the caller's time: a quiet device,
+ * the working set zero, the borrower's kept registers and its start, entry 0 of both palettes
+ * black, the bind frame for the borrower's RASTER, and resume_finish. */
+static int32_t resume_v2(GraphicsHold *h)
+{
+    gfx_device_settle_on();
+    gfx_device_zero_set();
+    kernel_lock();
+    graphics_release(&h->display);
+    CONS32_PALETTE[0] = 0;
+    CONS32_SCENE_PALETTE[0] = 0;
+    kernel_unlock();
+    if (!kernel_bind_frame(h->display.raster)) {
+        h->refused = 1;
+    }
+    kernel_lock();
+    int32_t result = resume_finish(h);
+    kernel_unlock();
+    return result;
 }
 
 /* Returns 0, -5 when a device refused words of the copy, -4 for a task the caller holds no lent
@@ -91,13 +125,17 @@ int32_t GraphicsResume(int32_t task)
         return result;
     }
     strict = DeviceFaultStrict(0);
-    save_settle();
-    if (save_memories(h, true)) {
-        restore_pages(h);
+    if (gfx_device_v2) {
+        result = resume_v2(h);
+    } else {
+        save_settle();
+        if (save_memories(h, true)) {
+            restore_pages(h);
+        }
+        kernel_lock();
+        result = resume_finish(h);
+        kernel_unlock();
     }
-    kernel_lock();
-    result = resume_finish(h);
-    kernel_unlock();
     if (result != KERR_IO) {
         hold_end(h);
     }

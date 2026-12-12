@@ -52,7 +52,9 @@ jq -e -s 'map(select(.id == 2001))[0].result.structuredContent |
 echo "graphics claim v2: a claim's end released the screen"
 
 # Lending: a borrower that returns the screen, then one the hold key ends with the no-space flag,
-# since a V2 hold saves nothing yet; GraphicsResume then finds no hold.
+# since it never called GraphicsRestores(1) (kernel v9 §The hold, owner decision D3); GraphicsResume
+# then finds no hold. Each return publishes the lender's bind frame, whose start leaves
+# GFX_CONTROL STOP | ONCE, 3.
 start lend
 keys 'run /BIN/TST/V2CLAIM lend\n'
 clocks "$LEND_CLOCKS"
@@ -67,8 +69,8 @@ screen
 call video_inspect
 finish
 expect_lines 1 '/> run /BIN/TST/V2CLAIM lend' '/>' 'V2CLAIM claim 0 control 2' 'V2CLAIM lend 0' \
-    'V2CLAIM lent 1' 'V2CLAIM returned 1' 'V2CLAIM child 5 control 1' 'V2CLAIM lent 1' \
-    'V2CLAIM waiting' 'V2CLAIM held 1' 'V2CLAIM resume -4 control 1' 'V2CLAIM ended -1' 'exit 0'
+    'V2CLAIM lent 1' 'V2CLAIM returned 1' 'V2CLAIM child 5 control 3' 'V2CLAIM lent 1' \
+    'V2CLAIM waiting' 'V2CLAIM held 1' 'V2CLAIM resume -4 control 3' 'V2CLAIM ended -1' 'exit 0'
 jq -e -s 'map(select(.id == 2001))[0].result.structuredContent |
     .device == 2 and .v2.control == 1' "$out" >/dev/null ||
     fail "video state after the lender's end: $(v2_state 1)"

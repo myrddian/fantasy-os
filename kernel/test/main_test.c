@@ -75,6 +75,7 @@ static const KTest tests[] = {
     { "blit_wait_v2", &test_blit_wait_v2 },
     { "graphics_epoch_lend", &test_graphics_epoch_lend },
     { "graphics_owner_end_mid_frame", &test_graphics_owner_end_mid_frame },
+    { "graphics_hold_v2", &test_graphics_hold_v2 },
     { "seq_private_abi", &test_seq_private_abi },
     { "lend_borrow", &test_lend_borrow, V1_ONLY },
     { "lend_lender_ends", &test_lend_lender_ends, V1_ONLY },

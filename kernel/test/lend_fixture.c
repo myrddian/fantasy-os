@@ -61,6 +61,18 @@ uint32_t lend_fx_event(uint32_t ms)
     return 0;
 }
 
+void lend_fx_console_key(uint32_t scancode)
+{
+    kernel_lock();
+    input_queue_put(KEY_PRESS | SCANCODE_LCTRL);
+    input_queue_put(KEY_PRESS | SCANCODE_LALT);
+    input_queue_put(KEY_PRESS | scancode);
+    input_queue_put(KEY_RELEASE | scancode);
+    input_queue_put(KEY_RELEASE | SCANCODE_LALT);
+    input_queue_put(KEY_RELEASE | SCANCODE_LCTRL);
+    kernel_unlock();
+}
+
 void lend_fx_hold_key(void)
 {
     kernel_lock();

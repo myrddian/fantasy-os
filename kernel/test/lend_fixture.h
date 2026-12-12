@@ -25,6 +25,8 @@ uint32_t lend_fx_event(uint32_t ms);
 
 /* Ctrl+Alt+F12, pressed and released, through the input routing. */
 void lend_fx_hold_key(void);
+/* Ctrl+Alt+scancode, pressed and released: 58 is F1, 69 F12. */
+void lend_fx_console_key(uint32_t scancode);
 
 uint32_t lend_fx_pool_used(void);
 

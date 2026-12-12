@@ -132,6 +132,19 @@ static int32_t reads(void)
 
 static volatile int32_t borrowed, give_back;
 
+/* The type-9 returned event, which kernel v9 posts once HOLD has bound the lender's display. */
+static bool returned_event(void)
+{
+    for (uint32_t i = 0; i < 64u; i++) {
+        uint32_t e = (uint32_t)GetEvent();
+
+        if ((e >> 24) == 9u && (e & 0xFFu) == 3u) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void borrower(void)
 {
     if (GraphicsAcquire() != 0) {
@@ -165,7 +178,8 @@ static int32_t lent(void)
     CHECK(g2_palette_set(2u, 0, &one, 1u) == CONS32_DEVICE_CONFLICT);
     CHECK(g2_glyph_read(0, (uint8_t *)&one, 4u) == CONS32_DEVICE_CONFLICT);
     give_back = 1;
-    CHECK(TaskWait(id) == 0 && GraphicsLend(0) == 0);
+    CHECK(TaskWait(id) == 0 && returned_event());
+    CHECK(GraphicsLend(0) == 0);
     CHECK(g2_palette_set(0, 9u, &one, 1u) == CONS32_DEVICE_LOST && RASTER_PALETTE[9] == entry);
     return 0;
 }

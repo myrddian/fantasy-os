@@ -31,6 +31,28 @@ void g2_probe_fail_from(uint32_t span)
     g2_state.probe = hook;
 }
 
+static uint32_t before_at; /* the span, counted from 1, before which before_call runs */
+static uint32_t before_count;
+static void (*before_call)(void);
+
+static void before(void)
+{
+    before_count++;
+    if (before_count == before_at) {
+        before_call();
+    }
+}
+
+/* `call` runs, with interrupts on, just before the span-th guarded span from now tests the
+ * device: a probe can hand the screen over at a chosen instant (plan Task 14, handover_race). */
+void g2_probe_before_span(uint32_t span, void (*call)(void))
+{
+    before_at = span;
+    before_count = 0;
+    before_call = call;
+    g2_state.probe_before = call != NULL ? before : NULL;
+}
+
 void g2_probe_on_wait(void (*call)(void))
 {
     g2_state.probe_wait = call;

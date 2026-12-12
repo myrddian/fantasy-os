@@ -61,6 +61,7 @@ typedef struct {
     G2RestoresFn graphics_restores;
     G2ProbeFn probe;
     G2ProbeWaitFn probe_wait;
+    G2ProbeWaitFn probe_before; /* a probe build's call before each guarded span; NULL in LIBG2 */
     G2Submit submit;
     bool submitting; /* inside g2_submit, whose parts add to `submit` */
     bool measuring; /* inside g2_list_measure: text commands take no place */
@@ -85,6 +86,8 @@ uint32_t g2_guard_begin(Cons32DeviceStatus *status);
 uint32_t g2_guard_owned(Cons32DeviceStatus *status);
 void g2_guard_end(uint32_t enabled);
 uint32_t g2_epoch_now(void);
+/* host.c: g2_frame_wait's wait with no timeout, in GraphicsWait while a frame is in flight. */
+void g2_wait_publication(void);
 /* pointers.c: a word-aligned buffer of `length` bytes inside RAM, and a buffer of `length`
  * bytes inside RAM, which may be empty. */
 bool g2_word_buffer(const void *pointer, uint32_t length);

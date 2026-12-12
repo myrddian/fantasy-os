@@ -45,7 +45,7 @@ MACHINE_SOURCES = $(MICROCODE_SOURCES) $(NATIVE_SOURCES) build/native-stack-v6.c
         test-compiler-loop-stack test-compiler-ssa test-compiler-packed test-sound test-graphics test-graphics-v2-hosts test-copper-blitter \
         compiler-selfcheck test-runtime test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing test-ld ld-selfcheck \
         test-make make-selfcheck test-selfhost test-kernel-tools test-kernel-make \
-        test-vcon test-pixels test-scene-lease test-console-switch-v2 test-gfx-lend-v2 test-libg2-lend test-consoles-mcp test-tools test-tools-text \
+        test-vcon test-pixels test-scene-lease test-console-switch-v2 test-gfx-lend-v2 test-libg2-lend test-libg2-lend-all test-consoles-mcp test-tools test-tools-text \
         test-project-workbench \
         test-emacs test-emacs-editing bench-emacs test-tools-more test-tools-vi test-tools-vi-edit test-tools-vi-undo \
         test-tools-help test-tools-fsck test-device-abi test-libgfx test-libgfx-v2 test-graphics-claim-v2 test-libgfx-identity test-libgfx-video test-gfx-demos \
@@ -648,7 +648,7 @@ LIBG2_NAMES = g2_open g2_close g2_caps g2_submit g2_list_init g2_frame_wait g2_f
 # for its probes only by build/libg2-core.o.
 LIBG2_CORE_NAMES = g2_commit g2_slot_wait g2_part_open g2_part_fits g2_part_add g2_part_surface \
                    g2_part_commit g2_probe_fail_from g2_probe_spans g2_probe_settling \
-                   g2_assets_lose g2_probe_on_wait g2_shadow_invalidate
+                   g2_assets_lose g2_probe_on_wait g2_shadow_invalidate g2_probe_before_span
 LIBG2_PROBE_OBJECTS = build/libg2-objs/probe/hook.o
 
 build/libg2-objs/%.o: system/libg2/%.c $(wildcard system/libg2/*.h) $(wildcard system/libgfx/*.h) \
@@ -780,11 +780,23 @@ test-libg2: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2
 	    build/cons32-monitor build/libg2-assets build/libg2-raw build/libg2-list build/libg2-passes \
 	    build/libg2-passes-debug build/libg2-release build/libg2-debug.o build/libg2-text
 
-build/libg2-epoch: tests/integration/kernel/libg2/epoch.c tests/integration/kernel/libg2/probe.h \
-                   tests/integration/kernel/libgfx/checkpoint.h build/libg2-core.o build/libc.o \
-                   $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc build/cons32-ld
-	build/cons32cc --isa=6 -I kernel/include -o $@.o $<
-	build/cons32-ld --libc build/libc.o -o $@ $@.o build/libg2-core.o
+LIBG2_EPOCH_SOURCES = tests/integration/kernel/libg2/epoch.c tests/integration/kernel/libg2/epoch_race.c \
+                      tests/integration/kernel/libg2/epoch_hold.c
+
+build/libg2-epoch.o: $(LIBG2_EPOCH_SOURCES) tests/integration/kernel/libg2/probe.h \
+                     tests/integration/kernel/libg2/epoch.h tests/integration/kernel/libgfx/checkpoint.h \
+                     $(KERNEL_HEADERS) $(COMPILER_RUNTIME) build/cons32cc
+	build/cons32cc --compile-all --isa=6 -c -I kernel/include -o $@ $(LIBG2_EPOCH_SOURCES)
+
+build/libg2-epoch: build/libg2-epoch.o build/libg2-core.o build/libc.o build/cons32-ld
+	build/cons32-ld --libc build/libc.o -o $@ build/libg2-epoch.o build/libg2-core.o
+
+# handover_race before every guarded span of the lender's work, 264 handovers in four sessions:
+# about 46 seconds, so it is in make test (plan ruling N12).
+test-libg2-lend-all: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img \
+                     build/libg2-epoch
+	sh tests/integration/kernel/libg2_lend.sh build/cons32-mcp build/kernel.c32n build/cons32-disk \
+	    build/system-v2.img build/libg2-epoch all
 
 # LIBG2 on the kernel's services: lending, CONFLICT, LOST and g2_restore on a V2 machine.
 test-libg2-lend: build/cons32-mcp build/kernel.c32n build/cons32-disk build/system-v2.img \
@@ -2146,7 +2158,7 @@ test: check test-core test-mcp test-workspace test-guest-run test-developer-work
       test-compiler test-sound test-graphics test-graphics-v2-hosts test-copper-blitter compiler-selfcheck test-runtime test-ld \
       ld-selfcheck test-make make-selfcheck test-kernel test-kernel-v2 test-kernel-checkpoint test-kernel-profile test-kernel-timing \
       test-kernel-tools test-kernel-make test-vcon test-pixels test-lend test-console-switch test-scene-lease test-consoles-mcp \
-      test-console-switch-v2 test-gfx-lend-v2 test-libg2-lend \
+      test-console-switch-v2 test-gfx-lend-v2 test-libg2-lend test-libg2-lend-all \
       test-gui test-tools test-tools-text \
       test-project-workbench test-emacs test-emacs-editing test-tools-more test-tools-vi \
       test-tools-vi-edit test-tools-vi-undo test-tools-help test-tools-fsck test-block-access test-device-abi \

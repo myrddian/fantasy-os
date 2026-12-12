@@ -84,6 +84,7 @@ static void session_end(void)
         display_release();
     }
     g2_guard_end(enabled);
+    (void)g2_state.graphics_restores(0); /* the claim stays the task's, the declaration not */
     gfx2_state.settling = false;
     g2_state.open = false;
     g2_state.opening = false;

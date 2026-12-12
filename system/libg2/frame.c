@@ -87,7 +87,11 @@ Cons32DeviceStatus g2_frame_wait(uint32_t fence, uint32_t event, uint32_t timeou
         if (timeout_ms != FOREVER && GFX2_REACHED(*CONS32_VIDEO_FRAME, deadline)) {
             return status;
         }
-        gfx_wait(CONS32_GFX_WAIT_FRAME);
+        if (timeout_ms == FOREVER) {
+            g2_wait_publication();
+        } else {
+            gfx_wait(CONS32_GFX_WAIT_FRAME);
+        }
         status = g2_access();
         if (status != CONS32_DEVICE_OK) {
             return status;

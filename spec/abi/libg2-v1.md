@@ -44,8 +44,12 @@ The library requires the four exports of [kernel ABI v9](kernel-v9.md#exports), 
 finds with `SymLookup`, so a program built with the library still loads on an older kernel:
 there `g2_open` returns `CONS32_DEVICE_FAULT_UNAVAILABLE`. Ownership is `GraphicsOwned`, the epoch
 `GraphicsEpoch`, the open calls `GraphicsRestores(1)` after its claim so the hold key holds the
-program rather than ending it, and a frame wait reads FRAME_PUBLISHED and then the frame state and
-sleeps in `GraphicsWait` while a frame is in flight, else for a vertical blank. Plan rulings N5 and
+program rather than ending it, and `g2_close` calls `GraphicsRestores(0)`, since the claim stays
+the task's but no session handles LOST any more. `g2_frame_wait` without a timeout reads
+FRAME_PUBLISHED and then the frame state and sleeps in `GraphicsWait` while a frame is in flight,
+so a long frame wakes it once; every other wait, a finite timeout included, is a vertical blank at
+a time, so its bound holds. A `g2_restore` that fails leaves the session LOST: it marks the assets
+lost and the text commands changed first and records the epoch only once it succeeds. Plan rulings N5 and
 N6, the interim rules before these exports, ended with plan Task 14.
 
 ## Records

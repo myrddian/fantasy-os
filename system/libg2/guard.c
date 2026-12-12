@@ -43,6 +43,9 @@ Cons32DeviceStatus g2_access(void)
 
 uint32_t g2_guard_begin(Cons32DeviceStatus *status)
 {
+    if (g2_state.probe_before != NULL) {
+        g2_state.probe_before();
+    }
     uint32_t enabled = gfx_irq_save();
 
     *status = g2_access();

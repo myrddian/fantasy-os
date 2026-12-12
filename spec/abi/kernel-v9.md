@@ -426,9 +426,9 @@ the Stage 7 compatibility driver, and moves one demo to `LIBG2`. So on a V2 mach
 
 The interim ownership rule of LIBG2 v1 before these exports (plan ruling N6: a session had lost
 the screen when ONCE was clear or RASTER or MODE was not its own) ended when the library came to
-use them ([LIBG2 v1](libg2-v1.md#kernel-abi-v9), plan Task 14). Its lasting cost, that one GRAPHICS_RELEASE by another party leaves a
-session in CONFLICT for the rest of its life and its `g2_close` writing nothing (Task 2 review,
-minor 2), goes with it.
+use them ([LIBG2 v1](libg2-v1.md#kernel-abi-v9), plan Task 14). Its lasting cost, that one
+GRAPHICS_RELEASE by another party leaves a session in CONFLICT for the rest of its life and its
+`g2_close` writing nothing (Task 2 review, minor 2), went with it.
 
 ## Rulings
 

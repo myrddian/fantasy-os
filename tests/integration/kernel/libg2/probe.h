@@ -58,8 +58,11 @@ Cons32DeviceStatus g2_part_commit(uint32_t flip, uint32_t *fence);
 void g2_probe_fail_from(uint32_t span);
 uint32_t g2_probe_spans(void);
 bool g2_probe_settling(void);
-/* g2_probe_on_wait: `call` runs at the start of each slot wait, NULL for none. */
+/* g2_probe_on_wait: `call` runs at the start of each slot wait, NULL for none.
+ * g2_probe_before_span: `call` runs with interrupts on just before the span-th guarded span from
+ * now tests the device, NULL for none. */
 void g2_probe_on_wait(void (*call)(void));
+void g2_probe_before_span(uint32_t span, void (*call)(void));
 /* The library's shadow of the owner part forgets every word, so the next part writes all: for a
  * probe that wrote the bank behind the library. */
 void g2_shadow_invalidate(void);

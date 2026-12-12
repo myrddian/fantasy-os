@@ -63,8 +63,10 @@ static Cons32DeviceStatus rebind(void)
 }
 
 /* INVALID without the caller's session, BUSY with interrupts off, CONFLICT while another task
- * has the screen. On success every asset is marked lost, every text command is changed (the
- * atlas generation rises), raw mode is left and the epoch read is the session's. */
+ * has the screen. Every asset is marked lost and every text command changed (the atlas
+ * generation rises) first, so nothing stale survives a restore that fails. The spans test the
+ * epoch read here, and only a restore that succeeds records it: after a failure the session
+ * reports LOST again, and the program restores again. */
 Cons32DeviceStatus g2_restore(void)
 {
     Cons32DeviceStatus status = g2_owned();
@@ -81,12 +83,14 @@ Cons32DeviceStatus g2_restore(void)
     if (status != CONS32_DEVICE_OK) {
         return status;
     }
+    uint32_t before = g2_state.epoch;
+    g2_assets_lose();
+    g2_atlas_changed();
     g2_state.epoch = epoch;
     gfx2_state.settling = false;
     status = rebind();
-    if (status == CONS32_DEVICE_OK) {
-        g2_assets_lose();
-        g2_atlas_changed();
+    if (status != CONS32_DEVICE_OK) {
+        g2_state.epoch = before;
     }
     return status;
 }
